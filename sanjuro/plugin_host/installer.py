@@ -70,6 +70,33 @@ def install(path, *, user_id=None, load=True):
     return said, load and reload.reload()
 
 
+def borrow(path):
+    """Put a plugin's file in place and load it into this process, for a restore to install (`restoring`). Nothing's
+    recorded. Raises PluginError, having changed nothing."""
+    said, digest, _row = look(path)
+    root, name = current_app.config["PLUGIN_CODE"], said["name"]
+
+    def fail(why, error=None):
+        raise lifecycle.PluginError(f"{said['label']} couldn’t be installed, and nothing was changed. {why}") from error
+
+    if name in registry.available() or name in registry.faults():
+        fail("Its code is already on this server.")
+    try:
+        with packages.lock(root), packages.unpacked(root, path) as folder:
+            _agrees(trial.run("look", name, config=current_app.config, folder=folder), said, fail)
+            after = packages.place(root, folder, said, digest)
+            packages.use(root, name, after)
+            fault = registry.load(name, after)
+            if fault is not None:
+                packages.remove(root, name)
+                fail(fault.why)
+            state.never_set_up(name)
+    except BlockingIOError as error:
+        fail("Another plugin is being installed. Try again in a minute.", error)
+    except (packages.BadPackage, trial.Failed) as error:
+        fail(str(error), error)
+
+
 def _agrees(found, said, fail):
     """It was loaded with its plugin.json beside it, which the registry has compared; the file is what was looked at."""
     if any(found["plugin"][f] != said[f] for f in ("name", "version", "access_hash")):

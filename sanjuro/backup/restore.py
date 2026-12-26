@@ -182,7 +182,9 @@ class Backup:
         try:
             self.plugins, self.plugins_left_out = plugin_backups.check(manifest.get("plugins"))
         except ValueError as error:
-            raise BackupError(f"{name} can’t be restored here: {error}. Update this server, then upload it again.") from None
+            why, then = (*error.args, "Update this server, then upload it again.")[:2]
+            raise BackupError(f"{name} can’t be restored here: {why}. {then}") from None
+        self.plugins_absent = plugin_backups.absent(manifest.get("plugins"))
         self.manifest = manifest
         # A section a backup lacks (one added after it was made) restores as empty.
         self.sections = [n for n in NAMES if n in listed]
@@ -337,7 +339,8 @@ def describe(name, counts):
 def overview(backup, db):
     """What the backup holds, section by section, for the page shown before restoring:
     `[{"name", "label", "holds", "note"}]`. The counts are the manifest's; the one thing read here is how many of
-    the backup's records have a file on this server, by the `media_files.fingerprint` index in chunks."""
+    the backup's records have a file on this server, by the `media_files.fingerprint` index in chunks. The plugins this server
+    doesn't have are `restoring.review`'s."""
     found = []
     for name in NAMES:
         entry = {"name": name, "label": LABELS[name], "holds": describe(name, backup.counts.get(name, {})), "note": ""}
@@ -364,8 +367,6 @@ def overview(backup, db):
         counts = (entry.get("section") or {}).get("counts") if isinstance(entry.get("section"), dict) else None
         holds = " · ".join(f"{v:,} {k.replace('_', ' ')}" for k, v in (counts or {}).items() if isinstance(v, int))
         found.append({"name": f"plugin:{name}", "label": plugin.label, "holds": holds or "Whether it’s on", "note": ""})
-    for name in backup.plugins_left_out:
-        found.append({"name": f"plugin:{name}", "label": name, "holds": "", "note": "Won’t be restored: this plugin isn’t on this server"})
     return found
 
 

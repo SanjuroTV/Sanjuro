@@ -167,7 +167,7 @@ def _restoring():
 # its admin leaves the setup for Home. A client can check an address with `api.server` all along.
 OPEN_BEFORE_AN_ACCOUNT = {
     "static", "api.server", "welcome.start", "welcome.account", "welcome.account_name", "welcome.upload",
-    "welcome.upload_post", "welcome.review", "welcome.unlock", "welcome.discard", "welcome.restore", "welcome.progress",
+    "welcome.upload_post", "welcome.review", "welcome.unlock", "welcome.discard", "welcome.restore", "welcome.progress", "welcome.ask_for_plugins",
 }  # fmt: skip
 OPEN_UNTIL_SET_UP = {
     "static", "api.server", "auth.logout", "welcome.progress", "welcome.sign_in", "welcome.after", "welcome.joining",

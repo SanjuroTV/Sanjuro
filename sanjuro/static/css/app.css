@@ -2836,6 +2836,12 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .bk-list li:first-child { border-top: 0; padding-top: 2px; }
 .bk-list b { font-weight: 700; }
 .bk-list .bk-d { color: var(--adm-muted); font-size: 0.88rem; }
+.library .bk-plugins h3, .bk-plugins h3 { margin: 16px 0 6px; font-size: 1rem; }
+.bk-plugin { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.bk-plugin input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.bk-plugin > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.bk-plugins summary { display: flex; align-items: center; min-height: 44px; margin-left: 32px; color: var(--adm-muted); font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.bk-plugins details .pl-uses { margin: 2px 0 8px 32px; }
 .bk-list .bk-note { font-size: 0.88rem; }
 .bk-warn { margin: 14px 0 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--adm-warn) 12%, transparent); color: var(--adm-ink); font-size: 0.88rem; }
 .bk-warn strong { color: var(--adm-warn); }

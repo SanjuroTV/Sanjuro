@@ -29,7 +29,8 @@ from .. import runs, welcome
 from ..db import engine, write_transaction
 from ..library import scanning
 from ..models import BackupRun, User, utcnow
-from ..plugin_host import state as plugin_state
+from ..plugin_host import restoring, state as plugin_state
+from ..plugin_host.lifecycle import PluginError
 from . import LABELS, NAMES
 from .export import export_order, write_backup
 from .replace import replace
@@ -38,6 +39,8 @@ from .restore import Backup, BackupError, PasswordNeeded, describe
 UPLOAD_TTL = timedelta(days=1)
 # The step that writes or loads the plugins' sections, after the core's.
 PLUGINS = "plugins"
+# The step that downloads the plugins the backup has and this server doesn't.
+DOWNLOAD = "download"
 # How the outcome of a plugin that was left out is named, before the plugin's own name.
 LEFT_OUT = "left-out:"
 REPORT_EVERY_S = 1.0
@@ -170,7 +173,7 @@ def _claim(kind, user_id, names, file=None, check=None):
 
 
 def _steps(names):
-    labels = {**LABELS, SAFETY: "Backup of this server first", PLUGINS: "Plugins"}
+    labels = {**LABELS, SAFETY: "Backup of this server first", PLUGINS: "Plugins", DOWNLOAD: "Plugins to download"}
     return [{"name": name, "label": labels[name], "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
 
 
@@ -219,8 +222,8 @@ def _export_steps():
     return export_order() + [PLUGINS]
 
 
-def _restore_steps(fresh=False):
-    return ([] if fresh else [SAFETY]) + list(NAMES) + [PLUGINS]
+def _restore_steps(fresh=False, files=()):
+    return ([DOWNLOAD] if files else []) + ([] if fresh else [SAFETY]) + list(NAMES) + [PLUGINS]
 
 
 def start_export(app, user_id, source=None, password=None):
@@ -301,18 +304,21 @@ def clean_uploads(app):
             path.unlink(missing_ok=True)
 
 
-def start_restore(app, user_id, token, fresh=False):
-    """Start restoring an upload. Returns the run id. `fresh`: onto a new server, which has nothing to back up first
+def start_restore(app, user_id, token, fresh=False, plugins=None):
+    """Start restoring an upload. Returns the run id. `plugins`: which to download for it, `{name: the SHA-256 of the version
+    whose uses were shown}` (`restoring`). `fresh`: onto a new server, which has nothing to back up first
     (SetUp when it has accounts after all), and whose files are then scanned for the restored videos."""
     path = upload_path(app, token)
     if path is None:
         raise JobError("That upload is gone. Upload the backup again.")
     try:
-        Backup(path).close()
-    except BackupError as error:
+        found = Backup(path)
+        found.close()
+        files = restoring.chosen(found.plugins_absent, plugins or {})
+    except (BackupError, PluginError) as error:
         raise JobError(str(error)) from None
-    run_id = _claim("restore", user_id, _restore_steps(fresh), file=path.name, check=_no_accounts if fresh else None)
-    runs.launch("restore", run_id, **({"fresh": True} if fresh else {}))
+    run_id = _claim("restore", user_id, _restore_steps(fresh, files), file=path.name, check=_no_accounts if fresh else None)
+    runs.launch("restore", run_id, fresh=fresh, files=files)
     return run_id
 
 
@@ -341,13 +347,19 @@ def _find_files(app):
 
 
 @runs.work("restore")
-def _restore(app, run_id, fresh=False):
-    """Restore the upload the run's row names."""
+def _restore(app, run_id, fresh=False, files=()):
+    """Restore the upload the run's row names, with the plugins in `files` (`restoring.chosen`). When one of those can't be had,
+    nothing is changed and the upload stays, so it can be tried again or left out."""
     folder = backups_dir(app)
     path = folder / get_run(run_id).file
-    backup = None
+    backup, loaded, keep = None, [], False
     try:
-        progress = _Progress(run_id, _restore_steps(fresh))
+        progress = _Progress(run_id, _restore_steps(fresh, files))
+        if files:
+            keep = True
+            loaded = restoring.get(files, lambda label: progress(DOWNLOAD, label))
+            progress(DOWNLOAD, "done")
+            keep = False
         backup = Backup(path)
         if not fresh:
             _back_up_first(app, folder)
@@ -362,6 +374,8 @@ def _restore(app, run_id, fresh=False):
         result = [{**outcomes[n].as_dict(), "in_backup": _holds(backup, n)} for n in NAMES if n in outcomes]
         result += [{**o.as_dict(), "in_backup": ""} for n, o in outcomes.items() if n.startswith("plugin:")]
         result += [_left_out(name) for name in backup.plugins_left_out]
+    except PluginError as error:
+        _finish(run_id, error=str(error))
     except Exception as error:  # noqa: BLE001  (recorded on the run for the page to show)
         current_app.logger.exception("Restore %s failed", run_id)
         _finish(run_id, error=f"{type(error).__name__}: {error}")
@@ -370,7 +384,9 @@ def _restore(app, run_id, fresh=False):
     finally:
         if backup is not None:
             backup.close()
-        path.unlink(missing_ok=True)
+        if not keep:
+            path.unlink(missing_ok=True)
+        restoring.give_back(loaded)
     if fresh and welcome.unfinished() == welcome.RESTORE:  # the data is here, even if something after it failed
         _find_files(app)
 

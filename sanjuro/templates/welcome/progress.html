@@ -16,8 +16,8 @@
     </ol>
   {% else %}
     {% call head('warn', 'The restore didn’t finish') %}{{ run.error }}{% endcall %}
-    <p>Nothing was changed, so this server is still new. Fix what the message says and add the backup again, or set up a new library instead.</p>
-    <a class="button" href="{{ url_for('welcome.upload') }}">Try again</a>
+    <p>Nothing was changed, so this server is still new. {% if again == 'welcome.review' %}Try again, or go back and leave the plugin out.{% else %}Fix what the message says and add the backup again, or set up a new library instead.{% endif %}</p>
+    <a class="button" href="{{ url_for(again) }}">Try again</a>
     <a class="is-link" href="{{ url_for('welcome.start') }}">Back to the start</a>
   {% endif %}
 {% endblock %}

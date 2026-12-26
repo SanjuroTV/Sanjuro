@@ -182,6 +182,33 @@ def _found():
     return dict(sorted(found.items())), faults, frozenset(bundled)
 
 
+def load(name, folder):
+    """Load one more plugin installed from a file, while this process runs (`installer.borrow`). Returns its `Fault`, or None."""
+    try:
+        plugin = _load_from(name, folder, True)
+    except Unusable as error:
+        return error.args[0]
+    except packages.BadPackage as error:
+        return Fault(str(error))
+    except (Exception, SystemExit) as error:  # noqa: BLE001  (a broken plugin never stops the server)
+        log.exception("The %s plugin couldn't be loaded", name)
+        return _failure(error)
+    found = available()
+    fault = _fault(name, plugin, {table: other.label for other in found.values() for table in other.tables})
+    if fault is None:
+        every = sorted([*found.items(), (name, plugin)])
+        found.clear()
+        found.update(every)
+        _outside[name] = (folder, True)
+    return fault
+
+
+def unload(name):
+    """Forget a plugin `load` added."""
+    available().pop(name, None)
+    _outside.pop(name, None)
+
+
 def _failure(error):
     return Fault(f"It couldn’t be started ({type(error).__name__}: {str(error)[:200]}).")
 

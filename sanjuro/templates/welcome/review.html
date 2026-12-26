@@ -1,7 +1,9 @@
 {% extends "welcome/_layout.html" %}
 {% from "_macros.html" import csrf %}
+{% from "_plugins.html" import kind_icon %}
 {% from "welcome/_parts.html" import error as say, link_button, rows as list_rows %}
 {% block title %}Ready to restore{% endblock %}
+{% block styles %}{{ super() }}{% if needs and needs.asking %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
 
 {% block card %}
   <div>
@@ -10,12 +12,37 @@
   </div>
   {{ say(error) }}
   {{ list_rows(rows + ([('Plugins', plugins)] if plugins else []), 'What’s in the backup') }}
-  {% if left_out %}<div class="welcome-box is-warn"><b>Won’t be restored</b><p>This server doesn’t have {{ 'this plugin' if left_out | length == 1 else 'these plugins' }}: {{ left_out | join(', ') }}.</p></div>{% endif %}
+  {% if needs and needs.asking %}
+    <div class="welcome-box" role="status"><b>Getting the list of plugins…</b><p>The backup has plugins this server has to download. This takes a few seconds.</p></div>
+  {% elif needs %}
+    {% if needs.get %}
+      <section class="welcome-plugins" aria-labelledby="plugins-h">
+        <div><h2 id="plugins-h">Plugins to download</h2><p>The backup has {{ 'a plugin' if needs.get | length == 1 else 'plugins' }} this server doesn’t. Restoring installs {{ 'it' if needs.get | length == 1 else 'them' }}, and approves what {{ 'it uses' if needs.get | length == 1 else 'they use' }}. Untick {{ 'it' if needs.get | length == 1 else 'one' }} to leave it out, with its data.</p></div>
+        <ul>
+          {% for p in needs.get %}
+            <li>
+              <label class="welcome-plugin"><input type="checkbox" name="plugin" value="{{ p.name }}:{{ p.release.sha256 }}" form="restore" checked><span><b>{{ p.label }}</b><span>{{ p.release.said.description }}</span><span class="hint">By {{ p.publisher }} · {{ p.release.version }}</span></span></label>
+              <details><summary>What it uses</summary><ul>{% for group, line in p.uses %}<li>{{ kind_icon(group) }}<span>{{ line }}</span></li>{% endfor %}</ul></details>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if needs.get | rejectattr('ours') | list %}<p class="hint"><b>Not all of these are made by SanjuroTV.</b> A plugin runs inside the server and can do anything Sanjuro can, so keep one ticked only if you trust who made it.</p>{% endif %}
+      </section>
+    {% endif %}
+    {% if needs.out %}
+      <div class="welcome-box is-warn">
+        <b>Won’t be restored</b>
+        {% if needs.problem %}<p>{{ needs.problem }} Without it, {{ 'this plugin and its' if needs.out | length == 1 else 'these plugins and their' }} data can’t be restored: {{ needs.out | map(attribute='label') | join(', ') }}.</p>
+        {% else %}{% for p in needs.out %}<p><b>{{ p.label }}</b> and its data. {{ p.why }}</p>{% endfor %}{% endif %}
+        {{ link_button(url_for('welcome.ask_for_plugins'), 'Try again') }}
+      </div>
+    {% endif %}
+  {% endif %}
   <div class="welcome-box">
     <b>What isn’t in a backup</b>
     <p><b>Video files.</b> Sanjuro looks for them in this server’s media folder and matches them by their contents, even if they’ve been renamed or moved.</p>
     <p><b>What Sanjuro can make again,</b> such as {{ remade }}. It does that in the background, mostly at night, so it can take a while.</p>
   </div>
-  <form method="post" action="{{ url_for('welcome.restore') }}">{{ csrf() }}<button type="submit">Restore</button></form>
+  <form method="post" action="{{ url_for('welcome.restore') }}" id="restore">{{ csrf() }}<button type="submit"{% if needs and needs.asking %} disabled{% endif %}>Restore</button></form>
   {{ link_button(url_for('welcome.discard'), 'Choose another file') }}
 {% endblock %}

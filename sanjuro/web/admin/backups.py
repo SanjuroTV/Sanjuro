@@ -6,7 +6,7 @@ from ... import backup
 from ...backup import jobs
 from ...backup.restore import Backup, BackupError, PasswordNeeded, overview
 from ...db import get_db
-from ...plugin_host import registry, state as plugin_state
+from ...plugin_host import directory, registry, restoring, state as plugin_state
 from ..common import admin_bp, superuser_required
 
 # What a backup holds, in plain words. No counts: those would read whole tables on every view.
@@ -124,7 +124,7 @@ def backup_restore(token):
             flash("Tick the box to confirm that this replaces this server’s data.")
             return redirect(url_for("admin.backup_restore", token=token, name=name))
         try:
-            run_id = jobs.start_restore(app, g.user.id, token)
+            run_id = jobs.start_restore(app, g.user.id, token, plugins=restoring.approved(request.form))
         except jobs.JobError as error:
             flash(str(error))
             return redirect(url_for("admin.backup_restore", token=token, name=name))
@@ -142,6 +142,7 @@ def backup_restore(token):
         return _page(str(error), 400)
     try:
         sections = overview(found, get_db())
+        needs = restoring.review(get_db(), found)
     finally:
         found.close()
     return render_template(
@@ -152,8 +153,18 @@ def backup_restore(token):
         size=path.stat().st_size,
         manifest=found.manifest,
         sections=sections,
+        needs=needs,
         active=jobs.active_run(),
     )
+
+
+@admin_bp.post("/admin/backup/restore/<token>/plugins")
+@superuser_required
+def backup_plugins(token):
+    """Ask for the list of plugins again, to download those the backup has."""
+    get_db().rollback()
+    directory.refresh()  # the page says how it went
+    return redirect(url_for("admin.backup_restore", token=token, name=request.form.get("name") or "backup.zip"))
 
 
 @admin_bp.post("/admin/backup/restore/<token>/unlock")
@@ -187,4 +198,6 @@ def backup_run(run_id):
     run = jobs.get_run(run_id)
     if run is None or run.kind != "restore":
         abort(404)
-    return render_template("admin/backup_run.html", run=run, safety=jobs.safety_backup())
+    kept = jobs.UPLOAD_NAME.match(run.file or "") if not run.active else None
+    token = kept[1] if kept and jobs.upload_path(current_app, kept[1]) else None  # when a plugin couldn't be downloaded
+    return render_template("admin/backup_run.html", run=run, kept=token, safety=jobs.safety_backup())

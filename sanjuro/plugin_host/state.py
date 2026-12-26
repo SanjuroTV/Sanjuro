@@ -55,6 +55,8 @@ class Known:
     # {name: why} of those whose version the directory blocked (`directory.blocked`).
     blocked: dict = field(default_factory=dict)
     policies: dict = field(default_factory=dict)
+    # Those loaded after the app was made (`installer.borrow`), so their pages aren't there.
+    late: set = field(default_factory=set)
     # Changes heard of, and how many of them the last read had seen: stale while they differ. Counted, so a change
     # heard of while a read is under way leaves it stale.
     heard: int = 1
@@ -118,6 +120,11 @@ def stale(app=None):
     _known(app).heard += 1
 
 
+def never_set_up(name, app=None):
+    """This process has the plugin's code, but the app was made without it: off here until it's replaced."""
+    _known(app).late.add(name)
+
+
 @channel.handles("plugins", at=channel.SERVER)
 def _told():
     stale()
@@ -137,6 +144,8 @@ def status(name, app=None):
     if row.problem:
         return FAILED
     if registry.installed_here(name) and row.version != plugin.version:
+        return RELOADING
+    if name in _known(app).late:
         return RELOADING
     if name in _known(app).blocked:
         return BLOCKED

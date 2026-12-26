@@ -1,8 +1,14 @@
 {% extends "layout.html" %}
 {% from "_macros.html" import csrf, page_head %}
+{% from "_plugins.html" import uses_list %}
 {% from "admin/_backup.html" import file_card %}
 
 {% block title %}Restore backup{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {% if needs and needs.asking %}<meta http-equiv="refresh" content="2">{% endif %}
+{% endblock %}
 
 {% block main %}
   <main class="adm bk">
@@ -40,6 +46,37 @@
           {% endfor %}
         </ul>
       </section>
+      {% if needs %}
+        <section class="adm-panel bk-plugins" aria-labelledby="plugins">
+          <header><h2 id="plugins">Plugins this server doesn’t have</h2></header>
+          {% if needs.asking %}
+            <p class="adm-sub" role="status">Getting the list of plugins… This takes a few seconds.</p>
+          {% else %}
+            {% if needs.get %}
+              <p class="adm-sub">Restoring downloads and installs {{ 'it' if needs.get | length == 1 else 'these' }}, and approves what {{ 'it uses' if needs.get | length == 1 else 'they use' }}. Untick {{ 'it' if needs.get | length == 1 else 'one' }} to leave it out, with its data.</p>
+              <ul class="bk-list">
+                {% for p in needs.get %}
+                  <li>
+                    <label class="bk-plugin"><input type="checkbox" name="plugin" value="{{ p.name }}:{{ p.release.sha256 }}" form="restore" checked><span><b>{{ p.label }}</b><span>{{ p.release.said.description }}</span><span class="bk-d">By {{ p.publisher }} · {{ p.release.version }}</span></span></label>
+                    <details><summary>What it uses</summary>{{ uses_list(p.uses) }}</details>
+                  </li>
+                {% endfor %}
+              </ul>
+              {% if needs.get | rejectattr('ours') | list %}<p class="pb-warn"><b>Not all of these are made by SanjuroTV.</b> A plugin runs inside the server and can do anything Sanjuro can, so keep one ticked only if you trust who made it.</p>{% endif %}
+            {% endif %}
+            {% if needs.out %}
+              <h3>Won’t be restored</h3>
+              {% if needs.problem %}<p class="adm-sub">{{ needs.problem }}</p>{% endif %}
+              <ul class="bk-list">{% for p in needs.out %}<li><b>{{ p.label }}</b><span class="bk-d">{{ p.why }}</span></li>{% endfor %}</ul>
+              <form method="post" action="{{ url_for('admin.backup_plugins', token=token) }}" class="bk-actions">
+                {{ csrf() }}
+                <input type="hidden" name="name" value="{{ name }}">
+                <button type="submit" class="md-btn">Try again</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </section>
+      {% endif %}
       <section class="adm-panel" aria-labelledby="happens">
         <header><h2 id="happens">What restoring does</h2></header>
         <ul class="bk-list">
@@ -49,12 +86,12 @@
           <li><span>Everyone is signed out, you included. Sign in again with an account from the backup.</span></li>
           <li><span>Pages are unavailable while it runs.</span></li>
         </ul>
-        <form method="post">
+        <form method="post" id="restore">
           {{ csrf() }}
           <input type="hidden" name="name" value="{{ name }}">
           <label class="bk-confirm"><input type="checkbox" name="confirm" value="replace" required> I understand this replaces this server’s data.</label>
           <div class="bk-actions">
-            <button type="submit" class="md-btn danger solid"{% if active %} disabled{% endif %}>Replace this server’s data</button>
+            <button type="submit" class="md-btn danger solid"{% if active or (needs and needs.asking) %} disabled{% endif %}>Replace this server’s data</button>
           </div>
           {% if active %}<p class="bk-fine">Another backup or restore is running; wait for it to finish.</p>{% endif %}
         </form>

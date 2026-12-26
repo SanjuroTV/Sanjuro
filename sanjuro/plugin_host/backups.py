@@ -4,7 +4,8 @@ A backup's manifest has a `plugins` field: each installed plugin's version, sche
 section (version, files, counts), whose files are under `plugins/<name>/`. Restoring gives each plugin in the
 backup the backup's state and loads its section through its `replace`; one installed here but not in the backup is
 kept, turned off, with its tables emptied (the restore replaces this server's data). One installed here whose code is
-gone isn't in a backup, since only its code can write its part, and a restore keeps it, emptied, whatever the backup has.
+gone isn't in a backup, since only its code can write its part, and a restore keeps it, emptied, unless it's downloaded for the restore
+(`restoring`) because the backup has it.
 """
 
 import json
@@ -14,7 +15,7 @@ from sqlalchemy import delete
 from .. import migrate
 from ..db import engine, write_transaction
 from ..models import Plugin as PluginRow, utcnow
-from . import access, lifecycle, registry, state
+from . import access, directory, lifecycle, packages, registry, state
 from .context import context
 
 
@@ -53,16 +54,20 @@ class Section:
 def export(db, writer):
     """Write each installed plugin's section, in its scope. Returns the manifest's `plugins` field."""
     state.refresh(db)
-    found = {}
+    copy, found = directory.copy(), {}
     for name, plugin in registry.available().items():
         status = state.status(name)
         if status == state.AVAILABLE:
             continue
         entry = {
+            "label": plugin.label,
             "version": plugin.version,
             "schema": migrate.branch_head(engine(), name),
             "state": status,
         }
+        if registry.installed_here(name) and copy is not None and name in copy.directory.plugins:
+            # Whose it is: another's plugin with the same name is never downloaded for it.
+            entry["repo"] = copy.directory.plugins[name].repo
         if plugin.backup is not None:
             writer.section = f"plugins/{name}"
             with context(name).scope():
@@ -79,7 +84,7 @@ def export(db, writer):
 
 def check(field):
     """The backup's plugins this server can restore, `{name: entry}`, and the labels of those it can't (their code
-    isn't here). Raises ValueError, saying why, for one newer than this server's."""
+    isn't here). Raises ValueError, saying why and what to do, for one newer than this server's."""
     restorable, left_out = {}, []
     for name, entry in (field if isinstance(field, dict) else {}).items():
         plugin = registry.available().get(name)
@@ -88,16 +93,29 @@ def check(field):
             continue
         schema = entry.get("schema")
         if schema is not None and not (isinstance(schema, str) and migrate.known(schema, branch=name)):
-            raise ValueError(f"its {plugin.label} is newer than this server’s")
+            raise ValueError(*_newer(name, plugin))
         section = entry.get("section")
         if section is not None:
             version = section.get("version") if isinstance(section, dict) else None
             if not isinstance(version, int) or version < 1:
                 raise ValueError(f"its {plugin.label} can’t be read")
             if plugin.backup is None or version > plugin.backup.version:
-                raise ValueError(f"its {plugin.label} is newer than this server’s")
+                raise ValueError(*_newer(name, plugin))
         restorable[name] = entry
     return restorable, left_out
+
+
+def _newer(name, plugin):
+    what = "this server" if registry.bundled(name) else f"{plugin.label} in Library → Plugins"
+    return f"its {plugin.label} is newer than this server’s", f"Update {what}, then upload it again."
+
+
+def absent(field):
+    """The backup's plugins whose code isn't here, `{name: entry}`: those `restoring` may be able to download."""
+    return {
+        name: entry for name, entry in (field if isinstance(field, dict) else {}).items()
+        if name not in registry.available() and isinstance(entry, dict) and packages.NAME.fullmatch(name)
+    }  # fmt: skip
 
 
 def section_files(entry):

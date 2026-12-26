@@ -28,7 +28,7 @@ from ..db import get_db, write_transaction
 from ..extensions import limiter
 from ..library import scanning, watch
 from ..models import LibraryStats, MediaFile
-from ..plugin_host import registry, state as plugin_state
+from ..plugin_host import directory, registry, restoring, state as plugin_state
 from ..settings import SIGNUP_ENABLED, set_setting, signup_enabled
 from .common import superuser_required, welcome_bp
 
@@ -159,7 +159,7 @@ def review(error=None, status=200):
         manifest=found.manifest,
         rows=[(label, _held(found, names)) for label, names in HELD],
         plugins=", ".join(plugins[name].label for name in found.plugins),
-        left_out=found.plugins_left_out,
+        needs=restoring.review(get_db(), found),
         remade=_remade(on),
         error=error,
     ), status
@@ -185,6 +185,17 @@ def unlock():
     return redirect(url_for("welcome.review"))
 
 
+@welcome_bp.post("/welcome/restore/plugins")
+@limiter.limit("30 per minute")
+@new_server
+def ask_for_plugins():
+    """Ask for the list of plugins again, to download those the backup has."""
+    if session.get(UPLOAD):
+        get_db().rollback()
+        directory.refresh()  # the review says how it went
+    return redirect(url_for("welcome.review"))
+
+
 @welcome_bp.post("/welcome/restore/discard")
 @new_server
 def discard():
@@ -199,13 +210,12 @@ def restore():
     if not kept:
         return _upload_page(GONE, 400)
     try:
-        run_id = jobs.start_restore(current_app._get_current_object(), None, kept["token"], fresh=True)
+        run_id = jobs.start_restore(current_app._get_current_object(), None, kept["token"], fresh=True, plugins=restoring.approved(request.form))
     except jobs.SetUp:
         _drop_upload()
         return redirect(url_for("auth.login"))
     except jobs.JobError as error:
         return review(str(error), 409)
-    session.pop(UPLOAD)
     session[RUN] = run_id
     return redirect(url_for("welcome.progress", run_id=run_id))
 
@@ -221,9 +231,12 @@ def progress(run_id):
     if not run.active:
         # Done, or it failed after the backup's accounts were in place: sign in.
         if run.state == "finished" or has_users(get_db()):
+            session.pop(UPLOAD, None)
             return redirect(url_for("welcome.sign_in"))
+    kept = session.get(UPLOAD)  # still there when a plugin couldn't be had
+    again = "welcome.review" if kept and jobs.upload_path(current_app, kept["token"]) else "welcome.upload"
     done = sum(step["state"] == "done" for step in run.steps)
-    return render_template("welcome/progress.html", run=run, percent=round(100 * done / max(len(run.steps), 1)))
+    return render_template("welcome/progress.html", run=run, again=again, percent=round(100 * done / max(len(run.steps), 1)))
 
 
 # --- After it, for the admin ------------------------------------------------------------------------------------

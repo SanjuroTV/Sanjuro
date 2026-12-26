@@ -223,7 +223,14 @@ can't download.
       only when there's an update or a blocked version. A run now waits up to 15 seconds for background work that's being
       started again, so a second plugin can be installed right after the first. Tried under gunicorn: two updated together in
       about four seconds, and none of about 690 requests failed.
-- [ ] **6. Restoring** a backup downloads its plugins.
+- [x] **6. Restoring** a backup downloads its plugins. Both reviews (the welcome flow's and **Backup & restore**'s) list those this
+      server doesn't have, ticked, with what each uses; unticking one leaves it and its data out. A backup now says each plugin's
+      name and the repository it's from, and another publisher's plugin of the same name isn't downloaded for it. The restore's
+      first step downloads and tries them all, before anything is replaced: if one can't be had, nothing changes and the
+      uploaded backup is kept to try again. They're loaded into the web process for the restore, with their pages off until the server
+      reloads right after it. Tried under gunicorn on a new server: two plugins, their pages up three seconds after
+      **Restore**, and none of about 310 requests failed. A plugin that's here in an older version than the backup's still
+      has to be updated first, and the message says so.
 - [ ] **7. The welcome step**, after its mockup.
 - [ ] **8. Move them out**, one pull request each, with its tests and styles:
       Touch-ups first (the smallest), then Intros & credits, Seek previews, Captions (with its libraries), Ratings &

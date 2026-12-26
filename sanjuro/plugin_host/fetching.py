@@ -98,9 +98,13 @@ def start_updates(wanted, *, approved=False, user_id=None):
 def _start(chosen, user_id):
     items = [{"name": n, "label": label, "version": r.version, "before": before, "error": None} for n, label, before, r in chosen]
     run_id = runs.claim("plugin", BUSY, {"items": items, "step": "download"})
-    files = [{"url": r.url, "sha256": r.sha256, "size": r.size, "access_hash": r.said["access_hash"]} for _n, _label, _before, r in chosen]
-    runs.launch("plugin", run_id, files=files, user_id=user_id)
+    runs.launch("plugin", run_id, files=[file_of(r) for _n, _label, _before, r in chosen], user_id=user_id)
     return run_id
+
+
+def file_of(release):
+    """What `fetch` needs to download a release and check it, as JSON values."""
+    return {"url": release.url, "sha256": release.sha256, "size": release.size, "access_hash": release.said["access_hash"]}
 
 
 @runs.work("plugin")

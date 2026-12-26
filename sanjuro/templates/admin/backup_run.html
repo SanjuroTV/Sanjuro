@@ -36,8 +36,8 @@
       <section class="adm-panel" aria-labelledby="failed">
         <div class="bk-big-ok is-failed"><span class="bk-dot">!</span><div><p class="adm-big" id="failed">The restore didn’t finish</p><p class="adm-sub">{{ run.error }}</p></div></div>
         {% if run.steps %}{{ steps(run) }}{% endif %}
-        <p class="bk-fine">This server’s data wasn’t replaced. Fix what the message says, then upload the backup again.</p>
-        <div class="bk-actions"><a class="md-btn primary" href="{{ url_for('admin.backup_page') }}">Back to Backup &amp; restore</a></div>
+        <p class="bk-fine">This server’s data wasn’t replaced. Fix what the message says, then {% if kept %}go back to the backup, which is still here{% else %}upload the backup again{% endif %}.</p>
+        <div class="bk-actions">{% if kept %}<a class="md-btn primary" href="{{ url_for('admin.backup_restore', token=kept) }}">Try again</a>{% endif %}<a class="md-btn{% if not kept %} primary{% endif %}" href="{{ url_for('admin.backup_page') }}">Back to Backup &amp; restore</a></div>
       </section>
     {% endif %}
   </main>

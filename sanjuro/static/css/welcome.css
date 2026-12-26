@@ -141,6 +141,21 @@ html[data-theme="dark"] {
 .welcome-option .welcome-icon { width: 48px; height: 48px; background: var(--o-panel); }
 .welcome-option.is-first .welcome-icon { background: #d6403a; color: #fff; }
 
+/* The review's plugins to download. */
+.welcome h2 { margin: 0 0 4px; font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; }
+.welcome-plugins { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.welcome-plugins > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.welcome-plugins > ul > li { padding: 14px 16px 4px; border-radius: 14px; background: var(--o-soft); }
+.welcome-plugin { display: flex; gap: 14px; align-items: flex-start; cursor: pointer; }
+.welcome-plugin input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: #d6403a; }
+.welcome-plugin > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.welcome-plugin > span > span { color: var(--o-muted); }
+.welcome-plugins summary { display: flex; align-items: center; min-height: 44px; margin-left: 34px; font-size: 0.9rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.welcome-plugins details ul { display: grid; gap: 10px; padding: 2px 0 12px 34px; font-size: 0.94rem; }
+.welcome-plugins details li { display: flex; gap: 10px; }
+.welcome-plugins details svg { flex: none; margin-top: 2px; color: var(--o-muted); }
+.welcome button:disabled { opacity: 0.5; cursor: default; }
+
 /* Who can join. */
 .welcome fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .welcome legend { padding: 0; }

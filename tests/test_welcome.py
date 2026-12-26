@@ -378,7 +378,8 @@ def test_the_recap_says_what_didnt_come_across(server, source, tmp_path):  # noq
     app = server(FILES[0])
     client = app.test_client()
     upload(client, path)
-    assert "This server doesn’t have this plugin: trailers" in text(client.get("/welcome/restore/review"))
+    page = text(client.get("/welcome/restore/review"))
+    assert "Won’t be restored" in page and "trailers" in page
     restored(client, path)
     finish_sign_in(client, "alice")
     page = text(client.get("/welcome/restored"))
