@@ -30,7 +30,7 @@
   {% set installed = p.state != 'available' %}
   {% set again = p.state == 'reapprove' %}
   {#- Installed, but it can't run (its code is missing, made for another plugin API, or failed): no switch. -#}
-  {% set broken = p.state in ('missing', 'incompatible', 'failed') %}
+  {% set broken = p.state in ('missing', 'incompatible', 'failed', 'reloading') %}
   <li class="pl-row{% if installed and not on %} is-off{% endif %}">
     <div class="pl-head">
       {% if installed and not again and not broken %}

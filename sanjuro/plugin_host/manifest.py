@@ -171,6 +171,12 @@ class Component:
     package: str = ""
 
 
+def api_of(version):
+    """A plugin API's `(major, minor)` from its "major.minor", or None for anything else."""
+    major, dot, minor = version.partition(".") if isinstance(version, str) else ("", "", "")
+    return (int(major), int(minor)) if dot and all(p.isascii() and p.isdigit() and len(p) < 10 for p in (major, minor)) else None
+
+
 @dataclass(frozen=True)
 class AccessItem:
     key: str
@@ -194,8 +200,8 @@ class Plugin:
     label: str
     version: str
     description: str
-    # The plugin API it was written for (`sanjuro.plugin_api.API_VERSION`).
-    api: int = 1
+    # The lowest plugin API it works with, as major.minor (`sanjuro.plugin_api.API_VERSION`).
+    api: str = "1.0"
     # Its own tables: it reads and writes them, and its migrations make them.
     tables: tuple = ()
     # Tables an earlier version kept, which its migrations may still read and drop (and make again going down).
@@ -230,6 +236,9 @@ class Plugin:
     # Its own scripts, paths under its package's `static/` ("js/lookups.js"), served at `/plugins/<name>/static/…`
     # and put in its pages with `_plugins.html`'s `script`. Nothing else of `static/` is served.
     scripts: tuple = ()
+    # Its own stylesheet, a path under `static/` ("css/lookups.css"): on every page while it's on, so each rule is
+    # about its own classes, which start with its name (`checks.style_problems`).
+    stylesheet: str = ""
     # When the core changes videos' details (`Change`).
     changes: Change | None = None
     # Page data it adds: {"watch": fn(ctx, db, video) -> dict, "series": fn(ctx, db, series) -> dict}.
@@ -280,13 +289,15 @@ class Plugin:
         return folder if folder.is_dir() else None
 
     def access(self):
-        """Everything it uses, in the install dialog's order."""
+        """Everything it uses, in the install dialog's order. An item's key is what's approved, and is written in the
+        plugin's file (`packages.describe`): the words may change here, a key can't within one major of the plugin
+        API."""
         items = []
         if self.tables:
             items.append(AccessItem("tables", "data", "Keeps its own tables, and its part of every backup" if self.backup else "Keeps its own tables"))
         for read in self.reads:
             what = f"{', '.join(read.columns)} of {read.table}" if read.columns else f"the library’s {read.table.replace('_', ' ')}"
-            items.append(AccessItem(f"read:{read.table}", "data", f"Reads {what}: {read.why}"))
+            items.append(AccessItem(":".join(["read", read.table, *sorted(read.columns)]), "data", f"Reads {what}: {read.why}"))
         items += [AccessItem(f"scan:{s.id}", "data", f"Reads every row of {s.table}, in the background: {s.why}") for s in self.scans]
         items += [AccessItem(f"event:{e.name}", "background", f"Acts when {EVENT_TEXT.get(e.name, e.name)}: {e.why}") for e in self.events]
         if self.changes is not None:

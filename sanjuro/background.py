@@ -145,8 +145,25 @@ class AlreadyRunning(Exception):
     pass
 
 
+# Set to end the background process, in that process.
+_stop = None
+
+
+def end():
+    """End the background process, which its supervisor starts again (docker/supervise.py). False when this isn't it."""
+    if _stop is None:
+        return False
+    _stop.set()
+    return True
+
+
+def in_its_own_process():
+    return _stop is not None
+
+
 def run(app):
-    """The background process: answers messages (`channel`) and runs the services until it's told to stop (SIGTERM).
+    """The background process: answers messages (`channel`) and runs the services until it's told to stop (SIGTERM, or
+    `end`).
     What it was doing is put back when it next starts, as after any restart. Raises AlreadyRunning: two would do
     everything twice."""
     app.config["BACKGROUND_APART"] = False  # messages sent from here are handled here
@@ -159,7 +176,8 @@ def run(app):
 
     with app.app_context():
         runs.end_left_over()
-    stop = threading.Event()
+    global _stop
+    stop = _stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
     # The socket first, then what's kept is read, then messages are answered: a change made while this process was
@@ -286,13 +304,13 @@ def next_at(hour, now):
 # --- Children ---------------------------------------------------------------------------------------------------
 
 
-def run_child(command, should_stop, on_line, cwd=None):
+def run_child(command, should_stop, on_line, cwd=None, env=None):
     """Run a program; call `on_line` for each line it prints, on this thread (which can write the database).
     Checks `should_stop()` every POLL_S and stops the child (SIGTERM, then a kill after 10 s) when it says so.
 
     Returns its lines, or None if it was stopped. A child that fails raises `RuntimeError` with its last error
     line. The reader threads only collect lines, so neither pipe fills and blocks the child."""
-    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd)
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd, env=env)
     app = current_app._get_current_object()
     lines, pending, errors = [], deque(), deque(maxlen=20)
 

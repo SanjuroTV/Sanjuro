@@ -58,7 +58,7 @@ A release carries one file, `<name>-<version>.zip`:
 ```
 plugin.json              what it is, readable without running it
 sanjuro_<name>/          the code, migrations, templates, scripts, stylesheet, licence texts
-requirements.txt         only with libraries of its own: exact versions, with hashes
+requirements.txt         only with libraries of its own: exact versions, with hashes (step 8, with Captions)
 ```
 
 - `plugin.json` is written by `flask plugins pack`, never by hand: name, label, description, version, plugin API, licence,
@@ -97,7 +97,7 @@ requirements.txt         only with libraries of its own: exact versions, with ha
 
 ### On the server
 
-- Code goes in `DATA_DIR/plugin-code/<name>/<version>/`, apart from the plugin's data in `DATA_DIR/plugins/<name>/`. The
+- Code goes in `DATA_DIR/plugin-code/<name>/<version>-<hash>/`, with a file that names the version to load, apart from the plugin's data in `DATA_DIR/plugins/<name>/`. The
   registry looks there, and in the folders `SANJURO_PLUGIN_PATH` names, for working on a plugin from its own checkout under
   `bin/dev`. The previous version's code is kept until the next update.
 - **Installing is a run** (`runs.py`), with progress on the page:
@@ -199,8 +199,11 @@ can't download.
 
 - [x] **1. Survive a plugin that's gone or broken.** Each plugin's migrations have a version table of their own. The states
       Missing, Not compatible and Failed; uninstalling without code. (Blocked comes with step 5.)
-- [ ] **2. Packages.** `plugin.json`, `pack`, `check`, the loader, `flask plugins install <file>`, the reload. The API as
-      major.minor, and what it covers; stylesheets. Tried with `plugin-sample`.
+- [x] **2. Packages.** `plugin.json`, `pack`, `check`, the loader, `flask plugins install <file>`, the reload. The API as
+      major.minor, and what it covers; stylesheets. Tried with `plugin-sample`: installed, replaced at once and uninstalled
+      under gunicorn and the supervisor, with none of about 400 requests failing and a slow download arriving whole. A
+      process that hasn't loaded the installed version yet keeps the plugin off. Reading more columns of a table now asks
+      for approval again.
 - [ ] **3. The directory.** The index with releases, its workflow, and the server's copy.
 - [ ] **4. Installed and Browse**, after mockups; installing from the page.
 - [ ] **5. Updates**, `blocked` and `notices`.

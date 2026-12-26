@@ -19,8 +19,11 @@ _hashes = {}  # path: ((mtime, size), hash)
 
 def version(filename):
     """The hash of a static file's contents, or None when there's no such file."""
-    root = Path(current_app.static_folder)
-    path = root / filename
+    return hash_of(Path(current_app.static_folder) / filename)
+
+
+def hash_of(path):
+    """The hash of a file's contents, or None when there's no such file."""
     try:
         stat = path.stat()
         seen = (stat.st_mtime_ns, stat.st_size)
@@ -43,11 +46,16 @@ def _keep(response):
     given = request.args.get("v") if request.endpoint == "static" else None
     # Served, so the name is one of ours: Flask has already refused any path that leaves the folder.
     if given and response.status_code in (200, 206, 304) and given == version(request.view_args["filename"]):
-        response.cache_control.no_cache = None
-        response.cache_control.public = True
-        response.cache_control.max_age = YEAR
-        response.cache_control.immutable = True
+        keep(response)
     return response
+
+
+def keep(response):
+    """Let the browser keep it for a year without asking: its address changes when it does."""
+    response.cache_control.no_cache = None
+    response.cache_control.public = True
+    response.cache_control.max_age = YEAR
+    response.cache_control.immutable = True
 
 
 def init_app(app):

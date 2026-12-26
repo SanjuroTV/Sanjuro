@@ -30,6 +30,8 @@ def from_env():
         # `SANJURO_BACKGROUND=web` puts them back in the web server's. Elsewhere there's only the one process.
         "BACKGROUND_APART": os.environ.get("SANJURO_BACKGROUND", "web").strip().lower() == "process",
         "DATA_DIR": data_dir,
+        # Folders with a plugin each (its checkout), for working on it; before any installed one of the same name.
+        "PLUGIN_PATH": [p for p in os.environ.get("SANJURO_PLUGIN_PATH", "").split(os.pathsep) if p],
         "CONTENT_DIR": MEDIA_DIR,
         "SESSION_IDLE_DAYS": int(os.environ.get("SANJURO_SESSION_IDLE_DAYS", "30")),
         # How many reverse proxies sit in front of the app; their X-Forwarded-* headers are trusted.

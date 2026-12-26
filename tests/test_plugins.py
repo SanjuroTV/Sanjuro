@@ -2,8 +2,8 @@
 enforces, installing, turning off and uninstalling, Library → Plugins, the events, page parts and backups they
 take part in. The example plugin (`tests/plugins/example`) uses every part of the API."""
 
-import ast
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ from sqlalchemy.exc import DatabaseError
 from sanjuro import migrate, schedule
 from sanjuro.db import get_db, write_transaction
 from sanjuro.models import Plugin as PluginRow, Setting
-from sanjuro.plugin_host import access, emit, lifecycle, problems, registry, state
+from sanjuro.plugin_host import access, checks, emit, lifecycle, problems, registry, state
 from sanjuro.plugin_host.context import context
 from sanjuro.plugin_host.manifest import Plugin
 
@@ -23,10 +23,6 @@ ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "sanjuro"
 PLUGIN_FOLDERS = [CORE / "plugins", ROOT / "tests" / "plugins", ROOT / "dev" / "plugins"]
 PLAN = ROOT / "docs" / "plans" / "2026-12-08-19-25-00-plugins.md"
-# What plugins reach only through the API: its sessions, `run_tool`, `run_child`, `fetch` and services (a lock is
-# fine; a thread is started only by the core: `tests/test_background.py`).
-BANNED = {"sqlite3", "subprocess", "threading.Thread", "socket", "urllib.request", "urllib.error", "http.client", "requests", "multiprocessing"}
-
 
 @pytest.fixture
 def site(make_app):
@@ -45,77 +41,27 @@ def _install(app, name="example"):
 # What their code may import
 
 
-def _imports(path, root):
-    """Every module `path` imports, by its full name."""
-    package = list(path.relative_to(root).with_suffix("").parts[:-1])
-    found = set()
-    for node in ast.walk(ast.parse(path.read_text())):
-        if isinstance(node, ast.Import):
-            found.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            base = package[: len(package) - node.level + 1] if node.level else []
-            module = ".".join([*base, *([node.module] if node.module else [])])
-            found.add(module)
-            found.update(f"{module}.{alias.name}" for alias in node.names)
-    return found
-
-
-def _plugin_files():
-    """A plugin's modules, but not its migrations or the programs it runs (`Plugin.children`), which aren't
-    imported into the server."""
-    children = {p.root / f"{c}.py" for p in registry.available().values() for c in p.children}
-    return [
-        p for folder in PLUGIN_FOLDERS for p in folder.rglob("*.py") if "migrations" not in p.parts and p not in children
-    ]
-
-
-def test_plugins_import_only_the_plugin_api_from_sanjuro():
-    files = _plugin_files()
-    assert files
-    for path in files:
-        own = ".".join(path.relative_to(ROOT).parts[:3]).removesuffix(".py")
-        for module in _imports(path, ROOT):
-            if module.startswith("sanjuro") and not module.startswith(own):
-                assert module == "sanjuro" or module.startswith("sanjuro.plugin_api"), (path, module)
-            assert not any(module == b or module.startswith(b + ".") for b in BANNED), (path, module)
-            # Flask's renders in the plugin's scope, where the core's layout can't read what it needs.
-            assert module not in ("flask.render_template", "flask.render_template_string"), (path, module)
-
-
-def test_one_plugin_never_imports_another():
+def _packages():
+    """`(folder, its package's full name)` of every plugin here."""
     for folder in PLUGIN_FOLDERS:
-        for plugin in [p for p in folder.iterdir() if p.is_dir() and (p / "__init__.py").exists()]:
-            own = ".".join(plugin.relative_to(ROOT).parts)
-            for path in plugin.rglob("*.py"):
-                for module in _imports(path, ROOT):
-                    if module.startswith(("sanjuro.plugins.", "tests.plugins.")):
-                        assert module.startswith(own), (path, module)
+        for plugin in sorted(p for p in folder.iterdir() if (p / "__init__.py").exists()):
+            yield plugin, ".".join(plugin.relative_to(ROOT).parts)
+
+
+def test_the_plugins_here_pass_the_checks():
+    """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
+    found = list(_packages())
+    assert len(found) == 8
+    for folder, package in found:
+        assert checks.problems(folder, package, folder.name) == [], package
 
 
 def test_the_core_never_imports_a_plugin():
     for path in CORE.rglob("*.py"):
         if (CORE / "plugins") in path.parents:
             continue
-        for module in _imports(path, ROOT):
+        for module in checks.imports(path, ".".join(path.relative_to(ROOT).parts[:-1])):
             assert not module.startswith("sanjuro.plugins."), (path, module)
-
-
-def test_plugin_templates_have_no_styles_scripts_or_outside_addresses():
-    found = [p for folder in PLUGIN_FOLDERS for p in folder.glob("*/templates/**/*.html")]
-    assert found
-    for path in found:
-        body = path.read_text()
-        assert "<style" not in body and " style=" not in body, path
-        assert "<script" not in body, path
-        # A plain link someone clicks is fine (nothing is fetched until they do); nothing else from outside.
-        assert not re.search(r"https?://", re.sub(r'<a\b[^>]*\bhref="https://[^"]*"', "", body)), path
-
-
-def test_plugin_scripts_load_nothing_from_outside():
-    found = [p for folder in PLUGIN_FOLDERS for p in folder.glob("*/static/**/*.js")]
-    assert found
-    for path in found:
-        assert not re.search(r"https?://", path.read_text()), path
 
 
 def test_a_plugin_serves_only_the_scripts_it_names(site):
@@ -123,9 +69,11 @@ def test_a_plugin_serves_only_the_scripts_it_names(site):
     assert site.bob.get("/plugins/example/static/js/example.js").status_code == 404  # not installed
     _install(site)
     page = site.bob.get("/plugins/example/").data.decode()
-    assert '<script src="/plugins/example/static/js/example.js?v=1" defer></script>' in page
+    address = re.search(r'<script src="(/plugins/example/static/js/example.js\?v=[0-9a-f]{12})" defer></script>', page)[1]
     served = site.bob.get("/plugins/example/static/js/example.js")
     assert served.status_code == 200 and served.mimetype == "text/javascript"
+    # Asked for by the hash of its contents, it's kept; otherwise the browser asks each time.
+    assert "immutable" in site.bob.get(address).headers["Cache-Control"] and "immutable" not in served.headers["Cache-Control"]
     for other in ("js/hidden.js", "../__init__.py", "js/nothing.js"):
         assert site.bob.get(f"/plugins/example/static/{other}").status_code == 404, other
     site.alice.post("/admin/plugins/example", data={"action": "disable"})
@@ -134,6 +82,49 @@ def test_a_plugin_serves_only_the_scripts_it_names(site):
     assert "Runs its own script in its pages (example.js)" not in install  # installed: no dialog
     with site.app_context():
         assert any(i.key == "script:js/example.js" for i in registry.available()["example"].access())
+
+
+def test_a_plugins_stylesheet_is_on_every_page_while_its_on(site):
+    grant_to_role(site, "user", "library.edit")
+    sheet = r'href="(/plugins/example/static/css/example.css\?v=[0-9a-f]{12})"'
+    assert re.search(sheet, site.bob.get("/library").get_data(as_text=True)) is None
+    _install(site)
+    page = site.bob.get("/library").get_data(as_text=True)
+    address = re.search(sheet, page)[1]
+    assert page.index("css/app.css") < page.index(address)  # after the core's, so it can use its classes
+    served = site.bob.get(address)
+    assert served.mimetype == "text/css" and "immutable" in served.headers["Cache-Control"]
+    site.alice.post("/admin/plugins/example", data={"action": "disable"})
+    assert re.search(sheet, site.bob.get("/library").get_data(as_text=True)) is None
+
+
+def test_what_the_plugin_api_covers_is_there(site):
+    """The template names, page behavior, classes and colors `docs/plugins.md` promises plugins from outside."""
+    covers = (ROOT / "docs" / "plugins.md").read_text().split("## What the plugin API covers", 1)[1]
+    part = lambda name: covers.split(f"**{name}:**", 1)[1].split("\n- **", 1)[0].split("\n\n", 1)[0]  # noqa: E731
+    named = lambda text: re.findall(r"`([\w-]+)`", text)  # noqa: E731
+    static, templates = CORE / "static", CORE / "templates"
+    css = (static / "css" / "app.css").read_text()
+    scripts = "".join(p.read_text() for p in (static / "js").rglob("*.js"))
+    classes, colors, behavior = named(part("Classes")), named(part("Colors")), named(part("Page behavior"))
+    assert len(classes) > 30 and len(colors) > 1 and len(behavior) > 5
+    assert [c for c in classes if not re.search(rf"\.{c}(?![\w-])", css)] == []
+    assert [c for c in colors if f"{c}:" not in css] == []
+    camel = lambda b: re.sub(r"-(\w)", lambda m: m[1].upper(), b.removeprefix("data-"))  # noqa: E731
+    assert [b for b in behavior if b not in scripts + css and f"dataset.{camel(b)}" not in scripts] == []
+    for line in re.findall(r"- `(_\w+\.html)`: (.+)", part("Templates")):
+        macros = (templates / line[0]).read_text()
+        assert [m for m in named(line[1]) if f"macro {m}(" not in macros] == []
+    assert all(f"{{% block {b} %}}" in "".join((templates / t).read_text() for t in ("base.html", "layout.html")) for b in ("title", "main"))
+    assert {"local", "duration", "running_time", "episode_code", "public_id"} <= set(site.jinja_env.filters)
+    assert {"url_for", "can", "plugin_enabled"} <= set(site.jinja_env.globals)
+
+
+def test_reading_more_columns_asks_again():
+    plugin = registry.available()["example"]
+    read = next(r for r in plugin.reads if r.columns)
+    more = replace(plugin, reads=tuple(replace(r, columns=(*r.columns, "plot")) if r is read else r for r in plugin.reads))
+    assert more.access_hash() != plugin.access_hash()
 
 
 def test_every_scan_a_plugin_makes_is_approved_in_the_plan():

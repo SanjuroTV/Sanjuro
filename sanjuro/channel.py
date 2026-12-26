@@ -12,12 +12,14 @@ and the web process's own changes (docs/plans/2026-12-20-19-14-07-outage.md).
 | `run` | start this run, already claimed | background | `ask` | `runs` |
 | `outage` | read whether there's an outage again | background, server | `tell`, `tell_server` | `outage` |
 | `plugins` | what's installed changed | server | `tell_server` | `plugin_host.state` |
+| `reload` | load the plugins' code again | background, server | `ask`, `ask_server` | `plugin_host.reload` |
 
 To background work: with `BACKGROUND_APART` (the container) a message goes over a Unix socket in the data folder that
 only the server's user can open: one connection each, JSON both ways. Without it (`bin/dev`, tests, the background
 process itself, or `SANJURO_BACKGROUND=web`) it's a call here (`here`).
 
-To the server: the web server listens on a socket of its own from its first request (`serve`; not in tests). In it, a
+To the server: the web server listens on a socket of its own, from its start under gunicorn and from its first request
+elsewhere (`serve`; not in tests). In it, a
 message is a call here; elsewhere (a `flask` command, the background process) it goes over that socket, and is dropped
 when no server is listening. Each socket answers only the messages registered for it (`handles(name, at=...)`).
 
@@ -85,6 +87,13 @@ def tell_server(name, /, **message):
     _hand_over(_server_path(current_app), name, message)
 
 
+def ask_server(name, /, **message):
+    """Send the web server a message and return its answer. Raises `Unavailable`, also when none is running."""
+    if serving():
+        return here(name, _at=SERVER, **message)
+    return _asked(_server_path(current_app), name, message, "The server")
+
+
 def serving(app=None):
     """Whether this process is the web server: it has opened its socket (`serve`)."""
     return bool((app or current_app).extensions.get(SERVING))
@@ -102,15 +111,19 @@ def ask(name, /, **message):
     """Send a message and return the answer. Raises `Unavailable`."""
     if not _apart():
         return here(name, **message)
+    return _asked(_path(current_app), name, message, "Background work")
+
+
+def _asked(path, name, message, who):
     try:
-        with _connect(_path(current_app), LIMIT_S) as sock:
+        with _connect(path, LIMIT_S) as sock:
             sock.sendall(_packed(name, message, True))
             sock.shutdown(socket.SHUT_WR)
             found = json.loads(_read(sock, time.monotonic() + LIMIT_S))
     except (OSError, ValueError) as error:
-        raise Unavailable(f"Background work didn't answer {name} ({type(error).__name__}).") from None
+        raise Unavailable(f"{who} didn't answer {name} ({type(error).__name__}).") from None
     if "error" in found:
-        raise Failed(f"Background work failed on {name} ({found['error']}).")
+        raise Failed(f"{who} failed on {name} ({found['error']}).")
     return found["answer"]
 
 
@@ -168,7 +181,8 @@ SERVING = "sanjuro.serving"
 
 
 def serve(app):
-    """Have the web server listen on its socket, from its first request, so `flask` commands can tell it of changes.
+    """Have the web server listen on its socket, so `flask` commands can tell it of changes: at once under gunicorn, whose
+    worker makes the app, and from its first request elsewhere, where a `flask` command makes one too.
     Not in tests, which call the handlers themselves. Gunicorn has one worker; a new one takes the socket over."""
     import threading
 
@@ -195,6 +209,13 @@ def serve(app):
             start_thread(app, "server channel", answer)
 
     app.before_request(first)
+    if under_gunicorn():
+        first()
+
+
+def under_gunicorn():
+    """Whether this process is one of gunicorn's, which it says in its environment."""
+    return os.environ.get("SERVER_SOFTWARE", "").startswith("gunicorn/")
 
 
 def listen(app, at=BACKGROUND):

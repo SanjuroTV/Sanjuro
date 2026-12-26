@@ -2,6 +2,7 @@
 settings, preferences, files and programs are its own, and checked against its access."""
 
 import logging
+import os
 from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
@@ -201,10 +202,13 @@ def run_child(command, should_stop, on_line, cwd=None):
     `nice` may lead it."""
     from .. import background
 
-    policy = access.current()
+    policy, env = access.current(), None
     if policy is not None:
         plugin = registry.available()[policy.name]
         module = _python_module(command)
+        folder = registry.folder(policy.name)
+        if folder is not None:  # its code isn't on the server's own path
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH")]))}
         if module is not None:
             if module not in {f"{plugin.package}.{child}" for child in plugin.children}:
                 raise AccessDenied(f"{policy.name} doesn't say it runs {module}.")
@@ -212,7 +216,7 @@ def run_child(command, should_stop, on_line, cwd=None):
             program = _program(command)
             if program not in policy.programs:
                 raise AccessDenied(f"{policy.name} doesn't say it runs {program}.")
-    return background.run_child(command, should_stop, on_line, cwd=cwd)
+    return background.run_child(command, should_stop, on_line, cwd=cwd, env=env)
 
 
 def fetch(url, timeout):

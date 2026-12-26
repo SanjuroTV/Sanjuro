@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import channel
 from ..db import after_commit
 from ..models import Plugin as PluginRow, Setting
-from . import access, registry
+from . import access, packages, registry
 
 VERSION = "plugins_version"
 # Not installed; on; off; and installed but a newer version needs more access, approved again before it runs
@@ -29,7 +29,9 @@ AVAILABLE, ENABLED, DISABLED, REAPPROVE = "available", "enabled", "disabled", "r
 # Installed, but it can't run: its code isn't here; it was made for another plugin API; or it, or its migrations,
 # failed. It's off and its data stays.
 MISSING, INCOMPATIBLE, FAILED = "missing", "incompatible", "failed"
-BROKEN = {MISSING, INCOMPATIBLE, FAILED}
+# This process hasn't loaded the version that's installed yet (`installer`): off here until it's replaced.
+RELOADING = "reloading"
+BROKEN = {MISSING, INCOMPATIBLE, FAILED, RELOADING}
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,7 @@ def _told():
 
 
 def status(name, app=None):
-    """available, enabled, disabled, reapprove, missing, incompatible or failed."""
+    """available, enabled, disabled, reapprove, missing, incompatible, failed or reloading."""
     row = recorded(name, app)
     if row is None:
         return AVAILABLE
@@ -127,9 +129,11 @@ def status(name, app=None):
         return INCOMPATIBLE if fault.api else FAILED
     plugin = registry.available().get(name)
     if plugin is None:
-        return MISSING
+        return RELOADING if packages.current((app or current_app).config["PLUGIN_CODE"], name) else MISSING
     if row.problem:
         return FAILED
+    if registry.installed_here(name) and row.version != plugin.version:
+        return RELOADING
     if row.access_hash != plugin.access_hash() and not registry.bundled(name):
         return REAPPROVE
     return ENABLED if row.state == ENABLED else DISABLED
@@ -142,6 +146,8 @@ def why(name, app=None):
         return ""
     if found == MISSING:
         return "Its code isn’t on this server."
+    if found == RELOADING:
+        return "The server is still loading it. If this stays, restart Sanjuro."
     fault = registry.faults().get(name)
     return fault.why if fault is not None else recorded(name, app).problem
 

@@ -185,6 +185,7 @@ PLUGIN = Plugin(
     changes=Change(_before, _after, "to note a renamed video"),
     scripts=("js/example.js",),
     children=("echo",),
+    stylesheet="css/example.css",
     page_data={"watch": _watch},
     backup=BackupSection(1, _export, _replace, "its notes"),
     blueprint=_blueprint,

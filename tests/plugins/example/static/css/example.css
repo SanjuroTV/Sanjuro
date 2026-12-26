@@ -1,0 +1,3 @@
+/* The example plugin's own classes, each starting with its name. */
+.example-note { color: var(--adm-muted); }
+@media (max-width: 760px) { .library .example-note, .example-note b { display: block; } }

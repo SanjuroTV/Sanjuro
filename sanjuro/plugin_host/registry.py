@@ -1,5 +1,6 @@
-"""The plugins whose code is here: those bundled in `sanjuro/plugins/` (each package's `PLUGIN`), and any other
-package's `sanjuro.plugins` entry points. The Docker image runs from its source folder without installing
+"""The plugins whose code is here: those installed from a file (`packages`) and the checkouts `SANJURO_PLUGIN_PATH` names
+(`look_in`), those bundled in `sanjuro/plugins/` (each package's `PLUGIN`), and any other package's `sanjuro.plugins`
+entry points. Of two with one name, the first found is used. The Docker image runs from its source folder without installing
 Sanjuro, so the bundled ones can't rely on entry points.
 
 A bundled plugin comes with the release, and what it uses is approved with it. One from elsewhere is approved
@@ -14,12 +15,15 @@ import importlib
 import logging
 import pkgutil
 import re
+import sys
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from importlib.metadata import entry_points
+from importlib.util import module_from_spec, spec_from_file_location
 
 from ..models import Base
-from .manifest import Plugin
+from . import packages
+from .manifest import Plugin, api_of
 
 log = logging.getLogger(__name__)
 # The core's own tables, before any plugin adds its own to the same `Base`.
@@ -32,6 +36,9 @@ GROUP = "sanjuro.plugins"
 EXTRA = []
 # Found only under `bin/dev` (`SANJURO_DEV`): `dev/plugins/`, which the image doesn't carry.
 DEV = ("dev.plugins.sample",)
+# Where `look_in` looked, and what it found: `{name: (folder, whether it was installed there)}`.
+_place = None
+_outside = {}
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,78 @@ class Fault:
     api: bool = False
 
 
+class Unusable(Exception):
+    """A plugin that can't be loaded, with its `Fault`."""
+
+
+def look_in(code, checkouts):
+    """Find the plugins installed in `code` and in the checkouts too (`create_app`). Asked for the same again, it
+    doesn't look: what a process has loaded stays until it's replaced (`reload`)."""
+    global _place, _outside
+    place = (str(code), tuple(map(str, checkouts)))
+    if place == _place:
+        return
+    _place, found = place, {}
+    for path in checkouts:
+        try:
+            found.setdefault(packages.package_in(path)[0], (path, False))
+        except packages.BadPackage as error:
+            log.error("SANJURO_PLUGIN_PATH: %s", error)
+    for name, folder in packages.here(code).items():
+        found.setdefault(name, (folder, True))
+    if found != _outside:
+        _outside = found
+        reset()
+
+
+def folder(name):
+    """The folder a plugin from outside was loaded from, or None for one that came with Sanjuro or through pip."""
+    return _outside[name][0] if name in _outside else None
+
+
+def installed_here(name):
+    """Whether a plugin was installed from a file, so its versions are Sanjuro's to replace and delete."""
+    return name in _outside and _outside[name][1]
+
+
+def _load_from(name, folder, installed):
+    """The PLUGIN of a package in a folder that isn't on Python's path. An installed one's plugin.json is read first: one
+    made for another plugin API isn't run, nor is one whose manifest says something else used."""
+    said = packages.said_in(folder) if installed or (packages.Path(folder) / packages.MANIFEST).is_file() else None
+    if said is not None and (why := api_fault(said["api"])):
+        raise Unusable(Fault(why, api=True))
+    full, package = f"sanjuro_{name}", packages.package_in(folder)[1]
+    module = sys.modules.get(full)
+    if module is None or getattr(module, "__file__", None) != str(package / "__init__.py"):
+        spec = spec_from_file_location(full, package / "__init__.py", submodule_search_locations=[str(package)])
+        module = sys.modules[full] = module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            for loaded in [m for m in sys.modules if m == full or m.startswith(full + ".")]:
+                del sys.modules[loaded]
+            raise
+    plugin = module.PLUGIN
+    if isinstance(plugin, Plugin):
+        if plugin.package != full:
+            raise Unusable(Fault(f"Its package has to be {full}."))
+        if said is not None and (wrong := packages.differs(plugin, said)):
+            raise Unusable(Fault(f"It isn’t what its plugin.json says ({wrong})."))
+    return plugin
+
+
+def api_fault(needs):
+    """Why a plugin that needs this plugin API can't be used here, or ""."""
+    from ..plugin_api import API_VERSION
+
+    wanted, have = api_of(needs), api_of(API_VERSION)
+    if wanted is None:
+        return f"Its plugin API, {needs}, isn’t a version such as {API_VERSION}."
+    if wanted[0] != have[0] or wanted[1] > have[1]:
+        return f"It needs plugin API {needs}, and this server has {API_VERSION}."
+    return ""
+
+
 def _sources():
     """`(name, how to get its PLUGIN, whether it's bundled)` of each plugin here. Nothing of them is imported yet."""
     from .. import plugins as bundled
@@ -49,6 +128,8 @@ def _sources():
     def package(path):
         return lambda: importlib.import_module(path).PLUGIN
 
+    for name, (place, installed) in _outside.items():
+        yield name, partial(_load_from, name, place, installed), False
     for module in pkgutil.iter_modules(bundled.__path__):
         if module.ispkg:
             yield module.name, package(f"{bundled.__name__}.{module.name}"), True
@@ -60,14 +141,12 @@ def _sources():
 
 def _fault(name, plugin, taken):
     """What's wrong with a plugin's manifest, or None. `taken`: `{table: the plugin it's already of}`."""
-    from ..plugin_api import API_VERSION
-
     if not isinstance(plugin, Plugin) or plugin.name != name:
         return Fault(f"It isn’t a plugin named {name}.")
     if NAME.fullmatch(name) is None:
         return Fault("Its name can’t be used in an address.")
-    if plugin.api != API_VERSION:
-        return Fault(f"It needs plugin API {plugin.api}, and this server has {API_VERSION}.", api=True)
+    if why := api_fault(plugin.api):
+        return Fault(why, api=True)
     for table in plugin.tables:
         owner = "Sanjuro" if table in CORE_TABLES or table.startswith("alembic_version") else taken.get(table)
         if owner:
@@ -85,6 +164,10 @@ def _found():
             bundled.add(name)
         try:
             plugin = load()
+        except (Unusable, packages.BadPackage) as error:
+            faults[name] = error.args[0] if isinstance(error, Unusable) else Fault(str(error))
+            log.error("The %s plugin can't be used. %s", name, faults[name].why)
+            continue
         except (Exception, SystemExit) as error:  # noqa: BLE001  (a broken plugin never stops the server)
             log.exception("The %s plugin couldn't be loaded", name)
             faults[name] = _failure(error)

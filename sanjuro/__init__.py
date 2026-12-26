@@ -28,9 +28,12 @@ def create_app(overrides=None):
         Path(app.config["DATA_DIR"]).mkdir(parents=True, exist_ok=True)
         app.config["DATABASE_URL"] = app_config.database_url(app.config["DATA_DIR"])
 
-    if app.config.get("DEV"):
-        from .plugin_host import registry
+    from .plugin_host import registry
 
+    # Kept in the config, so a restore's staging app, whose data folder is another, has the same plugins.
+    app.config.setdefault("PLUGIN_CODE", str(Path(app.config["DATA_DIR"]) / "plugin-code"))
+    registry.look_in(app.config["PLUGIN_CODE"], app.config["PLUGIN_PATH"])
+    if app.config.get("DEV"):
         registry.add_dev()
 
     proxies = app.config.get("PROXY_COUNT", 0)
@@ -61,6 +64,7 @@ def create_app(overrides=None):
     channel.serve(app)
     app.before_request(_restoring)
     from . import plugin_host
+    from .plugin_host import reload  # noqa: F401  (it answers messages)
 
     # Services start in the background process, or with the first request, when `NIGHTLY` is on, so `flask` commands
     # (migrations, recovery) never run them. Before the checks below, which may answer the first request themselves.

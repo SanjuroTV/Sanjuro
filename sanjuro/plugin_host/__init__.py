@@ -517,6 +517,7 @@ def init_app(app):
     app.add_template_global(enabled, name="plugin_enabled")
     app.add_template_global(actions, name="plugin_actions")
     app.add_template_global(script_url, name="plugin_script_url")
+    app.add_template_global(stylesheets, name="plugin_stylesheets")
     app.add_template_global(_queue_panels, name="queue_panels")
 
 
@@ -593,34 +594,55 @@ def _mount_blueprint(app, plugin):
 
 
 def _mount_scripts(app, plugin):
-    """Serve the scripts its manifest names (`Plugin.scripts`) from its package's `static/`, at
-    `/plugins/<name>/static/<path>`, while it's on. Anything else there answers 404."""
-    from flask import abort, send_from_directory
+    """Serve the scripts and the stylesheet its manifest names (`Plugin.scripts`, `Plugin.stylesheet`) from its package's
+    `static/`, at `/plugins/<name>/static/<path>`, while it's on. Anything else there answers 404. Asked for by its
+    current hash, a file is kept by the browser, as the core's are (`web.static_files`)."""
+    from flask import abort, request, send_from_directory
 
-    if not plugin.scripts:
+    from ..web import static_files
+
+    if not plugin.scripts and not plugin.stylesheet:
         return
     folder = plugin.root / "static"
     for path in plugin.scripts:
         if not path.endswith(".js") or ".." in path.split("/") or path.startswith("/") or not (folder / path).is_file():
             raise RuntimeError(f"The {plugin.name} plugin's script {path} isn't a .js file in its static folder.")
+    if path := plugin.stylesheet:
+        if not path.endswith(".css") or ".." in path.split("/") or path.startswith("/") or not (folder / path).is_file():
+            raise RuntimeError(f"The {plugin.name} plugin's stylesheet {path} isn't a .css file in its static folder.")
 
-    def serve(filename, name=plugin.name, allowed=frozenset(plugin.scripts)):
+    def serve(filename, name=plugin.name, allowed=frozenset(filter(None, (*plugin.scripts, plugin.stylesheet)))):
         if filename not in allowed or not state.enabled(name):
             abort(404)
-        return send_from_directory(folder, filename, mimetype="text/javascript", max_age=0)
+        kind = "text/css" if filename.endswith(".css") else "text/javascript"
+        response = send_from_directory(folder, filename, mimetype=kind, max_age=0)
+        if request.args.get("v") == static_files.hash_of(folder / filename):
+            static_files.keep(response)
+        return response
 
     app.add_url_rule(f"/plugins/{plugin.name}/static/<path:filename>", endpoint=f"plugin_static.{plugin.name}", view_func=serve)
 
 
 def script_url(plugin_name, path):
-    """The address of one of a plugin's scripts, with its version so a new release isn't cached. Only a script
+    """The address of one of a plugin's scripts, with a hash of its contents, so it changes when they do. Only a script
     its manifest names."""
-    from flask import url_for
-
     plugin = registry.available().get(plugin_name)
     if plugin is None or path not in plugin.scripts:
         raise ValueError(f"{plugin_name} has no script {path}")
-    return url_for(f"plugin_static.{plugin_name}", filename=path, v=plugin.version)
+    return _static_url(plugin, path)
+
+
+def _static_url(plugin, path):
+    from flask import url_for
+
+    from ..web import static_files
+
+    return url_for(f"plugin_static.{plugin.name}", filename=path, v=static_files.hash_of(plugin.root / "static" / path))
+
+
+def stylesheets():
+    """The addresses of the enabled plugins' stylesheets, for every page's head (`layout.html`), after the core's."""
+    return [_static_url(plugin, plugin.stylesheet) for plugin in state.enabled_plugins() if plugin.stylesheet]
 
 
 def _mount_redirects(app, plugin):

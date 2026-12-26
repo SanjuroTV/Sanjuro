@@ -62,7 +62,7 @@ def upgrade_branch(engine, name):
 
 def upgrade_installed(engine):
     """Each installed plugin's migrations, to its newest (a plugin updated with the code), for those whose code is
-    here, recording its name and tables so it can be shown and uninstalled without its code. One whose migrations
+    here, recording its version, name and tables so it can be shown and uninstalled without its code. One whose migrations
     fail is left as it was (they run in one transaction) and marked, so it's off until they work: `{name: error}`.
     Reads all of `plugins`, a row per installed plugin."""
     from sqlalchemy import text
@@ -70,7 +70,7 @@ def upgrade_installed(engine):
     from .plugin_host import lifecycle, registry
 
     with engine.connect() as conn:
-        installed = {row[0]: tuple(row[1:]) for row in conn.execute(text("SELECT name, label, tables, problem FROM plugins ORDER BY name"))}
+        installed = {row[0]: tuple(row[1:]) for row in conn.execute(text("SELECT name, version, label, tables, problem FROM plugins ORDER BY name"))}
     wrong = {}
     for name, before in installed.items():
         plugin = registry.available().get(name)
@@ -81,13 +81,13 @@ def upgrade_installed(engine):
         except Exception as error:  # noqa: BLE001  (a plugin's failure never stops the server from starting)
             log.exception("The %s plugin's migrations failed", name)
             wrong[name] = error
-        now = (plugin.label, lifecycle.tables_json(plugin), lifecycle.TABLES_FAILED if name in wrong else None)
+        now = (plugin.version, plugin.label, lifecycle.tables_json(plugin), lifecycle.TABLES_FAILED if name in wrong else None)
         if now == before:
             continue
         with engine.begin() as conn:
             conn.execute(
-                text("UPDATE plugins SET label = :label, tables = :tables, problem = :problem WHERE name = :name"),
-                {"name": name, "label": now[0], "tables": now[1], "problem": now[2]},
+                text("UPDATE plugins SET version = :version, label = :label, tables = :tables, problem = :problem WHERE name = :name"),
+                {"name": name, "version": now[0], "label": now[1], "tables": now[2], "problem": now[3]},
             )
             # As `state.bump`, which needs the app: whoever has read what's installed reads it again.
             conn.execute(text("UPDATE settings SET value = :v WHERE key = 'plugins_version'"), {"v": secrets.token_hex(8)})

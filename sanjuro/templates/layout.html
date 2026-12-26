@@ -11,6 +11,8 @@
     </script>
   {% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% for sheet in plugin_stylesheets() %}<link rel="stylesheet" href="{{ sheet }}">
+  {% endfor %}
 {% endblock %}
 
 {#- More's pages, for the top bar's menu and the phone tab bar's sheet. -#}

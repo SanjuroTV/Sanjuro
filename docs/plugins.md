@@ -9,20 +9,40 @@ says it uses, and can turn it off or uninstall it there. The design and its deci
 ## The package
 
 ```
-sanjuro/plugins/<name>/        (or any package with a `sanjuro.plugins` entry point)
+sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro/plugins/<name>/)
   __init__.py                  PLUGIN = Plugin(...)
   models.py                    its tables, on `plugin_api.models.Base`
   migrations/<name>_0001_*.py  its migrations, with a version table of their own
   templates/<name>/...         its pages, extending the core's `layout.html`
   static/js/...                 its own scripts, named in the manifest's `scripts`
+  static/css/...                its own stylesheet, named in the manifest's `stylesheet`
 ```
 
 - **Import only `sanjuro.plugin_api`** from Sanjuro, never another plugin. Not `sqlite3`, `subprocess`,
   `threading`, `socket`, `urllib`, `requests`, nor Flask's `render_template`: the API has what a plugin needs.
-- `Plugin.api` is the `API_VERSION` it was written for. A plugin for another version isn't loaded.
+- `Plugin.api` is the lowest plugin API it works with, as major.minor (`"1.2"`). It loads on that major with that minor or
+  a later one ("What the plugin API covers", below).
 - A plugin that can't be used (its code is gone, it doesn't import, it's for another plugin API, a table or an address of
   its is already taken, its migrations fail) is off, and Manage says why. The server starts without it and its data stays.
   Uninstalling it without its code drops the tables in its manifest's `tables` and `dropped`, as last recorded.
+
+## Working on one, and releasing it
+
+- **Run it from its checkout:** `SANJURO_PLUGIN_PATH=../plugin-example bin/dev run` finds the `sanjuro_<name>` package in that
+  folder (several folders, with `:` between them). It's used before an installed plugin of the same name. Install it on
+  Manage.
+- **Check it:** `flask plugins check <folder or file>` reads its files, without running them: what it imports, and what its
+  templates, scripts and stylesheet hold.
+- **Make its file:** `flask plugins pack <folder>` checks it, installs and uninstalls it in an empty library, and writes
+  `dist/<name>-<version>.zip` with `plugin.json`, made from its manifest: what it is and what it uses, readable without
+  running it. `--tag v1.2.0` refuses when that isn't the plugin's version. The version is one to three numbers. A `LICENSE`
+  beside the package goes in it.
+- **Try the file:** `flask plugins install dist/example-1.2.0.zip` installs it, or replaces the version that's installed, and the
+  running server loads it. Its code goes in `DATA_DIR/plugin-code/<name>/`. A plugin whose manifest isn't what its
+  `plugin.json` says isn't loaded. While another version is put in, the plugin is off; if its migrations fail, the
+  one before comes back.
+
+A plugin can't bring Python packages of its own yet.
 
 ## The manifest (`plugin_api.Plugin`)
 
@@ -46,6 +66,7 @@ plugin to it.
 | `components` | `Component(name, what, license, url, license_url, about, text, package)`: what it uses that others made: software, models, a provider's data. `about` is the credit it asks for. With `package`, a Python package's name, its version, page and license text are read from what's installed, and the packages it needs in turn are added; give `text` too when the package comes without a copy of its license. Otherwise give `url`, and `license_url` or `text`. About → **Plugin licenses** shows it all while the plugin is installed. Not access: changing it doesn't need approving again. |
 | `actions` | `Action(place, label, endpoint, who, fills, icon, description)`: a link or button in a core page: `series` (a series' ⋯ menu and edit page; `fills=("description",)` also offers it where a series has none), `metadata_bulk` (the Metadata list's More menu, posting the ticked videos to `endpoint`), `fix_up` (the Overview's Fix up list). |
 | `scripts` | Its own scripts, paths under `static/` (`"js/lookups.js"`), served at `/plugins/<name>/static/…` while it's on; nothing else there is served. A page puts one in with `{{ script('<name>', 'js/…') }}` from `_plugins.html`. |
+| `stylesheet` | Its own stylesheet, a path under `static/` (`"css/lookups.css"`), on every page while it's on, after the core's. Each rule names one of its own classes, which start with the plugin's name (`.lookups-poster`); it uses the core's colors and sizes (`var(--…)`), and loads nothing (no `@import`, fonts or images). Prefer the core's classes, which already work at every size. |
 | `nav` | `NavItem(key, label, endpoint, who, views)`: its item in Library's Plugins group. `who`: `edit`, `scan`, `manage` or `admin`. |
 | `settings_page` | The endpoint of its settings: the gear on Manage. Installing, turning on and off and uninstalling are Manage's, so a settings page has no Uninstall of its own. It must also be its `NavItem`'s endpoint or one of its `views`: a plugin with any Library page has a sidebar item, and one whose only page is its settings opens them from there (`.cursor/rules/plugin-pages-in-the-sidebar.mdc`). |
 | `status` | `status(ctx, db)` → `(line, warning)`: Manage's line about it, from a read or two by key. |
@@ -142,7 +163,7 @@ walks the library for backfills, and draws the queue's page, its line on Manage 
   `/settings` is its settings. A route written as `/admin/users` is served at `/plugins/<name>/admin/users`,
   so it cannot take a core page.
 - Extend `layout.html` and use the core's macros (`page_head`, `page_tabs`, `progress`; from `_plugins.html`,
-  `script` for its own scripts and, for a queue page's live parts, `live_queue`) and classes. No
+  `script` for its own scripts and, for a queue page's live parts, `live_queue`) and classes; what those lack goes in its `stylesheet`. No
   `<style>`, `style=`, inline `<script>` or outside addresses, in templates or scripts. A script works with the
   page's markup (data attributes) and the plugin's own routes, sending the page's CSRF token with a POST. The page must work on phones, tablets and desktops
   (`.cursor/rules/web-layout-all-platforms.mdc`).
@@ -162,3 +183,30 @@ walks the library for backfills, and draws the queue's page, its line on Manage 
   approval, no query per card.
 - Write to core tables only through the core functions the API offers.
 - Its migrations change only its own tables; uninstalling runs them all down.
+
+## What the plugin API covers
+
+`API_VERSION` is major.minor. Within a major, what's listed here keeps working as it does; an addition raises the minor. A
+change that would break a plugin raises the major, and plugins made for the one before are off until they have a new
+version. Anything not listed can change at any time.
+
+- **Python:** what `sanjuro.plugin_api` and its modules (`models`, `queue`, `schedule`, `library`, `subtitles`, `web`) offer, as
+  this page describes it. Of `models`, the tables and columns a plugin can name in `Read`.
+- **The manifest:** every field above, what's passed to its functions and what they return, and the names of events, slots, places
+  for actions, and pages for rows and shelves.
+- **Migrations:** Alembic, with `op` limited to the plugin's own tables.
+- **Templates:** the blocks `title` and `main` of `layout.html`; the filters `local`, `duration`, `running_time`, `episode_code` and
+  `public_id`; the functions `url_for`, `can` and `plugin_enabled`; and these macros:
+  - `_macros.html`: `csrf`, `page_head`, `page_tabs`, `progress`
+  - `_plugins.html`: `script`, `live_queue`
+- **Page behavior:** `data-autosave`, `data-autosave-ignore`, `data-when-on`, `data-when-off`, `data-open-dialog`, `data-close-dialog`,
+  `data-disclosure`.
+- **Classes:**
+  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `admin-end`, `sr-only`
+  - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`
+  - forms: `inp`, `fld`, `fld-head`, `fld-row`, `hint`, `md-check`, `md-select`, `md-errors`, `cap-settings`, `cap-field`,
+    `cap-switch`, `cap-switch-row`, `cap-muted`
+  - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`
+- **Colors:** `--adm-muted`, `--adm-warn`.
+
+`tests/test_plugins.py` checks that all of the names under Templates, Page behavior, Classes and Colors are there.

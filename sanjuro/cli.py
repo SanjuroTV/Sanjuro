@@ -1,3 +1,5 @@
+import os
+
 import click
 from flask.cli import AppGroup, with_appcontext
 from sqlalchemy import select
@@ -224,14 +226,88 @@ def _plugin_change(change, done, name):
 
 @plugins_cli.command("install")
 @click.argument("name")
-def plugins_install(name):
-    """Install a plugin and turn it on, approving everything it uses (listed first)."""
+@click.option("--yes", is_flag=True, help="Don't ask before installing a file.")
+def plugins_install(name, yes):
+    """Install a plugin and turn it on, approving everything it uses (listed first). NAME is a plugin that's here, or a
+    plugin's file (example-1.2.0.zip): another version of one that's installed replaces it."""
     from .plugin_host import registry
 
+    if name.endswith(".zip") or "/" in name:
+        return _install_file(name, yes)
     plugin = registry.available().get(name)
     for item in plugin.access() if plugin is not None else ():
         click.echo(f"  {item.text}")
     _plugin_change(lambda lc, n: lc.install(n), "{name} is installed and on.", name)
+
+
+def _install_file(path, yes):
+    from .plugin_host import installer, lifecycle
+
+    try:
+        said, digest, row = installer.look(path)
+        click.echo(f"{said['label']} {said['version']}: {said['description']}")
+        click.echo(f"License: {said['license'] or 'it doesn’t say'}. SHA-256: {digest}")
+        if row is not None:
+            click.echo(f"Version {row.version} is installed.")
+        for item in said["access"]:
+            click.echo(f"  {item['text']}")
+        if not yes:
+            click.confirm("It's code that can do anything Sanjuro can. Install it, approving all of this?", abort=True)
+        said, loading = installer.install(path)
+    except lifecycle.PluginError as error:
+        raise click.ClickException(str(error)) from None
+    click.echo(f"{said['label']} {said['version']} is installed.")
+    if loading:
+        click.echo("The server is loading it, once no restore is running; its background work starts when no scan, edit or backup is.")
+    else:
+        click.echo("Restart Sanjuro to load it.")
+
+
+@plugins_cli.command("check")
+@click.argument("path", type=click.Path(exists=True))
+def plugins_check(path):
+    """Check a plugin's files, without running them. PATH is its checkout (the folder with sanjuro_<name>/), or its file."""
+    _checked(path)
+    click.echo("Nothing wrong found.")
+
+
+def _checked(path):
+    import tempfile
+    from pathlib import Path
+
+    from .plugin_host import checks, packages
+
+    try:
+        with tempfile.TemporaryDirectory() as scratch:
+            if Path(path).is_file():
+                packages.unpack(path, scratch)
+                path = scratch
+            name, package = packages.package_in(path)
+            wrong = checks.problems(package, package.name, name)
+    except packages.BadPackage as error:
+        raise click.ClickException(str(error)) from None
+    if wrong:
+        raise click.ClickException("\n".join([f"{len(wrong)} wrong:", *wrong]))
+    return name
+
+
+@plugins_cli.command("pack")
+@click.argument("folder", type=click.Path(exists=True, file_okay=False))
+@click.option("--out", default="dist", show_default=True, type=click.Path(file_okay=False), help="Where to put the file.")
+@click.option("--tag", help="Refuse unless this is v and the plugin's version (a release's tag).")
+def plugins_pack(folder, out, tag):
+    """Make a plugin's file from its checkout: check it, install and uninstall it in an empty library, and write
+    plugin.json from its manifest."""
+    from .plugin_host import packages, trial
+
+    name = _checked(folder)
+    try:
+        said = packages.check_description(trial.run("exercise", name, folder=os.path.abspath(folder))["plugin"])
+    except (trial.Failed, packages.BadPackage) as error:
+        raise click.ClickException(str(error)) from None
+    if tag is not None and tag != f"v{said['version']}":
+        raise click.ClickException(f"The tag is {tag}, and the plugin's version is {said['version']}: tag v{said['version']}.")
+    click.echo(packages.write(folder, said, out))
 
 
 @plugins_cli.command("enable")

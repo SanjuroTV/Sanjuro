@@ -14,8 +14,9 @@ its own; its settings, preferences and files are its own.
 - `sanjuro.plugin_api.subtitles`: a file's subtitle tracks. The core stores the file; a plugin passes the text.
 - `sanjuro.plugin_api.web`: who may open a page, safe redirects, times shown in the viewer's zone, JSON errors.
 
-`API_VERSION` changes only when something here changes in a way an existing plugin would notice; a plugin names
-the version it was written for (`Plugin.api`), and one for another version isn't loaded.
+`API_VERSION` is major.minor. What it covers is in `docs/plugins.md` ("What the plugin API covers"). An addition raises
+the minor; a change an existing plugin would notice raises the major. A plugin names the lowest it needs (`Plugin.api`),
+and loads on the same major with that minor or a later one.
 """
 
 from ..background import Service, still_working
@@ -24,7 +25,7 @@ from ..plugin_host.manifest import Action, BackupSection, Change, Component, Eve
 from ..prefs import Pref
 from ..queues import Part, Queue, Reason, Walk, Weight
 
-API_VERSION = 1
+API_VERSION = "1.0"
 
 __all__ = [
     "API_VERSION",

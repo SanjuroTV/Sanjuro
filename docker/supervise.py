@@ -2,8 +2,8 @@
 
     supervise.py <the web server's command> -- <background work's command>
 
-- Background work that ends is started again, after a second at first and up to a minute when it keeps ending. What it
-  had running (captions, ffmpeg) is killed first, so the new one doesn't work beside it. The web server isn't touched.
+- Background work that ends is started again, after a second at first and up to a minute when it keeps failing. (It ends
+  by itself, without an error, to load plugins again.) What it had running (captions, ffmpeg) is killed first, so the new one doesn't work beside it. The web server isn't touched.
 - When the web server ends, so does this, with its exit code, and Docker starts the container again.
 - On SIGTERM (`docker stop`) both are asked to stop, and killed after GRACE_S; Docker itself waits 10 seconds.
 
@@ -91,7 +91,7 @@ class Supervisor:
             now = time.monotonic()
             if "background" not in self.pids:
                 if again_at is None:
-                    if now - started >= WELL_AFTER_S:
+                    if now - started >= WELL_AFTER_S or self.codes["background"] == 0:
                         wait_s = FIRST_WAIT_S
                     say(f"background work ended ({self.codes['background']}); starting it again in {wait_s} s")
                     again_at, wait_s = now + wait_s, min(wait_s * 2, LONGEST_WAIT_S)

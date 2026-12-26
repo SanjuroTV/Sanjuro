@@ -41,9 +41,9 @@ def _plugin(name):
     return plugin
 
 
-def install(name, *, user_id=None):
+def install(name, *, user_id=None, keep_state=False):
     """Install a plugin (or approve a newer version's access): run its migrations, record what was approved, and
-    turn it on."""
+    turn it on. `keep_state`: one that was installed and off stays off (another version of it)."""
     plugin = _plugin(name)
     try:
         migrate.upgrade_branch(engine(), name)
@@ -55,7 +55,9 @@ def install(name, *, user_id=None):
         if row is None:
             row = PluginRow(name=name, installed_at=utcnow(), installed_by=user_id)
             db.add(row)
-        row.version, row.state, row.access_hash = plugin.version, state.ENABLED, plugin.access_hash()
+        if not keep_state or row.state is None:
+            row.state = state.ENABLED
+        row.version, row.access_hash = plugin.version, plugin.access_hash()
         row.label, row.tables, row.problem = plugin.label, tables_json(plugin), None
         row.changed_at, row.changed_by = utcnow(), user_id
         state.bump(db)
@@ -102,8 +104,10 @@ def _prefix_range(column, prefix):
 def uninstall(name, *, user_id=None):
     """Delete its settings, preferences and files, then drop its tables. Turned off first, so nothing of it runs
     meanwhile; a backup is offered before (the dialog). Without its code, the tables recorded when it was installed
-    are dropped. Returns its label."""
+    are dropped. One installed from a file loses its code too, and the server loads the plugins again without it. Returns
+    its label."""
     from ..queues import store as queue_store
+    from . import packages, reload
 
     plugin, row, label = registry.available().get(name), state.recorded(name), state.label(name)
     if row is None:
@@ -120,6 +124,8 @@ def uninstall(name, *, user_id=None):
     _drop_tables(name, plugin, row)
     shutil.rmtree(files(name), ignore_errors=True)
     problems.clear(name)
+    if packages.remove(current_app.config["PLUGIN_CODE"], name):
+        reload.reload()
     return label
 
 

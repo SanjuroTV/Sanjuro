@@ -15,7 +15,7 @@ from ...settings import set_setting
 from ...db import get_db, write_transaction
 from ...auth import profiles as profile_rules
 from ...models import Plugin as PluginRow
-from ...plugin_host import context, lifecycle, problems, registry, state
+from ...plugin_host import context, lifecycle, packages, problems, registry, state
 from ...plugin_host.manifest import EVENT_TEXT, queue_text
 from ..common import admin_bp, superuser_required
 from ..util import saved
@@ -161,7 +161,10 @@ def _installed(db, names):
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
-    names, gone = list(registry.available()), state.without_code()
+    root = current_app.config["PLUGIN_CODE"]
+    # Not one just uninstalled, whose code this process still has until it's replaced.
+    names = [n for n in registry.available() if state.installed(n) or not registry.installed_here(n) or packages.current(root, n)]
+    gone = state.without_code()
     known = _installed(get_db(), [*names, *gone])
     try:
         stuck, answered = background.stuck(), True
