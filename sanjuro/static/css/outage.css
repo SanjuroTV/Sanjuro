@@ -1,0 +1,151 @@
+/* The outage page (`templates/outage.html`): one card, its picture by day or by night with the page's theme.
+   Phones get the same card at their width, with less padding; it never scrolls sideways. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --o-bg: #f3eee5;
+  --o-ink: #1f1a14;
+  --o-muted: #6b5f52;
+  --o-panel: #fbf8f2;
+  --o-soft: #ece5d8;
+  --o-shadow: rgba(60, 40, 20, 0.16);
+}
+
+html[data-theme="dark"] {
+  --o-bg: #0f141d;
+  --o-ink: #ece8df;
+  --o-muted: #a5adba;
+  --o-panel: #151c28;
+  --o-soft: #1c2533;
+  --o-shadow: rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-follow-system] {
+    --o-bg: #0f141d;
+    --o-ink: #ece8df;
+    --o-muted: #a5adba;
+    --o-panel: #151c28;
+    --o-soft: #1c2533;
+    --o-shadow: rgba(0, 0, 0, 0.45);
+  }
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  padding: 32px 16px;
+  background: var(--o-bg);
+  color: var(--o-ink);
+  font-family: "Schibsted Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.outage {
+  width: min(620px, 100%);
+  margin: auto;
+}
+
+.outage-card {
+  overflow: hidden;
+  background: var(--o-panel);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px var(--o-shadow), 0 18px 48px var(--o-shadow);
+}
+
+.outage-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.outage-text {
+  display: grid;
+  gap: 12px;
+  padding: 28px 40px 30px;
+}
+
+.outage h1 {
+  margin: 0;
+  font-size: 2.125rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+/* The app's name as the top bar draws it (app.css, `.brand`): Figtree, its heaviest, in capitals. */
+.outage-brand {
+  font-family: "Figtree", "Schibsted Grotesk", sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.outage-lede {
+  margin: 0;
+  color: var(--o-muted);
+}
+
+.outage-message {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--o-soft);
+}
+
+.outage-message span {
+  display: block;
+  color: var(--o-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.outage-message p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.outage-sign-in {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--o-ink);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--o-ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 16px 12px;
+  }
+
+  .outage-card {
+    border-radius: 16px;
+  }
+
+  .outage-text {
+    padding: 20px 20px 22px;
+  }
+
+  .outage h1 {
+    font-size: 1.75rem;
+  }
+}

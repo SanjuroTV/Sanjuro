@@ -1,0 +1,55 @@
+{# One page of Library collections' rows; also the fragment the next page brings on scroll (pager.js). #}
+{% from "_macros.html" import csrf, eye, page_names %}
+{% for c in collections %}
+  {% set tiles = covers.get(c.id, []) %}
+  {% set visible = c.visibility == 'public' %}
+  <tr{% if not visible %} class="is-hidden"{% endif %}>
+    <td class="lib-eye-col">
+      <form method="post" action="{{ url_for('manage.library_collection_visibility', collection_id=c.id) }}">
+        {{ csrf() }}
+        <input type="hidden" name="visible" value="{{ '0' if visible else '1' }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button type="submit" class="lib-eye{% if not visible %} is-off{% endif %}" aria-pressed="{{ 'true' if visible else 'false' }}"
+          aria-label="{{ c.title }}: {{ 'visible to everyone. Hide it' if visible else 'hidden. Show it' }}"
+          title="{{ 'Visible to everyone · hide it' if visible else 'Hidden: library editors only · show it' }}">{{ eye(visible, 20) }}</button>
+      </form>
+    </td>
+    <td>
+      <span class="lib-cell">
+        <a class="lib-cover" href="{{ url_for('browse.collection_page', collection_id=c.id) }}">
+          {% if c.art_still %}<span class="thumb"><img src="{{ url_for('browse.collection_thumb', collection_id=c.id, **art_v(c.art_still)) }}" alt=""></span>
+          {% elif tiles | length >= 4 %}<span class="thumb cover-mosaic">{% for video_id in tiles[:4] %}<img src="{{ url_for('browse.thumb', video_id=video_id) }}" alt="">{% endfor %}</span>
+          {% elif tiles %}<span class="thumb"><img src="{{ url_for('browse.thumb', video_id=tiles[0]) }}" alt=""></span>
+          {% else %}<span class="thumb"><span class="collection-name">{{ c.title }}</span></span>{% endif %}
+        </a>
+        <span><a href="{{ url_for('browse.collection_page', collection_id=c.id) }}"><b>{{ c.title }}</b></a>
+          <span class="hint">{{ collection_kind(true, c.is_smart, c.is_set) }}{% if counts.get(c.id) is not none %} · {{ counts[c.id] }} item{{ '' if counts[c.id] == 1 else 's' }}{% endif %}</span></span>
+      </span>
+    </td>
+    <td>
+      <span class="place-toggles">
+        {% for page, label in page_labels.items() %}
+          {% set on = page in places[c.id] %}
+          <form method="post" action="{{ url_for('manage.library_collection_place', collection_id=c.id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="page" value="{{ page }}">
+            <input type="hidden" name="on" value="{{ '0' if on else '1' }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            {#- While hidden its pills show as off and are locked; showing it again brings back its rows. -#}
+            <button type="submit" class="place-toggle" aria-pressed="{{ 'true' if on and visible else 'false' }}"
+              {%- if not visible %} disabled title="Hidden: show it to change where it’s a row"
+              {%- elif page not in allowed[c.id] %} disabled title="Smart shelves list videos, so they can’t be rows on Series"{% endif %}>{{ label }}</button>
+          </form>
+        {% endfor %}
+      </span>
+      {# Always there, so the cell keeps its height; hidden while a visible collection is on a page. #}
+      {% if not visible %}
+        <span class="hint no-page is-hidden">Hidden · {% if places[c.id] %}comes back on {{ page_names(places[c.id]) }}{% else %}on no page{% endif %}</span>
+      {% else %}
+        <span class="hint no-page"{% if places[c.id] %} hidden{% endif %}>On no page · found in search and by its link</span>
+      {% endif %}
+    </td>
+    <td class="hint">{{ c.updated_at | local('date') }}</td>
+    <td class="lib-actions"><a href="{{ url_for('browse.collection_page', collection_id=c.id) }}">Open</a> <a href="{{ url_for('browse.collection_edit', collection_id=c.id) if c.is_smart else url_for('browse.collection_page', collection_id=c.id, edit=1) }}">Edit</a></td>
+  </tr>
+{% endfor %}

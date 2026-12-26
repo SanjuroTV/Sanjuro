@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+
+{% block title %}Actions for {{ title }}{% endblock %}
+
+{% block main %}
+  <main class="library actions-page">
+    <h1>Actions for {{ title }}</h1>
+    {% include "browse/_actions.html" %}
+  </main>
+{% endblock %}

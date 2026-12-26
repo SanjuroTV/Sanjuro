@@ -1,0 +1,33 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Apply import rule{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    <p class="crumbs"><a href="{{ url_for('manage.import_rules') }}">Import rules</a></p>
+    <h1>Apply <code>{{ rule.glob }}</code> to existing videos</h1>
+    {% if changes %}
+      <table class="table diff">
+        <thead><tr><th>Video</th><th>Field</th><th>Now</th><th>After</th></tr></thead>
+        <tbody>
+          {% for video, wanted, rows in changes %}
+            {% for key, old, new in rows %}
+              <tr><td>{% if loop.first %}{{ video.title }}{% endif %}</td><td>{{ key }}</td><td>{{ old if old is not none else '' }}</td><td>{{ new }}</td></tr>
+            {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+      <form method="post" class="inline">
+        {{ csrf() }}
+        <input type="hidden" name="digest" value="{{ digest }}">
+        <button type="submit">Apply to {{ changes | length }} videos</button>
+        <a href="{{ url_for('manage.import_rules') }}">Not now</a>
+      </form>
+    {% else %}
+      <p class="empty">No existing videos would change.</p>
+      <p><a href="{{ url_for('manage.import_rules') }}">Back to import rules</a></p>
+    {% endif %}
+  </main>
+{% endblock %}

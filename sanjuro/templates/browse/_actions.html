@@ -1,0 +1,19 @@
+<ul class="action-list">
+  {% for item in items %}
+    <li>
+      {% if item.kind == 'link' %}
+        <a href="{{ item.href }}"{% if item.add %} data-collection-add{% endif %}>{{ item.label }}</a>
+      {% else %}
+        {#- My List posts like the card's +, so every + for it on the page follows (collection-menu.js). -#}
+        <form method="post" action="{{ item.action }}"{% if item.kind == 'my_list' %} data-my-list data-{{ item.target }}="{{ item.ref }}"{% else %} data-effect="{{ item.effect }}"{% endif %}>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% for name, value in item.fields %}
+            <input type="hidden" name="{{ name }}" value="{{ value }}">
+          {% endfor %}
+          <button type="submit">{{ item.label }}</button>
+        </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>
+{% if not items %}<p class="empty">Nothing to do here.</p>{% endif %}

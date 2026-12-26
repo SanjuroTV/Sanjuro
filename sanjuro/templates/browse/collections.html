@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager %}
+{% from "browse/_cards.html" import collection_card %}
+
+{% block title %}Playlists{% endblock %}
+
+{# Your playlists, then other people's public ones. My List has its own page; shelves are rows on Home,
+   Movies and Series instead. #}
+{% block main %}
+  <main class="library">
+    <div class="list-head">
+      <h1>Playlists</h1>
+      {% if can_create %}<a class="button" href="{{ url_for('browse.collection_create') }}">New playlist</a>{% endif %}
+    </div>
+
+    {% if can_create %}
+      <section class="shelf" aria-labelledby="mine-title">
+        <h2 id="mine-title">Your playlists</h2>
+        {% if cards or page.prev_cursor %}
+          <nav class="tabs collection-sorts" aria-label="Sort your playlists">
+            {% for name, label in sorts %}<a href="{{ url_for('browse.collections', sort=name) }}"{% if sort == name %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+          </nav>
+          <ul class="grid collection-cards" data-page-grid>
+            {% include "browse/_collection_cards.html" %}
+          </ul>
+          {{ pager(page) }}
+        {% else %}
+          <div class="collections-empty">
+            <p><b>Make your own lists.</b> Collect movies, episodes and whole series in the order you want to watch them. Use <b>⋮ → Add to playlist</b> on any card, or <b>+</b> to save something to <a href="{{ url_for('browse.my_list') }}">My List</a>.</p>
+            <p><a class="button" href="{{ url_for('browse.collection_create') }}">New playlist</a></p>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    {% if public %}
+      <section class="shelf" aria-labelledby="public-title">
+        <h2 id="public-title">Public playlists from others</h2>
+        <div class="scroller" data-scroller>
+          <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous public playlists">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul class="shelf-row collection-cards" data-row>
+            {% for card in public %}{{ collection_card(card) }}{% endfor %}
+          </ul>
+          <button type="button" class="scroller-btn next" data-next hidden aria-label="Next public playlists">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </section>
+    {% elif not can_create %}
+      <p class="empty">No playlists to show yet.</p>
+    {% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,29 @@
+{#- The licenses of what the core uses (web/browse/about.py), in groups; `show` is the only group shown, by its chip.
+    The chips are links, and wrap on phones. -#}
+{% extends "layout.html" %}
+{% from "browse/_licenses.html" import back, software as row %}
+
+{% block title %}Core licenses{% endblock %}
+
+{% block main %}
+  <main class="library ab-page">
+    {{ back() }}
+    <h1>Core licenses</h1>
+    <p class="ab-sub">Software used by Sanjuro.</p>
+    <nav class="ab-chips" aria-label="Show licenses">
+      <a href="{{ url_for('browse.core_licenses') }}"{% if not show %} aria-current="true"{% endif %}>All <span>{{ software | length }}</span></a>
+      {% for f in families %}
+        <a href="{{ url_for('browse.core_licenses', show=f.key) }}"{% if show == f.key %} aria-current="true"{% endif %}>{{ f.label }} <span>{{ f.count }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="ab-cards">
+      {% for f in families if not show or show == f.key %}
+        <section class="ab-card" aria-labelledby="ab-{{ f.key }}">
+          <h2 id="ab-{{ f.key }}">{{ f.label }}</h2>
+          {% for item in software if item.family == f.key %}{{ row(item) }}{% endfor %}
+        </section>
+      {% endfor %}
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/licenses.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,104 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+
+{% block title %}Genres{% endblock %}
+
+{#- A row's Change link and the panel it opens: genres.js fills and animates the panel in place; without it the
+    link reloads the page with the panel open. -#}
+{% macro toggle(key, label, name) -%}
+  {% set is_open = opened == key %}
+  <a class="md-btn small gn-toggle" href="{{ url_for('manage.genres_page') if is_open else url_for('manage.genres_page', open=key) }}" data-gn-toggle data-label="{{ label }}" aria-controls="gn-p-{{ key | replace(':', '-') }}" aria-expanded="{{ 'true' if is_open else 'false' }}" aria-label="{{ label }} {{ name }}">{{ 'Close' if is_open else label }}</a>
+{%- endmacro %}
+
+{% macro panel_box(key) -%}
+  {% set is_open = opened == key and panel %}
+  <div class="gn-panel" id="gn-p-{{ key | replace(':', '-') }}" data-gn-panel data-src="{{ url_for('manage.genres_panel', open=key) }}" data-open="{{ 'true' if is_open else 'false' }}"{% if not is_open %} inert{% endif %}>
+    <div class="gn-panel-in">{% if is_open %}{% include "manage/_genre_panel.html" %}{% endif %}</div>
+  </div>
+{%- endmacro %}
+
+{% block main %}
+  <main class="adm gn">
+    {#- The Genre field's values (Fields → Genre's Values), so it's a page under Fields. -#}
+    <p class="md-crumbs"><a href="{{ url_for('manage.fields') }}">Fields</a></p>
+    {{ page_head('Genres', 'Every genre a video can have. Whatever a provider, a backup or an import rule calls a genre goes through the mappings below; a term nobody has mapped waits here until you decide.') }}
+
+    {% if unmapped.rows %}
+      <section class="adm-panel gn-unmapped" aria-labelledby="gn-u-h">
+        <header><div>
+          <h2 id="gn-u-h">Unmapped</h2>
+          <p class="adm-sub">Records that came with these terms get their genres as soon as you choose, unless someone has set their genres by hand since.</p>
+        </div></header>
+        <ul class="gn-rows">
+          {% for key, term, sources, waiting in unmapped.rows %}
+            <li>
+              <div class="gn-row">
+                <span class="gn-what"><b>{{ term }}</b>{% for source in sources or [] %} <span class="gn-src">{{ source_label(source) }}</span>{% endfor %}<br><span class="cap-muted">{{ '{:,}'.format(waiting) }} record{{ '' if waiting == 1 else 's' }} waiting</span></span>
+                <span class="gn-buttons">
+                  {{ toggle('unmapped:' ~ key, 'Choose genres', term) }}
+                  <form method="post" action="{{ url_for('manage.genres_page') }}">{{ csrf() }}<input type="hidden" name="fold" value="{{ key }}"><button type="submit" class="md-btn small" name="action" value="leave_out" aria-label="Leave out {{ term }}">Leave out</button></form>
+                  <form method="post" action="{{ url_for('manage.genres_page') }}">{{ csrf() }}<input type="hidden" name="fold" value="{{ key }}"><button type="submit" class="md-btn small ghost" name="action" value="adopt" aria-label="Add {{ term }} as a genre">Add as a genre</button></form>
+                </span>
+              </div>
+              {{ panel_box('unmapped:' ~ key) }}
+            </li>
+          {% endfor %}
+        </ul>
+        {% if unmapped.next_cursor %}<p class="gn-next"><a href="{{ url_for('manage.genres_page', u_after=unmapped.next_cursor) }}">Show the next {{ 100 }}</a></p>{% endif %}
+      </section>
+    {% endif %}
+
+    <section class="adm-panel" aria-labelledby="gn-l-h">
+      <header><div>
+        <h2 id="gn-l-h">The list</h2>
+        <p class="adm-sub">Most used first, as the editor’s chips show them. The number is how many videos have it.</p>
+      </div></header>
+      <ul class="gn-rows">
+        {% for value_id, name, count, links in listed.rows %}
+          <li>
+            <div class="gn-row">
+              <span class="gn-what"><b>{{ name }}</b> <span class="gn-n">{{ '{:,}'.format(count) }}</span></span>
+              <span class="gn-buttons">{{ toggle('genre:' ~ value_id, 'Change', name) }}</span>
+            </div>
+            {{ panel_box('genre:' ~ value_id) }}
+          </li>
+        {% endfor %}
+      </ul>
+      {% if listed.next_cursor or listed.prev_cursor %}
+        <p class="gn-next">{% if listed.prev_cursor %}<a href="{{ url_for('manage.genres_page') }}">Back to the start</a>{% endif %}{% if listed.next_cursor %} <a href="{{ url_for('manage.genres_page', after=listed.next_cursor) }}">Show the next {{ 100 }}</a>{% endif %}</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('manage.genres_page') }}" class="gn-add">
+        {{ csrf() }}
+        <label for="gn-new">Add a genre</label>
+        <div class="gn-inline"><input id="gn-new" class="inp" name="name" required maxlength="255" autocomplete="off"><button type="submit" class="md-btn" name="action" value="add">Add</button></div>
+      </form>
+    </section>
+
+    <section class="adm-panel" aria-labelledby="gn-m-h">
+      <header><div>
+        <h2 id="gn-m-h">Mappings</h2>
+        <p class="adm-sub">What other names for a genre become. Case, accents and punctuation don’t matter: “Sci-Fi” also catches “sci fi”.</p>
+      </div></header>
+      <ul class="gn-rows">
+        {% for key, term in mapped.rows %}
+          <li>
+            <div class="gn-row">
+              <span class="gn-what"><b>{{ term }}</b><span class="gn-to">{% for _id, name in targets[key] %}<span class="gn-tag">{{ name }}</span>{% else %}<span class="gn-tag is-out">Left out</span>{% endfor %}</span></span>
+              <span class="gn-buttons">{{ toggle('mapping:' ~ key, 'Change', term) }}</span>
+            </div>
+            {{ panel_box('mapping:' ~ key) }}
+          </li>
+        {% else %}
+          <li class="cap-muted">None yet.</li>
+        {% endfor %}
+      </ul>
+      {% if mapped.next_cursor or mapped.prev_cursor %}
+        <p class="gn-next">{% if mapped.prev_cursor %}<a href="{{ url_for('manage.genres_page') }}">Back to the start</a>{% endif %}{% if mapped.next_cursor %} <a href="{{ url_for('manage.genres_page', m_after=mapped.next_cursor) }}">Show the next {{ 100 }}</a>{% endif %}</p>
+      {% endif %}
+      <div class="gn-row gn-add-row">{{ toggle('mapping:', 'Add a mapping', '') }}</div>
+      {{ panel_box('mapping:') }}
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/genres.js') }}" defer></script>
+{% endblock %}

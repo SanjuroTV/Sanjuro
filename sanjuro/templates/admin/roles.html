@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "admin/_users.html" import blind_warning %}
+
+{% block title %}Roles &amp; permissions{% endblock %}
+
+{% block main %}
+  <main class="md us">
+    <div class="md-head">
+      <div><h1>Roles &amp; permissions</h1><p class="md-sub">What each kind of account can do. People can also get extra permissions of their own on their page.</p></div>
+    </div>
+    {{ blind_warning(blind) }}
+    <form method="post" class="us-card">
+      {{ csrf() }}
+      <table class="us-perm">
+        <thead><tr><th>Permission</th>{% for r in roles %}<th class="c">{{ r.name | capitalize }}<small>{{ people.get(r.id, 0) }} {{ 'person' if people.get(r.id, 0) == 1 else 'people' }}</small></th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for group, rows in groups %}
+            <tr class="group"><td colspan="{{ roles | length + 1 }}">{{ group }}</td></tr>
+            {% for code, label, hint in rows %}
+              <tr>
+                <td><b>{{ label }}</b>{% if hint %}<small>{{ hint }}</small>{% endif %}<small class="md-mono">{{ code }}</small></td>
+                {% for r in roles %}
+                  <td class="c">{% if r.is_superuser %}<input type="checkbox" checked disabled aria-label="{{ r.name }}: {{ label }}">{% else %}<input type="checkbox" name="role-{{ r.id }}" value="{{ code }}"{% if code in has[r.id] %} checked{% endif %} aria-label="{{ r.name | capitalize }}: {{ label }}">{% endif %}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="hint" style="margin:12px 0 0">Admins can always do everything. Changes apply on everyone’s next page.</p>
+      <div class="us-end"><button type="submit" class="md-btn primary">Save roles</button></div>
+    </form>
+  </main>
+{% endblock %}

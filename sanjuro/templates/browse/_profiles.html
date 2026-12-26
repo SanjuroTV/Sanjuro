@@ -1,0 +1,103 @@
+{#- Profiles' pieces, for Who's watching?, managing profiles, the account menu, Account settings and Library → Users:
+    the avatar, and the add, edit and delete dialogs (opened by `data-open-dialog`, site.js; without script, their
+    links open the page with the dialog shown). Choosing a picture opens Position the picture (profiles.js), which
+    puts the square it crops back in the form; without script the server keeps the middle square. -#}
+{% from "_macros.html" import csrf %}
+
+{#- A profile's avatar: its picture, or its letter on its color. -#}
+{% macro profile_avatar(profile, cls='avatar') -%}
+  <span class="{{ cls }}{{ ' has-pic' if profile.picture }}" style="--av: {{ profile.color }}" aria-hidden="true">
+    {%- if profile.picture %}<img class="pf-pic" src="{{ url_for('browse.profile_picture', profile_id=profile.id, name=profile.picture) }}" alt="">
+    {%- else %}{{ profile.name[:1] | upper }}{% endif -%}
+  </span>
+{%- endmacro %}
+
+{% macro _errors(errors) -%}
+  {% if errors %}<p class="pf-error" role="alert">{{ errors | join(' ') }}</p>{% endif %}
+{%- endmacro %}
+
+{#- Add (profile none) or edit. `account` is set on Library → Users, for another account's profile. `kept` is the
+    form that came back with an error. -#}
+{% macro profile_dialog(profile, palette, color, back, open=false, errors=(), kept=none, account=none, delete_href=none, done=none) -%}
+  {% set adding = profile is none %}
+  {% set key = 'new' if adding else profile.id %}
+  {% set name = kept.get('name', '') if kept else ('' if adding else profile.name) %}
+  {% set chosen = kept.get('color') if kept and kept.get('color') in palette else color %}
+  <dialog id="profile-{{ key }}" class="form-dialog pf-dialog" aria-labelledby="profile-{{ key }}-title"{% if open %} open data-show{% endif %}>
+    <form method="post" enctype="multipart/form-data" data-profile-form
+      action="{{ url_for('browse.add_profile') if adding else url_for('browse.edit_profile', profile_id=profile.id) }}">
+      {{ csrf() }}
+      {#- Where a saved form goes (`done`, else `back`); Cancel stays on `back`. -#}
+      <input type="hidden" name="next" value="{{ done or back }}">
+      {% if account %}<input type="hidden" name="account" value="{{ account }}">{% endif %}
+      <h2 id="profile-{{ key }}-title">{{ 'Add a profile' if adding else 'Edit ' ~ profile.name }}</h2>
+      {{ _errors(errors) }}
+      <div class="pf-d-row">
+        {#- The avatar is the picture's button: a pencil over it on hover or focus (always shown on touch screens,
+            which have no hover), and choosing a file opens Position the picture. -#}
+        {% set pic_label = ('Change the picture' if profile and profile.picture else 'Upload a picture') ~ ' (a photo, up to 10 MB)' %}
+        <label class="pf-av-edit" title="{{ pic_label }}">
+          <span class="pf-av small{{ ' has-pic' if profile and profile.picture }}" style="--av: {{ chosen }}" aria-hidden="true" data-pf-preview>
+            {%- if profile and profile.picture %}<img class="pf-pic" src="{{ url_for('browse.profile_picture', profile_id=profile.id, name=profile.picture) }}" alt="">
+            {%- else %}{{ (name[:1] | upper) or '?' }}{% endif -%}
+          </span>
+          <span class="pf-av-pencil" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+          <input type="file" name="picture" accept="image/jpeg,image/png,image/webp" aria-label="{{ pic_label }}" data-pf-file>
+        </label>
+        <div class="fld"><div class="fld-head"><label for="profile-{{ key }}-name">Name</label></div>
+          <input id="profile-{{ key }}-name" class="inp" name="name" maxlength="20" required value="{{ name }}" placeholder="Who’s this for?" autocomplete="off" autofocus data-pf-name></div>
+      </div>
+      {% if profile and profile.picture %}
+        <p class="pf-d-note">Without a picture, {{ profile.name }} shows a letter on a color.
+          <button class="pf-remove" type="submit" name="remove_picture" value="1">Remove picture</button></p>
+        <input type="hidden" name="color" value="{{ chosen }}">
+      {% else %}
+        <fieldset class="pf-colors" data-pf-colors><legend>Color</legend>
+          {% for c in palette %}
+            <label class="pf-swatch" style="--av: {{ c }}"><input type="radio" name="color" value="{{ c }}"{% if c == chosen %} checked{% endif %}><span class="sr-only">Color {{ loop.index }}</span></label>
+          {% endfor %}
+        </fieldset>
+      {% endif %}
+      <div class="pf-d-actions">
+        {% if delete_href %}<a class="button pf-danger" href="{{ delete_href }}" data-open-dialog="profile-{{ key }}-delete">Delete profile…</a>{% endif %}
+        <span><a class="button ghost" href="{{ back or url_for('browse.manage_profiles') }}" data-close-dialog>Cancel</a>
+          <button class="button" type="submit">{{ 'Add profile' if adding else 'Save' }}</button></span>
+      </div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{#- Deleting: a plain confirmation. Cancel has the focus, so Enter doesn't delete. -#}
+{% macro delete_dialog(profile, playlists, back, open=false) -%}
+  <dialog id="profile-{{ profile.id }}-delete" class="form-dialog pf-dialog" aria-labelledby="profile-{{ profile.id }}-delete-title"{% if open %} open data-show{% endif %}>
+    <form method="post" action="{{ url_for('browse.delete_profile', profile_id=profile.id) }}">
+      {{ csrf() }}
+      <input type="hidden" name="next" value="{{ back }}">
+      <h2 id="profile-{{ profile.id }}-delete-title">Delete {{ profile.name }}?</h2>
+      <p class="pf-d-text">{{ profile.name }}’s watch history, resume points, <b>My List</b>{% if playlists %} and {{ playlists }} playlist{{ 's' if playlists != 1 }}{% endif %} are deleted with the profile. This can’t be undone.</p>
+      <p class="pf-d-text">Devices watching as {{ profile.name }} go back to Who’s watching?</p>
+      <div class="pf-d-actions"><span><a class="button ghost" href="{{ back or url_for('browse.manage_profiles') }}" data-close-dialog autofocus>Cancel</a>
+        <button class="button pf-danger solid" type="submit">Delete {{ profile.name }}</button></span></div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{#- Position the picture: shown by profiles.js when a picture is chosen; it hands the cropped square back to the
+    form. Without script it never opens. -#}
+{% macro crop_dialog() -%}
+  <dialog id="pf-crop" class="form-dialog pf-dialog" aria-labelledby="pf-crop-title" data-pf-crop-dialog>
+    <form method="dialog">
+      <h2 id="pf-crop-title">Position the picture</h2>
+      <p class="pf-d-text">Drag it to move it, and zoom with the slider (or pinch). What’s inside the square is the picture.</p>
+      <div class="pf-crop" data-pf-crop tabindex="0" aria-label="Picture position: drag, or use the arrow keys">
+        <img alt="" draggable="false" data-pf-crop-img>
+        <span class="pf-crop-frame" aria-hidden="true"></span>
+      </div>
+      <div class="pf-zoom"><span aria-hidden="true">−</span><label class="sr-only" for="pf-zoom">Zoom</label>
+        <input id="pf-zoom" type="range" min="1" max="4" step="0.01" value="1" data-pf-zoom><span aria-hidden="true">+</span></div>
+      <div class="pf-crop-preview" aria-hidden="true"><span>How it looks</span><canvas class="pf-av small" width="128" height="128" data-pf-crop-prev></canvas><canvas class="pf-av tiny" width="72" height="72" data-pf-crop-prev></canvas></div>
+      <div class="pf-d-actions"><span><button class="button ghost" type="button" data-pf-crop-cancel>Cancel</button>
+        <button class="button" type="button" data-pf-crop-use autofocus>Use picture</button></span></div>
+    </form>
+  </dialog>
+{%- endmacro %}

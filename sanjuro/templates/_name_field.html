@@ -1,0 +1,14 @@
+{#- A new account's profile name (sign-up, Library → Users → Add account): optional. `name_field` is the form's
+    field (or None, with `name_value` and `name_error`). The hint says what an empty field becomes, and name-preview.js
+    keeps it and the placeholder up to date; the hidden part says the name to screen readers, which don't reliably
+    read a placeholder. -#}
+{%- set np_value = name_field.data if name_field is defined and name_field else (name_value if name_value is defined else '') -%}
+{%- set np_error = (name_field.errors | join(' ')) if name_field is defined and name_field and name_field.errors else (name_error if name_error is defined else '') -%}
+{%- set np_class = np_class if np_class is defined else 'field' -%}
+<div class="{{ np_class }}">
+  <label for="np-name">Profile name <span class="optional">(optional)</span></label>
+  <input id="np-name" name="name" type="text" maxlength="20" autocomplete="off" value="{{ np_value or '' }}" aria-describedby="np-hint"{% if np_error %} aria-invalid="true"{% endif %}{% if np_input_class is defined %} class="{{ np_input_class }}"{% endif %} data-np-name>
+  <p class="hint{{ ' field-error' if np_error }}" id="np-hint" aria-live="polite" data-np-hint>
+    {%- if np_error %}{{ np_error }}{% else %}Left empty, it’s the start of your email, shown in the box. Everyone on this server has a different name.{% endif -%}
+  </p>
+</div>

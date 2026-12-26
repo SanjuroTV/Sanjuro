@@ -1,0 +1,100 @@
+{# Account settings: details (the password changes in a dialog from there), the account's profiles, where you're signed in (and who's
+   watching on each device), and what you can do. Autoplay next is set beside Up next on the watch page; Watch history is in the account
+   menu. #}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_macros.html" import av, role_chip, when %}
+{% from "browse/_profiles.html" import profile_avatar %}
+
+{% block title %}Account settings{% endblock %}
+
+{% macro kept(name, fallback) -%}{{ form[name] if form and name in form else (fallback if fallback is not none else '') }}{%- endmacro %}
+
+{% block main %}
+  <main class="library md us">
+    <div class="md-head">
+      <div class="us-who">{{ av(name, true) }}<span><h1 style="margin:0">Account settings</h1><p class="md-sub" style="margin:2px 0 0">Signed in as {{ me.email }} · {{ role_chip(me.role) }} · joined {{ me.created_at | local('date') }}</p></span></div>
+    </div>
+    {% set pw_failed = errors and form and form.get('action') == 'password' %}
+    {% if errors and not pw_failed %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    <div class="us-grid">
+      <div>
+        <form method="post" class="us-card" aria-labelledby="a-details">
+          {{ csrf() }}
+          <h2 id="a-details">Details</h2>
+          {#- The email is the only detail: a box sized for an address, with Save beside it (on one row on phones too). -#}
+          <div class="fld us-email">
+            <div class="fld-head"><label for="aem">Email</label><span class="state">how you sign in</span></div>
+            <div class="us-email-row"><input id="aem" class="inp" name="email" type="email" required value="{{ kept('email', me.email) }}"><button type="submit" class="md-btn primary" name="action" value="details">Save</button></div>
+          </div>
+          <div class="us-pw">
+            <div><b>Password</b><p class="md-sub">Ten characters or more. Changing it can sign out your other devices.</p></div>
+            <a class="md-btn" href="{{ url_for('browse.account', password=1) }}" data-open-dialog="change-password">Change password…</a>
+          </div>
+        </form>
+        <section class="us-card" aria-labelledby="a-prof">
+          <h2 id="a-prof">Profiles</h2>
+          <p class="md-sub">Everyone signed in to {{ name }} picks a profile. Each has its own watch history, <b>My List</b> and playlists.</p>
+          <ul class="pf-list">
+            {% for p in profiles %}
+              <li>{{ profile_avatar(p) }}<b>{{ p.name }}</b>{% if g.profile and g.profile.id == p.id %}<span class="us-here">Watching here</span>{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% if me.role.is_superuser and profiles | length > 1 %}
+            <div class="pf-warn" role="note"><b>{{ name }} is an admin account.</b> Every profile on it can do everything in Library, including users and backups. To share it with someone who shouldn’t, give them an account of their own.</div>
+          {% endif %}
+          {% if can('profile.manage') or profiles | length > 1 %}
+            <div class="us-end" style="justify-content:flex-start">
+              <a class="md-btn small" href="{{ url_for('browse.profiles') }}">Select Profile</a>
+            </div>
+          {% endif %}
+        </section>
+      </div>
+      <aside>
+        <section class="us-card" aria-labelledby="a-sess">
+          <h2 id="a-sess">Signed in</h2>
+          <ul class="us-sessions">
+            {% for s in devices %}
+              {% set here = s.token_hash == current %}
+              <li>
+                {% set on = profile_names.get(s.profile_id) %}
+                <span><b>{{ device_name(s.user_agent) }}</b>{% if here %}<span class="us-here">This device</span>{% endif %}<small>{{ s.ip or 'Unknown address' }} · {{ when(s.last_seen_at) }}</small>
+                  {%- if on and profiles | length > 1 %}<small class="pf-dev">{{ profile_avatar(on, 'avatar pf-mini') }}Watching as {{ on.name }}</small>{% endif %}</span>
+                {% if not here %}<form method="post">{{ csrf() }}<input type="hidden" name="session" value="{{ s.token_hash[:16] }}"><button type="submit" class="md-btn small" name="action" value="sign_out">Sign out</button></form>{% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+          {% if devices | length > 1 %}
+            <form method="post" class="us-end" style="justify-content:flex-start">{{ csrf() }}<button type="submit" class="md-btn small" name="action" value="sign_out_others">Sign out everywhere else</button></form>
+          {% endif %}
+        </section>
+        <section class="us-card" aria-labelledby="perms-title">
+          <h2 id="perms-title">What you can do</h2>
+          {% if me.role.is_superuser %}
+            <p class="md-sub">All permissions: you’re an admin, so you can do everything in Library, including users and backups.</p>
+          {% elif g.principal.permissions %}
+            <ul class="md-sub" style="padding-left:18px">{% for code in g.principal.permissions | sort %}<li>{{ labels.get(code, code) }} <span class="md-mono">{{ code }}</span></li>{% endfor %}</ul>
+          {% else %}
+            <p class="md-sub">Nothing yet. Ask an admin; changes apply right away.</p>
+          {% endif %}
+        </section>
+      </aside>
+    </div>
+    {#- Opened by Change password… (site.js); without the script the link opens the page with it shown. A wrong
+        password comes back with it open and the error inside. -#}
+    <dialog id="change-password" class="form-dialog" aria-labelledby="a-pw"{% if pw_failed or request.args.get('password') %} open data-show{% endif %}>
+      <form method="post" class="us-pw-form">
+        {{ csrf() }}
+        <h2 id="a-pw">Change password</h2>
+        {% if pw_failed %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+        <div class="fld"><div class="fld-head"><label for="cur">Current password</label></div><input id="cur" class="inp" name="current" type="password" autocomplete="current-password" required></div>
+        <div class="fld"><div class="fld-head"><label for="new">New password</label></div><input id="new" class="inp" name="new" type="password" autocomplete="new-password" minlength="10" required placeholder="At least 10 characters"></div>
+        <label class="md-check"><input type="checkbox" name="sign_out" value="1" checked> Sign out my other devices</label>
+        <div class="form-dialog-actions">
+          <a class="md-btn ghost" href="{{ url_for('browse.account') }}" data-close-dialog>Cancel</a>
+          <button type="submit" class="md-btn primary" name="action" value="password">Change password</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+{% endblock %}

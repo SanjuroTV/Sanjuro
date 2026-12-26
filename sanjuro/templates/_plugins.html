@@ -1,0 +1,72 @@
+{#- Plugins' shared pieces: each kind of access's icon (`plugin_host.manifest.GROUPS`), the install dialog and its
+    list of what a plugin uses, the uninstall dialog, and what a plugin's own pages put in (`script`,
+    `live_queue`). -#}
+{% from "_macros.html" import csrf %}
+
+{% macro kind_icon(group) -%}
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    {%- if group == 'data' -%}<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>
+    {%- elif group == 'background' -%}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>
+    {%- elif group == 'pages' -%}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>
+    {%- elif group == 'programs' -%}<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/>
+    {%- else -%}<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/>
+    {%- endif -%}
+  </svg>
+{%- endmacro %}
+
+{#- What a plugin will do, one line each, with its kind's icon: `uses` is `[(group, text)]` in the dialog's order. -#}
+{% macro uses_list(uses) -%}
+  <ul class="pl-uses">
+    {%- for group, text in uses %}<li>{{ kind_icon(group) }}<span>{{ text }}</span></li>{% endfor -%}
+  </ul>
+{%- endmacro %}
+
+{#- Install (or approve a newer version of) a plugin. A dialog opened by `Install…` (site.js); without script, the
+    Manage page with `?install=<name>` shows it open. -#}
+{% macro install_dialog(p, open=false) -%}
+  {% set again = p.state == 'reapprove' %}
+  <dialog id="install-{{ p.name }}" class="form-dialog" aria-labelledby="install-{{ p.name }}-title"{% if open %} open data-show{% endif %}>
+    <form method="post" action="{{ url_for('admin.plugin_change', name=p.name) }}" class="pl-dialog">
+      {{ csrf() }}
+      <h2 id="install-{{ p.name }}-title">{{ 'Approve the new ' ~ p.label ~ '?' if again else 'Install ' ~ p.label ~ '?' }}</h2>
+      <p class="hint">{{ p.description }} Version {{ p.version }}{% if p.bundled %}, bundled with Sanjuro{% endif %}. {% if p.license %}Its license is {{ p.license }}.{% else %}<span class="pl-warn">It doesn’t say what its license is.</span>{% endif %}</p>
+      <h3 class="sr-only">It will</h3>
+      {{ uses_list(p.uses) }}
+      <p class="hint">{% if again %}This version needs more than was approved. Approving turns it on again.{% else %}Installing approves all of this. You’re asked again only if a new version needs more.{% endif %}</p>
+      <div class="form-dialog-actions">
+        <a class="md-btn ghost" href="{{ url_for('admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        <button type="submit" class="md-btn primary" name="action" value="install">{{ 'Approve' if again else 'Install' }}</button>
+      </div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{#- Uninstall a plugin, from its row on Manage (`data-open-dialog`); without script, Manage with
+    `?uninstall=<name>` shows it open. -#}
+{% macro uninstall_dialog(p, open=false) -%}
+  <dialog id="uninstall-{{ p.name }}" class="form-dialog" aria-labelledby="uninstall-{{ p.name }}-title"{% if open %} open data-show{% endif %}>
+    <form method="post" action="{{ url_for('admin.plugin_uninstall', name=p.name) }}" class="pl-dialog">
+      {{ csrf() }}
+      <h2 id="uninstall-{{ p.name }}-title">Uninstall {{ p.label }}?</h2>
+      <p class="hint">This deletes its tables, settings and everyone’s preferences for it{% if p.backup_what %}: {{ p.backup_what }}{% endif %}. It can’t be undone. <a href="{{ url_for('admin.backup_page') }}">Make a backup</a> first to keep a copy.</p>
+      <label class="bk-confirm"><input type="checkbox" name="confirm" value="1" required> Delete everything {{ p.label }} made</label>
+      <div class="form-dialog-actions">
+        <a class="md-btn ghost" href="{{ url_for('admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        <button type="submit" class="md-btn danger solid">Uninstall</button>
+      </div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{#- A queue page's live parts (`data-cap-live`, Move to front in place): the core's script for its queue markup.
+    Place it after `</main>`. -#}
+{% macro live_queue() -%}
+  <script src="{{ url_for('static', filename='js/queue.js') }}" defer></script>
+{%- endmacro %}
+
+{#- One of the plugin's own scripts (`static/<file>` in its package, named in its manifest's `scripts`), served at
+    `/plugins/<name>/static/<file>`. Place it after `</main>`. A plugin's templates have no other `<script>`. -#}
+{% macro script(plugin, file) -%}
+  <script src="{{ plugin_script_url(plugin, file) }}" defer></script>
+{%- endmacro %}
+

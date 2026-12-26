@@ -1,0 +1,175 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Edit {{ series.title }}{% endblock %}
+
+{% macro value(name, fallback) -%}{{ form[name] if form and name in form else (fallback if fallback is not none else '') }}{%- endmacro %}
+{% set pid = series.id | public_id('series') %}
+{% set every_heading = 'Every episode of ' ~ series.title %}
+
+{% block main %}
+  <main class="library md">
+    <p class="md-crumbs"><a href="{{ url_for('manage.metadata_list', series=pid) }}">Metadata</a> · <a href="{{ url_for('browse.series_page', series_id=series.id) }}">{{ series.title }}</a></p>
+    <div class="se-hero">
+      <div class="ed-img"><img src="{{ url_for('browse.series_still', series_id=series.id, **art_v(series.art_still)) }}" alt="" onerror="this.remove()"></div>
+      <div>
+        <div class="md-head">
+          <div><h1>{{ series.title }}</h1><p class="md-sub">{{ '{:,}'.format(total) }} episode{{ '' if total == 1 else 's' }} · {{ seasons | length }} season{{ '' if seasons | length == 1 else 's' }}</p></div>
+          <div class="md-actions">
+            {% for a in plugin_actions('series', series_id=series.id) %}<a class="md-btn" href="{{ a.url }}">{{ a.label }}</a>{% endfor %}
+            <a class="md-btn" href="{{ url_for('manage.series_image', series_id=series.id) }}">Change image</a>
+            <a class="md-btn" href="{{ url_for('browse.series_page', series_id=series.id) }}">View series</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% if errors %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      {% if taken %}
+        <form method="post" action="{{ here }}" class="se-taken">
+          {{ csrf() }}
+          <input type="hidden" name="title" value="{{ form.get('title', '') }}">
+          <input type="hidden" name="sort_title" value="{{ form.get('sort_title', '') }}">
+          <input type="hidden" name="description" value="{{ form.get('description', '') }}">
+          <button type="submit" class="md-btn primary" name="action" value="merge_rename" onclick="return confirm('Move everything from that series into this one, and give this one its name?')">Merge it in and use this name</button>
+          <a class="md-btn" href="{{ url_for('browse.series_page', series_id=taken.other_id) }}">See “{{ taken.other_title }}”</a>
+        </form>
+      {% endif %}
+    </div>{% endif %}
+
+    <div class="se-sections">
+      <section class="se-panel" aria-labelledby="se-details">
+        <header><h2 id="se-details">Series</h2></header>
+        <form method="post" action="{{ here }}">
+          {{ csrf() }}
+          <div class="fld-row">
+            <div class="fld"><div class="fld-head"><label for="se-title">Title</label></div><input id="se-title" class="inp" name="title" required value="{{ value('title', series.title) }}"></div>
+            <div class="fld"><div class="fld-head"><label for="se-sort">Sort as</label><span class="state">where it falls in A–Z</span></div><input id="se-sort" class="inp" name="sort_title" value="{{ value('sort_title', series.sort_title if series.sort_title != series.title else '') }}" placeholder="{{ series.title }}"></div>
+          </div>
+          <div class="fld"><div class="fld-head"><label for="se-desc">Description</label></div><textarea id="se-desc" class="inp" name="description" rows="2" placeholder="What the series is about">{{ value('description', series.description) }}</textarea></div>
+          <div class="se-row-end"><button type="submit" class="md-btn primary" name="action" value="details">Save series</button></div>
+        </form>
+        {% if lookalikes %}
+          <div class="fld">
+            <div class="fld-head"><span class="lbl">Look-alike series</span><span class="state">probably the same show, split by the scan</span></div>
+            {% for other in lookalikes %}
+              <form method="post" action="{{ here }}" class="mixed-box">
+                {{ csrf() }}<input type="hidden" name="other" value="{{ other.title }}">
+                <span>“{{ other.title }}” · {{ other.visible_episodes }} episode{{ '' if other.visible_episodes == 1 else 's' }}</span>
+                <button type="submit" class="md-btn small" name="action" value="merge" onclick="return confirm('Move everything from that series into this one?')">Merge into this series</button>
+              </form>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <form method="post" action="{{ here }}" class="fld">
+          {{ csrf() }}
+          <div class="fld-head"><label for="se-merge">Merge another series into this one</label><span class="state">for duplicates the scan made, like “Beavis and Butt-Head Videos”</span></div>
+          <div class="se-inline">
+            <input id="se-merge" class="inp" name="other" value="{{ value('other', '') }}" placeholder="Series name" data-suggest="series" autocomplete="off">
+            <button type="submit" class="md-btn" name="action" value="merge" onclick="return confirm('Move every video of that series into this one?')">Merge</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="se-panel" aria-labelledby="se-every">
+        <header>
+          <div><h2 id="se-every">Every episode</h2><p>What the {{ '{:,}'.format(total) }} episodes have. Values only some have are dashed.</p></div>
+          <form method="post" action="{{ url_for('manage.metadata_edit') }}">
+            {{ csrf() }}
+            <input type="hidden" name="all" value="1">
+            <input type="hidden" name="series" value="{{ pid }}">
+            <input type="hidden" name="heading" value="{{ every_heading }}">
+            <input type="hidden" name="next" value="{{ here }}">
+            <button type="submit" class="md-btn primary">Edit every episode…</button>
+          </form>
+        </header>
+        {#- Worked out from the episodes (library/series_genres.py), so shown, not edited. -#}
+        <div class="fld">
+          <div class="fld-head"><span class="lbl">Series’ genres</span><span class="state">from its episodes</span></div>
+          {% if genres %}
+            <div class="toks se-readonly">{% for name in genres %}<span class="tok">{{ name }}</span>{% endfor %}</div>
+          {% endif %}
+          <p class="md-muted">{% if genres %}Its rows on <b>Series</b>.{% else %}None, so on <b>Series</b> it’s in <b>Everything else</b>.{% endif %} A genre counts when at least half the visible episodes have it (when none does, those the most have). Change the episodes’ genres to change them.</p>
+        </div>
+        {% for f, items, n in shared %}
+          <div class="fld">
+            <div class="fld-head"><span class="lbl">{{ f.label }}</span><span class="state">{% if not items %}none{% elif items | length == 1 and items[0][1] == n %}the same on all{% else %}{{ items | length }} value{{ '' if items | length == 1 else 's' }}{% endif %}</span></div>
+            {% if items %}
+              <div class="toks se-readonly">
+                {% for v, count in items[:shared_limit] %}<span class="tok{{ ' partial' if count < n }}">{{ v }} <span class="of">{{ 'all' if count == n else count ~ ' of ' ~ n }}</span></span>{% endfor %}
+                {% if items | length > shared_limit %}<span class="md-muted">+{{ items | length - shared_limit }} more</span>{% endif %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </section>
+
+      <section class="se-panel" aria-labelledby="se-episodes">
+        <header><div><h2 id="se-episodes">Episodes</h2><p>Edit numbers, titles and years in place, then save. Tick episodes to edit them together.</p></div></header>
+        {% if seasons %}
+          <nav class="se-seasons" aria-label="Seasons">
+            {% for s, n in seasons %}<a href="{{ url_for('manage.series_edit', series_id=series.id, season=s) }}"{% if s == season %} aria-current="page"{% endif %}>{{ 'Season ' ~ s if s else 'No season' }} <span>{{ n }}</span></a>{% endfor %}
+          </nav>
+        {% endif %}
+        <form method="post" action="{{ url_for('manage.metadata_edit') }}" class="se-tools se-tools-alone">
+          {{ csrf() }}
+          <input type="hidden" name="all" value="1">
+          <input type="hidden" name="series" value="{{ pid }}">
+          <input type="hidden" name="season" value="{{ season }}">
+          <input type="hidden" name="title.mode" value="strip_number">
+          <input type="hidden" name="heading" value="{{ series.title }}, season {{ season }}">
+          <input type="hidden" name="next" value="{{ here }}">
+          <button type="submit" class="md-btn small" name="action" value="review">Strip numbers from titles…</button>
+        </form>
+        <form method="post" action="{{ here }}" id="episodes">
+          {{ csrf() }}
+          <input type="hidden" name="season" value="{{ season }}">
+          <input type="hidden" name="next" value="{{ here }}">
+          {% if episodes %}
+            <table class="se-eps">
+              <thead><tr><th class="cb"><span class="sr-only">Tick</span></th><th></th><th>Season</th><th>Ep.</th><th>Title</th><th>Year</th>{% for f in columns %}<th class="hide-sm">{{ f.label }}</th>{% endfor %}<th></th></tr></thead>
+              <tbody>
+                {% for video in episodes %}
+                  {% set vid = video.id | public_id('video') %}
+                  {% set bad = video.episode_no in duplicates %}
+                  <tr>
+                    <td class="cb"><input type="checkbox" class="md-tick" name="video_id" value="{{ vid }}" aria-label="Tick {{ video.title }}"><input type="hidden" name="row" value="{{ vid }}"></td>
+                    <td><img src="{{ url_for('browse.thumb', video_id=video.id, **art_v(video.art_still)) }}" alt="" loading="lazy"></td>
+                    <td><input class="cell num" name="season.{{ vid }}" value="{{ value('season.' ~ vid, video.season_no) }}" inputmode="numeric" aria-label="Season of {{ video.title }}"></td>
+                    <td><input class="cell num{{ ' bad' if bad }}" name="episode.{{ vid }}" value="{{ value('episode.' ~ vid, video.episode_no or '') }}" inputmode="numeric" aria-label="Episode number of {{ video.title }}"></td>
+                    <td><input class="cell" name="title.{{ vid }}" value="{{ value('title.' ~ vid, video.title) }}" aria-label="Title"></td>
+                    <td><input class="cell num year" name="year.{{ vid }}" value="{{ value('year.' ~ vid, video.year) }}" inputmode="numeric" aria-label="Year of {{ video.title }}"></td>
+                    {% for f in columns %}<td class="hide-sm md-muted">{{ (values[video.id].get(f.key) or []) | join(', ') }}</td>{% endfor %}
+                    <td><a class="md-link" href="{{ url_for('manage.video_edit', video_id=video.id, list='series=' ~ pid ~ '&season=' ~ season) }}">Edit</a></td>
+                  </tr>
+                  {% if bad %}<tr class="warnline"><td></td><td colspan="{{ 6 + columns | length }}">Episode {{ video.episode_no }} is used more than once in this season. Change a number, or renumber the season in order.</td></tr>{% endif %}
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="md-empty">No playable episodes in this season.</p>
+          {% endif %}
+          {% if page.prev_cursor or page.next_cursor %}
+            <div class="md-pager"><span></span><span>
+              {% if page.prev_cursor %}<a class="md-btn small" href="{{ url_for('manage.series_edit', series_id=series.id, season=season, before=page.prev_cursor) }}">‹ Previous</a>{% endif %}
+              {% if page.next_cursor %}<a class="md-btn small" href="{{ url_for('manage.series_edit', series_id=series.id, season=season, after=page.next_cursor) }}">Next ›</a>{% endif %}
+            </span></div>
+          {% endif %}
+          {% if episodes %}
+            <div class="md-savebar">
+              <span class="md-actions">
+                <button type="submit" class="md-btn" formaction="{{ url_for('manage.metadata_edit') }}">Edit ticked…</button>
+                <button type="submit" class="md-btn" name="action" value="renumber" onclick="return confirm('Number this season’s episodes 1, 2, 3… in their current order?')">Renumber season {{ season }}</button>
+              </span>
+              <button type="submit" class="md-btn primary" name="action" value="episodes">Save episodes</button>
+            </div>
+          {% endif %}
+        </form>
+      </section>
+
+      {{ plugin_slot('series_edit', series=series, season=season, episodes=episodes, here=here) }}
+
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/metadata.js') }}" defer></script>
+{% endblock %}

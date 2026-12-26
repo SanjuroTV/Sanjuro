@@ -1,0 +1,144 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% set n = videos | length %}
+{% block title %}Edit {{ n }} video{{ '' if n == 1 else 's' }}{% endblock %}
+
+{% macro kept(name) -%}{{ form.get(name, '') if form else '' }}{%- endmacro %}
+{% macro checked(name, value='1') -%}{% if form and value in form.getlist(name) %} checked{% endif %}{%- endmacro %}
+
+{% block main %}
+  <main class="library md">
+    <p class="md-crumbs"><a href="{{ back }}">Metadata</a></p>
+    <div class="md-head">
+      <div><h1>{{ heading or 'Edit ' ~ '{:,}'.format(n) ~ ' video' ~ ('' if n == 1 else 's') }}</h1><p class="md-sub">{% if heading %}{{ '{:,}'.format(n) }} videos. {% endif %}Fields you don’t touch stay as they are on each video.</p></div>
+    </div>
+    {% if errors %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+    <form method="post" action="{{ url_for('manage.metadata_edit') }}" class="md-bulk">
+      {{ csrf() }}
+      <input type="hidden" name="next" value="{{ back }}">
+      {% for key, value in selection %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      {% if heading %}<input type="hidden" name="heading" value="{{ heading }}">{% endif %}
+
+      <aside class="md-picked" aria-label="Videos being edited">
+        <ul>
+          {% for video in videos[:80] %}
+            <li><img src="{{ url_for('browse.thumb', video_id=video.id, **art_v(video.art_still)) }}" alt="" loading="lazy"><span>{{ video.title }}{% if video.series %} <span class="md-muted">· {{ video | episode_code }}</span>{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+        {% if n > 80 %}<p class="md-muted">and {{ n - 80 }} more</p>{% endif %}
+      </aside>
+
+      <div>
+        <div class="md-panel">
+          {% for item in summary %}
+            {% set f = item.field %}
+            <div class="fld">
+              {% if f.multi %}
+                <div class="fld-head">
+                  <span class="lbl">{{ f.label }}</span>
+                  <span class="state">{% if item['values'] %}{{ item['values'] | length }} value{{ '' if item['values'] | length == 1 else 's' }}{% else %}none yet{% endif %}{% if item.without and item['values'] %} · {{ item.without }} without{% endif %}</span>
+                </div>
+                <div class="toks">
+                  {% for value, count in item['values'][:12] %}
+                    {% set partial = count < item.all %}
+                    <span class="tok{{ ' partial' if partial }}">{{ value }} <span class="of">{{ 'all' if not partial else count ~ ' of ' ~ item.all }}</span>
+                      {% if partial %}<label class="add" title="Add {{ value }} to all {{ item.all }}"><input type="checkbox" name="add.{{ f.key }}" value="{{ value }}"{{ checked('add.' ~ f.key, value) }}><span aria-hidden="true">+</span><span class="sr-only">Add {{ value }} to all</span></label>{% endif %}
+                      <label class="remove" title="Remove {{ value }} from all"><input type="checkbox" name="remove.{{ f.key }}" value="{{ value }}"{{ checked('remove.' ~ f.key, value) }}><span aria-hidden="true">✕</span><span class="sr-only">Remove {{ value }} from all</span></label>
+                    </span>
+                  {% endfor %}
+                  <input name="new.{{ f.key }}" value="{{ kept('new.' ~ f.key) }}" placeholder="Add {{ f.label | lower }} to all" aria-label="Add {{ f.label | lower }} to all" data-suggest="{{ f.key }}" data-multi autocomplete="off">
+                </div>
+                {% if item['values'] | length > 12 %}
+                  <details class="md-more-vals">
+                    <summary>{{ item['values'] | length - 12 }} more</summary>
+                    <div class="toks">
+                      {% for value, count in item['values'][12:] %}
+                        <span class="tok{{ ' partial' if count < item.all }}">{{ value }} <span class="of">{{ count }}</span><label class="remove" title="Remove {{ value }} from all"><input type="checkbox" name="remove.{{ f.key }}" value="{{ value }}"><span aria-hidden="true">✕</span><span class="sr-only">Remove {{ value }} from all</span></label></span>
+                      {% endfor %}
+                    </div>
+                  </details>
+                {% endif %}
+                {% if loop.first %}<div class="legend"><span><i></i>On all</span><span><i class="partial"></i>On some: + adds it to all</span><span><i class="added"></i>Adding</span><span><i class="removed"></i>Removing</span></div>{% endif %}
+              {% else %}
+                {% set same = item['values'] | length == 1 and not item.without %}
+                <div class="fld-head">
+                  <label for="set-{{ f.key }}">{{ f.label }}</label>
+                  <span class="state">{% if same %}the same on all{% elif not item['values'] %}none yet{% else %}{{ item['values'] | length }} different{% if item.without %} · {{ item.without }} without{% endif %}{% endif %}</span>
+                </div>
+                {% if item['values'] and not same %}
+                  <div class="mixed-box"><span class="md-vals">{% for value, count in item['values'][:5] %}<span class="md-val">{{ value }}{% if count > 1 %} · {{ count }}{% endif %}</span>{% endfor %}{% if item['values'] | length > 5 %}<span class="md-val">+{{ item['values'] | length - 5 }}</span>{% endif %}</span></div>
+                {% endif %}
+                <input id="set-{{ f.key }}" class="inp" name="set.{{ f.key }}" value="{{ kept('set.' ~ f.key) }}" placeholder="{{ item['values'][0][0] if same else 'Keep each video’s ' ~ f.label | lower }}" data-suggest="{{ f.key }}" autocomplete="off">
+                <label class="md-check"><input type="checkbox" name="clear.{{ f.key }}" value="1"{{ checked('clear.' ~ f.key) }}> Clear {{ f.label | lower }} on all</label>
+              {% endif %}
+            </div>
+          {% endfor %}
+
+          <div class="fld">
+            <div class="fld-head"><span class="lbl">Kind</span><span class="state">{{ columns.kind | join(', ') if columns.kind | length <= 2 else columns.kind | length ~ ' kinds' }}</span></div>
+            <span class="seg" role="radiogroup" aria-label="Kind">
+              <label><input type="radio" name="set.kind" value=""{% if not kept('set.kind') %} checked{% endif %}> Keep</label>
+              {% for k in kinds %}<label><input type="radio" name="set.kind" value="{{ k }}"{% if kept('set.kind') == k %} checked{% endif %}> {{ {'movie': 'Movie', 'episode': 'Episode', 'video': 'Other video'}[k] }}</label>{% endfor %}
+            </span>
+          </div>
+
+          <div class="fld">
+            {% set years = columns.year | reject('none') | list %}
+            <div class="fld-head"><label for="set-year">Year</label>
+              <span class="state">{% if columns.year | length == 1 %}{{ columns.year[0] or 'none on all' }}{% elif years %}{{ years | min }}–{{ years | max }} · different on each{% endif %}</span></div>
+            <input id="set-year" class="inp" name="set.year" inputmode="numeric" value="{{ kept('set.year') }}" placeholder="{{ columns.year[0] if columns.year | length == 1 and columns.year[0] else 'Keep each video’s year' }}">
+            <label class="md-check"><input type="checkbox" name="clear.year" value="1"{{ checked('clear.year') }}> Clear the year on all</label>
+          </div>
+
+          <details class="fld md-collapse"{% if kept('set.series') or kept('set.season_no') %} open{% endif %}>
+            <summary><span><b>Series</b> <span class="md-muted">· {% if columns.series | length == 1 %}{{ columns.series[0] or 'none' }}{% else %}{{ columns.series | length }} different{% endif %}</span></span></summary>
+            <div class="fld-row">
+              <div class="fld"><div class="fld-head"><label for="set-series">Series</label></div><input id="set-series" class="inp" name="set.series" value="{{ kept('set.series') }}" placeholder="Keep each" data-suggest="series" autocomplete="off"></div>
+              <div class="fld"><div class="fld-head"><label for="set-season">Season</label></div><input id="set-season" class="inp" name="set.season_no" inputmode="numeric" value="{{ kept('set.season_no') }}" placeholder="Keep each"></div>
+            </div>
+            <label class="md-check"><input type="checkbox" name="clear.series" value="1"{{ checked('clear.series') }}> Not part of any series</label>
+            <p class="hint">Only episodes are in a series: naming one makes them episodes, and making them a movie or video takes them out.</p>
+          </details>
+
+          <details class="fld md-collapse"{% if kept('replace.description') %} open{% endif %}>
+            <summary><span><b>Description</b> <span class="md-muted">· {% if columns.description | length == 1 %}{{ 'the same on all' if columns.description[0] else 'none' }}{% else %}different on each{% endif %}</span></span></summary>
+            <textarea class="inp" name="set.description" rows="3" aria-label="Description">{{ kept('set.description') }}</textarea>
+            <label class="md-check"><input type="checkbox" name="replace.description" value="1"{{ checked('replace.description') }}> Replace each description with this</label>
+          </details>
+
+          <details class="fld md-collapse"{% if kept('title.mode') %} open{% endif %}>
+            <summary><span><b>Titles</b> <span class="md-muted">· find and replace</span></span></summary>
+            <span class="seg" role="radiogroup" aria-label="How to change titles">
+              <label><input type="radio" name="title.mode" value=""{% if not kept('title.mode') %} checked{% endif %}> Keep</label>
+              {% for mode, label in title_modes.items() %}<label><input type="radio" name="title.mode" value="{{ mode }}"{% if kept('title.mode') == mode %} checked{% endif %}> {{ label }}</label>{% endfor %}
+            </span>
+            <div class="fld-row">
+              <div class="fld"><div class="fld-head"><label for="title-find">Find</label></div><input id="title-find" class="inp md-mono" name="title.find" value="{{ kept('title.find') }}" placeholder="Text, or a pattern like ^\d+ - "></div>
+              <div class="fld"><div class="fld-head"><label for="title-replace">Replace with</label></div><input id="title-replace" class="inp md-mono" name="title.replace" value="{{ kept('title.replace') }}" placeholder="Nothing"></div>
+            </div>
+            <p class="hint">“Strip a number at the start” turns “11 - Way Down Mexico Way” into “Way Down Mexico Way”. Patterns are Python regular expressions; \1 puts back a group. Review shows every title before anything changes.</p>
+          </details>
+
+          {% if columns.review %}
+            <div class="fld">
+              <label class="md-check"><input type="checkbox" name="reviewed" value="1"{{ checked('reviewed') }}> Mark {{ columns.review }} as reviewed</label>
+            </div>
+          {% endif %}
+        </div>
+
+        <div class="md-savebar">
+          <span class="md-muted">{% if quick %}Applies to {{ n }} video{{ '' if n == 1 else 's' }}.{% else %}{{ '{:,}'.format(n) }} videos: this runs in the background, and you can keep working.{% endif %}</span>
+          <span class="md-actions">
+            <a class="md-btn ghost" href="{{ back }}">Cancel</a>
+            <button type="submit" class="md-btn{{ ' primary' if not quick }}" name="action" value="review">Review changes…</button>
+            {% if quick %}<button type="submit" class="md-btn primary" name="action" value="apply">Apply to {{ n }} video{{ '' if n == 1 else 's' }}</button>{% endif %}
+          </span>
+        </div>
+      </div>
+    </form>
+  </main>
+  <script src="{{ url_for('static', filename='js/metadata.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_head %}
+{% from "admin/_backup.html" import chips, steps %}
+
+{% block title %}Restore{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {% if run.active %}<meta http-equiv="refresh" content="2">{% endif %}
+{% endblock %}
+
+{% block main %}
+  <main class="adm bk">
+    <p class="crumbs"><a href="{{ url_for('admin.backup_page') }}">Backup &amp; restore</a></p>
+    {{ page_head("Restore", "Started " ~ (run.started_at | local('datetime_seconds'))) }}
+    {% if run.active %}
+      <section class="adm-panel adm-now" data-state="running" aria-live="polite">
+        <div class="adm-running">
+          <div class="adm-run-top"><p class="adm-big">Restoring…</p></div>
+          <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+          {{ steps(run) }}
+          <p class="adm-sub">Other pages are unavailable until it’s done. When it is, everyone is signed out: sign in with an account from the backup.</p>
+        </div>
+      </section>
+    {% elif run.state == 'finished' %}
+      <section class="adm-panel" aria-labelledby="done">
+        <div class="bk-big-ok"><span class="bk-dot">✓</span><div><p class="adm-big" id="done">Restored</p>
+          <p class="adm-sub">{% if run.finished_at %}Took {{ ((run.finished_at - run.started_at).total_seconds()) | duration or '0:00' }}. {% endif %}This server now has the backup’s data. The uploaded file was removed.</p></div></div>
+        <ul class="bk-list bk-results">
+          {% for outcome in run.result or [] %}<li><b>{{ outcome.label }}</b>{{ chips(outcome) }}</li>{% endfor %}
+        </ul>
+        {% if safety %}<p class="bk-fine">This server as it was before: <a class="bk-link" href="{{ url_for('admin.backup_download_safety') }}">download its backup</a> ({{ safety[1] | filesizeformat }}). Restoring it undoes this restore.</p>{% endif %}
+        <div class="bk-actions"><a class="md-btn primary" href="{{ url_for('manage.admin_index') }}">Back to Library</a><a class="bk-link" href="{{ url_for('manage.review') }}">Open Needs review</a></div>
+      </section>
+    {% else %}
+      <section class="adm-panel" aria-labelledby="failed">
+        <div class="bk-big-ok is-failed"><span class="bk-dot">!</span><div><p class="adm-big" id="failed">The restore didn’t finish</p><p class="adm-sub">{{ run.error }}</p></div></div>
+        {% if run.steps %}{{ steps(run) }}{% endif %}
+        <p class="bk-fine">This server’s data wasn’t replaced. Fix what the message says, then upload the backup again.</p>
+        <div class="bk-actions"><a class="md-btn primary" href="{{ url_for('admin.backup_page') }}">Back to Backup &amp; restore</a></div>
+      </section>
+    {% endif %}
+  </main>
+{% endblock %}

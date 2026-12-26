@@ -1,0 +1,46 @@
+name: Tests
+
+# A pull request's branch is tested by `pull_request` alone; `push` is for master, so a push to a pull request's
+# branch doesn't run the tests twice.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A newer push to the same pull request (or branch) stops the run before it.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every package the Docker image installs is under a license we've looked at (sanjuro/licenses.py). The tests check
+  # the development packages; this has the server's and the captions' too.
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e '.[server,captions]'
+      - run: python -m sanjuro.licenses
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # The oldest Python the app supports, and the one the Docker image runs.
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # Some tests run the real FFmpeg on a generated clip; without it they're skipped.
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Check the code
+        run: bin/dev lint
+      - name: Run the tests
+        run: bin/dev test -rs

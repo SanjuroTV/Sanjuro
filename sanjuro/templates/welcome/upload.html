@@ -1,0 +1,26 @@
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_parts.html" import error as say %}
+{% set picture = '-band' %}
+{% block title %}Restore from a backup{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>Restore from a backup</h1>
+    <p>On your other Sanjuro, open <b>Library → Backup &amp; restore</b> and choose <b>Export</b>. Then add the file here.</p>
+  </div>
+  {{ say(error) }}
+  <form method="post" action="{{ url_for('welcome.upload_post') }}" enctype="multipart/form-data" data-backup-upload>
+    {{ csrf() }}
+    <label class="welcome-drop" data-drop>
+      <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b data-drop-title>Drop the backup here</b>
+      <span>or choose a .zip file:</span>
+      <input type="file" name="file" accept=".zip,application/zip" required>
+    </label>
+    <noscript><button type="submit">Upload</button></noscript>
+  </form>
+  <p>You’ll see what’s in it before anything is restored.</p>
+  <a class="is-link" href="{{ url_for('welcome.start') }}">Back</a>
+  <script src="{{ url_for('static', filename='js/backup-upload.js') }}" defer></script>
+{% endblock %}

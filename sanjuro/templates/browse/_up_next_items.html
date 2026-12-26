@@ -1,0 +1,7 @@
+{#- Up next's items on the watch page, numbered on from `shown` (`pages/watch.py`): the first ten with the page,
+    the next 25 at a time as the list scrolls (`/watch/<id>/up-next`). `next_videos` is `[(card, link)]`. -#}
+{% from "browse/_cards.html" import episode_code %}
+{% from "browse/_watch_bar.html" import playlist_item %}
+{% for item, link in next_videos %}
+  {{ playlist_item(item, link, shown + loop.index, episode_code(item) or item.year or '') }}
+{% endfor %}

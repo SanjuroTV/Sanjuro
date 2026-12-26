@@ -1,0 +1,39 @@
+{#- The license pages' shared pieces: the way back to About, and a row that opens to a license, which
+    licenses.js fetches then. Every size has the same one column; a row's name and license
+    share a line, and the arrow stays at its end on phones. -#}
+{% macro icon(d, size=20) -%}
+  <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true"><path d="{{ d }}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
+
+{% macro back() -%}
+  <a class="ab-back" href="{{ url_for('browse.about') }}">{{ icon('M15 6l-6 6 6 6', 18) }}About</a>
+{%- endmacro %}
+
+{% macro out(url) -%}
+  <a href="{{ url }}" target="_blank" rel="noopener">{{ url | replace('https://', '') | replace('www.', '') | trim('/') }}</a>
+{%- endmacro %}
+
+{% macro body(text, paragraphs) -%}
+  {% for p in paragraphs(text) %}<p>{{ p }}</p>{% endfor %}
+{%- endmacro %}
+
+{#- Where a license goes once its row is opened; until then, and without script, a link to it. -#}
+{% macro fetched(address) -%}
+  <div data-license="{{ address }}"><p><a href="{{ address }}">Read the full license</a></p></div>
+{%- endmacro %}
+
+{#- One piece of software (or a model, or a provider's data). `what` shows beside the name where there's room, and
+    always inside. -#}
+{% macro software(item) -%}
+  <details class="ab-item">
+    <summary>
+      <span class="ab-name"><b>{{ item.name }}</b>{% if item.what %}<span class="ab-what">{{ item.what }}</span>{% elif item.version %}<span>{{ item.version }}</span>{% endif %}</span>
+      <span class="ab-license">{{ item.license or 'Not stated' }}</span>{{ icon('M6 9l6 6 6-6', 18) }}
+    </summary>
+    <div class="ab-text">
+      {% if item.about %}<p>{{ item.about }}</p>{% elif item.what %}<p>{{ item.what }}.{% if item.version %} Version {{ item.version }}.{% endif %}</p>{% endif %}
+      <p>{% if item.url %}{{ out(item.url) }}{% endif %}{% if item.license_url %}{% if item.url %} · {% endif %}<a href="{{ item.license_url }}" target="_blank" rel="noopener">{{ item.license }}</a>{% endif %}</p>
+      {{ fetched(url_for('browse.license_text', owner=item.owner, key=item.key)) }}
+    </div>
+  </details>
+{%- endmacro %}

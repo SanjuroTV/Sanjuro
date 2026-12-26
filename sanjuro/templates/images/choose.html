@@ -1,0 +1,68 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{# A series' or collection's image: the Image panel, then the videos a frame can come from. #}
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, back_link %}
+
+{% block title %}Image · {{ target }}{% endblock %}
+
+{% block main %}
+  <main class="library image-page">
+    <div class="page-name">
+      {{ back_link(target_href, target) }}
+      <h1>{{ target }} · Image</h1>
+    </div>
+    {% include "images/_panel.html" %}
+
+    <section class="image-sources" aria-labelledby="choose">
+      <h2 id="choose">{{ choose_heading }}</h2>
+      {% if all_entries %}<p class="hint"><a href="{{ all_entries }}">← All of its entries</a></p>{% endif %}
+      {% if choices.seasons | length > 1 %}
+        <nav class="tabs" aria-label="Seasons">
+          {% for number in choices.seasons %}
+            <a href="{{ season_url(number) }}"{% if number == choices.season %} aria-current="page"{% endif %}>{{ 'Specials' if number == 0 else 'Season ' ~ number }}</a>
+          {% endfor %}
+        </nav>
+      {% endif %}
+      {% if entries is defined and entries is not none %}
+        {% if entries %}
+          <ul class="grid">
+            {% for entry in entries %}
+              {% if entry.kind == 'video' %}
+                {% set href = choices.link(entry.video) %}
+                <li class="card">
+                  <a class="thumb-link" href="{{ href }}"><span class="thumb"><img src="{{ url_for('browse.thumb', video_id=entry.video.id, **art_v(entry.video.art_still)) }}" alt="" loading="lazy"></span></a>
+                  <span class="card-line"><a class="card-title" href="{{ href }}">{{ entry.title }}</a></span>
+                  {% if entry.video.year %}<span class="card-sub">{{ entry.video.year }}</span>{% endif %}
+                </li>
+              {% else %}
+                {% set href = series_link(entry.series) %}
+                <li class="card">
+                  <a class="thumb-link" href="{{ href }}"><span class="thumb"><img src="{{ url_for('browse.series_still', series_id=entry.series.id, **art_v(entry.series.art_still)) }}" alt="" loading="lazy"></span></a>
+                  <span class="card-line"><a class="card-title" href="{{ href }}">{{ entry.title }}</a></span>
+                  <span class="card-sub">Series · choose an episode</span>
+                </li>
+              {% endif %}
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="empty">Nothing in it yet.</p>
+        {% endif %}
+      {% elif choices.videos %}
+        <ul class="grid">
+          {% for video in choices.videos %}
+            {% set href = choices.link(video) %}
+            <li class="card">
+              <a class="thumb-link" href="{{ href }}"><span class="thumb"><img src="{{ url_for('browse.thumb', video_id=video.id, **art_v(video.art_still)) }}" alt="" loading="lazy">{% if video.duration_s %}<span class="dur">{{ video.duration_s | duration }}</span>{% endif %}</span></a>
+              <span class="card-line"><a class="card-title" href="{{ href }}">{{ video.title }}</a></span>
+              {% set code = video | episode_code %}
+              {% if code or video.year %}<span class="card-sub">{{ code or video.year }}</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty">No videos to take a frame from.</p>
+      {% endif %}
+      {{ pager(choices.page, auto=false) }}
+    </section>
+  </main>
+{% endblock %}

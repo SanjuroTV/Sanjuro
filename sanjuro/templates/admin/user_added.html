@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+
+{% block title %}Added {{ name }}{% endblock %}
+
+{% block main %}
+  <main class="md us" style="max-width:640px;margin:0 auto">
+    <p class="md-crumbs"><a href="{{ url_for('admin.users') }}">Users</a></p>
+    <div class="md-head"><div><h1>Added {{ name }}</h1><p class="md-sub">Give them these to sign in. The password won’t be shown again.</p></div></div>
+    <section class="us-card">
+      <div class="ed-card" style="border:0;padding:0"><dl>
+        <dt>Email</dt><dd class="md-mono">{{ email }}</dd>
+        <dt>Password</dt><dd class="md-mono" style="font-size:1rem">{{ password }}</dd>
+        <dt>Profile</dt><dd>{{ name }}</dd>
+      </dl></div>
+      <div class="us-end"><a class="md-btn" href="{{ url_for('admin.user_edit', user_id=user_id) }}">Edit {{ name }}</a><a class="md-btn primary" href="{{ url_for('admin.users') }}">Done</a></div>
+    </section>
+  </main>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% macro blind_warning(blind) -%}
+  {% if blind %}
+    <div class="us-warn" role="status"><span aria-hidden="true">⚠</span><p><b>The {{ blind.name | capitalize }} role can’t watch anything.</b> Everyone with it, including new sign-ups, can sign in but sees no videos. <a class="md-link" href="{{ url_for('admin.roles_page') }}">Choose what {{ blind.name | capitalize }}s can do</a></p></div>
+  {% endif %}
+{%- endmacro %}

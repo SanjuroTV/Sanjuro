@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- A test page for serve-variants.py. Copy to index.html, then give each variant a letter (data-k) and a line
+     saying the one thing it changes. Each media element reports its events to /log and shows them below it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Variants</title>
+<style>
+body { margin: 16px; font: 16px system-ui, sans-serif; }
+video { width: 100%; background: #000; }
+.out { min-height: 1.4em; color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<h3>A: control (should play)</h3>
+<video data-k="a" src="/clip.mp4" controls playsinline preload="metadata"></video>
+<p class="out"></p>
+
+<h3>B: the failing case, as the app does it</h3>
+<video data-k="b" src="/movie.mp4" controls playsinline preload="metadata">
+  <track kind="subtitles" src="/captions.vtt" srclang="en" label="English" default>
+</video>
+<p class="out"></p>
+
+<h3>C: B with one thing changed</h3>
+<video data-k="c" src="/movie.mp4" controls playsinline preload="metadata"></video>
+<p class="out"></p>
+
+<script>
+  document.querySelectorAll("video[data-k], audio[data-k]").forEach(function (media) {
+    var out = media.nextElementSibling;
+    ["loadedmetadata", "canplay", "playing", "stalled", "error"].forEach(function (name) {
+      media.addEventListener(name, function () {
+        var what = name + (media.error ? " " + media.error.code + " " + (media.error.message || "") : "");
+        if (out) out.textContent += what + "; ";
+        fetch("/log?" + media.dataset.k + "=" + encodeURIComponent(what)).catch(function () {});
+      });
+    });
+  });
+</script>
+</body>
+</html>

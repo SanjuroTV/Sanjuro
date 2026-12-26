@@ -1,0 +1,157 @@
+{# Shell for logged-in pages: top bar with search and account. #}
+{% extends "base.html" %}
+{% from "_macros.html" import brand_mark %}
+{% from "browse/_profiles.html" import profile_avatar %}
+
+{% block styles %}
+  {% if page_theme() == 'system' %}
+    {# System: follow the device before the first paint. #}
+    <script>
+      if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+    </script>
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+{% endblock %}
+
+{#- More's pages, for the top bar's menu and the phone tab bar's sheet. -#}
+{% macro more_links() -%}
+  <a role="menuitem" href="{{ url_for('browse.collections') }}"{% if request.endpoint in ('browse.collections', 'browse.collection_create') %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 9.5h14V20H5zM7 6.5h10M9 3.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Playlists</a>
+  <a role="menuitem" href="{{ url_for('browse.everything', kind='video') }}"{% if request.endpoint == 'browse.everything' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg>Videos</a>
+{%- endmacro %}
+
+{% block body %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('browse.home') }}">{{ brand_mark() }}Sanjuro</a>
+    {% if can_view_library() %}
+      {% set section = page_section if page_section is defined else nav_section() %}
+      {% macro nav_link(name, endpoint, label) -%}
+        <a href="{{ url_for(endpoint) }}" data-label="{{ label }}"{% if section == name %} aria-current="page"{% endif %}>{{ label }}</a>
+      {%- endmacro %}
+      <nav class="nav" aria-label="Browse">
+        {{ nav_link('movies', 'browse.movies', 'Movies') }}
+        {{ nav_link('series', 'browse.series_list', 'Series') }}
+        {% if can_create_collections() %}{{ nav_link('my_list', 'browse.my_list', 'My List') }}{% endif %}
+        {#- More: what's used less often, Playlists and Videos. A <details>, so it opens without script. -#}
+        <details class="nav-more" data-nav-more>
+          <summary data-label="More"{% if section == 'more' %} class="is-current"{% endif %}>More<svg class="nav-more-chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+          <div class="nav-more-list" role="menu">{{ more_links() }}</div>
+        </details>
+      </nav>
+    {% endif %}
+    {#- Empty and focused, the box offers Browse and recent searches (site.js); submitted empty, it browses. -#}
+    <form class="search" role="search" method="get" action="{{ url_for('browse.search') }}"{% if can_view_library() %} data-search data-browse-url="{{ url_for('browse.search_browse') }}" data-suggest-url="{{ url_for('browse.search_suggest') }}" data-search-url="{{ url_for('browse.search') }}"{% endif %}>
+      <button type="button" class="search-close" data-search-close aria-label="Close search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <label class="sr-only" for="q">Search the library</label>
+      <input id="q" name="q" type="search" placeholder="Search" value="{{ request.args.get('q', '') if request.endpoint == 'browse.search' else '' }}" autocomplete="off"{% if can_view_library() %} aria-controls="search-drop" aria-expanded="false"{% endif %}>
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      {% if can_view_library() %}<div class="sr-drop" id="search-drop" role="listbox" aria-label="Browse" data-search-drop hidden></div>{% endif %}
+    </form>
+    {#- Up to 1020 px the box folds into this button, which opens it across the bar (site.js); without script it's the search page. -#}
+    <a class="search-open" href="{{ url_for('browse.search') }}" data-search-open aria-label="Search"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></a>
+    {#- The account menu: who's watching (with Preferences, the gear beside the name), the account's
+        other profiles, Manage profiles, Watch history, Account settings, Library, Sign out. A <details>, so it opens
+        without script. -#}
+    {% set who = g.profile.name if g.profile else account_label() %}
+    {% macro me(cls='avatar') -%}
+      {%- if g.profile %}{{ profile_avatar(g.profile, cls) }}{% else %}<span class="{{ cls }}" aria-hidden="true">{{ who[:1] | upper }}</span>{% endif -%}
+    {%- endmacro %}
+    <details class="account acct" data-account-menu>
+      <summary class="acct-button" aria-label="Account menu for {{ who }}">{{ me() }}<span class="who">{{ who }}</span><svg class="acct-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="acct-menu" role="menu">
+        <div class="acct-head">{{ me() }}<span><b>{{ who }}</b><small>{{ g.user.role.name | capitalize }}{% if not g.profile %} · {{ g.user.email }}{% endif %}</small></span>
+          {%- if g.profile %}<a class="acct-pref" role="menuitem" href="{{ url_for('browse.preferences') }}" aria-label="Preferences" title="Preferences"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19.3 13.2 L21.7 14.4 L20.6 17.2 L18.0 16.3 L16.3 18.0 L17.2 20.6 L14.4 21.7 L13.2 19.3 L10.8 19.3 L9.6 21.7 L6.8 20.6 L7.7 18.0 L6.0 16.3 L3.4 17.2 L2.3 14.4 L4.7 13.2 L4.7 10.8 L2.3 9.6 L3.4 6.8 L6.0 7.7 L7.7 6.0 L6.8 3.4 L9.6 2.3 L10.8 4.7 L13.2 4.7 L14.4 2.3 L17.2 3.4 L16.3 6.0 L18.0 7.7 L20.6 6.8 L21.7 9.6 L19.3 10.8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>{% endif %}</div>
+        {#- The account's other profiles: picking one switches to it and comes back to this page. -#}
+        {% set others = other_profiles() %}
+        {% set here = request.full_path.rstrip('?') %}
+        {% for p in others %}
+          <form method="post" action="{{ url_for('browse.pick_profile', profile_id=p.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ here }}">
+            <button type="submit" role="menuitem" aria-label="Switch to {{ p.name }}">{{ profile_avatar(p, 'avatar acct-other') }}<span class="acct-name">{{ p.name }}</span></button>
+          </form>
+        {% endfor %}
+        {% if can('profile.manage') %}
+          <a role="menuitem" href="{{ url_for('browse.manage_profiles', next=here) }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="9" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 18.5c.9-2.6 3-4 5.5-4s4.6 1.4 5.5 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 5.5a3 3 0 0 1 0 6M18 14.8c1.2.7 2 1.9 2.5 3.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Manage profiles</a>
+        {% endif %}
+        {% if others or can('profile.manage') %}<hr>{% endif %}
+        {% if can_view_library() %}
+          <a role="menuitem" href="{{ url_for('browse.history_page') }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4.5l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Watch history</a>
+        {% endif %}
+        <a role="menuitem" href="{{ url_for('browse.account') }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 19.5c1.2-3.2 3.8-5 7-5s5.8 1.8 7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Account settings</a>
+        {% if can_open_library() %}
+          {#- The Library area: scans, metadata, rows and, for admins, users and backups (web/library_nav.py). -#}
+          <hr>
+          <a role="menuitem" href="{{ url_for('manage.admin_index') }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="acct-two"><span>Library</span><small>{{ 'Scan, metadata, rows, users' if g.principal.is_superuser else ('Scan, metadata, rows' if can('library.edit') else 'Scan and captions') }}</small></span></a>
+        {% endif %}
+        <hr>
+        <a role="menuitem" href="{{ url_for('browse.about') }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5M12 8v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>About Sanjuro</a>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" role="menuitem"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Sign out</button>
+        </form>
+      </div>
+    </details>
+  </header>
+  {#- While an admin has switched an outage on, admins (who still get in) see so on every page. -#}
+  {% set switched = admins_outage() %}
+  {% if switched %}
+    <div class="flash" role="status">
+      <p><b>Outage</b> is on: only admins can use Sanjuro{% if switched.message %} (“{{ switched.message }}”){% endif %}. <a href="{{ url_for('manage.admin_index') }}#outage">End it in Library → Overview</a></p>
+    </div>
+  {% endif %}
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      <div class="flash" role="status">
+        {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {#- The Library area's pages (`web/library_nav.py`) sit beside its sidebar. -#}
+  {% set lib_nav = library_nav() %}
+  {% if lib_nav %}<div class="library lib-shell{% if lib_nav.roomy %} is-roomy{% endif %}">{% with nav = lib_nav %}{% include "_library_nav.html" %}{% endwith %}<div class="lib-body">{% endif %}
+  {% block main %}{% endblock %}
+  {% if lib_nav %}</div></div>{% endif %}
+  {% if can_view_library() %}
+    {#- On a phone (760 px and below) the sections move from the top bar to a bar along the bottom. -#}
+    {% set section = 'home' if request.endpoint == 'browse.home' else (page_section if page_section is defined else nav_section()) %}
+    {% macro tab(name, endpoint, label, path) -%}
+      <a href="{{ url_for(endpoint) }}"{% if section == name %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="{{ path }}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>{{ label }}</span></a>
+    {%- endmacro %}
+    <nav class="tabbar" aria-label="Browse">
+      {{ tab('home', 'browse.home', 'Home', 'M4 11l8-6.5 8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z') }}
+      {{ tab('movies', 'browse.movies', 'Movies', 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4') }}
+      {{ tab('series', 'browse.series_list', 'Series', 'M3.5 7h17v12h-17zM8.5 3.5L12 7l3.5-3.5') }}
+      {% if can_create_collections() %}{{ tab('my_list', 'browse.my_list', 'My List', 'M12 5v14M5 12h14') }}{% endif %}
+      <details class="tab-more" data-nav-more>
+        <summary{% if section == 'more' %} class="is-current"{% endif %}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></svg><span>More</span></summary>
+        <div class="tab-more-sheet" role="menu">{{ more_links() }}</div>
+      </details>
+    </nav>
+  {% endif %}
+  {% if g.get('shown_utc') and not request.cookies.get('tz') %}
+    <script>
+      {#- This page showed times in UTC: the browser hadn't said its zone yet (site.js puts it in a cookie). Say it
+          now and read the page once more; never again if cookies are blocked. -#}
+      try {
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        document.cookie = "tz=" + encodeURIComponent(zone) + "; path=/; max-age=31536000; samesite=lax";
+        if (zone && zone !== "UTC" && document.cookie.includes("tz=")) location.reload();
+      } catch (error) {}
+    </script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/effects.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/site.js') }}" defer></script>
+  {#- Settings forms that save themselves (`data-autosave`); nothing on a page without one. -#}
+  <script src="{{ url_for('static', filename='js/autosave.js') }}" defer></script>
+  {% if can_view_library() %}
+    <script src="{{ url_for('static', filename='js/collection-menu.js') }}" defer></script>
+    {% if can_create_collections() %}
+      {#- Select mode (select.js): what this person can add to, and where Edit… goes. -#}
+      <div hidden data-select-config data-personal="{{ '1' if can_personal_collections() else '' }}" data-library="{{ '1' if is_editor() else '' }}"
+        data-add-url="{{ url_for('browse.collection_add_many') }}" data-choices-url="{{ url_for('browse.collection_choices') }}"
+        {% if is_editor() %}data-edit-url="{{ url_for('manage.metadata_edit') }}"{% endif %}></div>
+      <script src="{{ url_for('static', filename='js/select.js') }}" defer></script>
+    {% endif %}
+  {% endif %}
+{% endblock %}

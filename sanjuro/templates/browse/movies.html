@@ -1,0 +1,60 @@
+{# Movies: a random carousel, then the rows library editors arranged (Recently added,
+   library collections, genres, "Every other genre", and "Everything else": movies with no genre). Each row starts with six movies
+   and loads the next six at its end. Further genre rows load where "Every other genre" ends.
+   The whole catalog is /movies/all. #}
+{% extends "layout.html" %}
+{% from "browse/_cards.html" import card_meta %}
+{% from "browse/_macros.html" import nothing_yet, showcase_head %}
+
+{% block title %}Movies{% endblock %}
+
+{% block main %}
+  <main class="library">
+    {{ showcase_head('Movies', 'movies', cards=showcase) }}
+    {% if showcase %}
+      {#- The day's picks this person hasn't started; none when they've started them all. -#}
+      {% if showcase.featured %}
+        <section class="feature" data-feature aria-roledescription="carousel" aria-label="Movies">
+          {% for card in showcase.featured %}
+            <a class="feature-slide" data-slide href="{{ url_for('browse.watch', video_id=card.id) }}"{% if not loop.first %} hidden{% endif %}>
+              <span class="feature-frame"><img src="{{ card.image.wide }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}"></span>
+              <span class="feature-copy">
+                {% set size = card.title | title_size %}
+                <span class="feature-title{% if size %} is-{{ size }}{% endif %}">{{ card.title }}</span>
+                {% set line = card_meta(card) %}
+                {% if line or card.duration_s %}
+                  <span class="feature-meta">{{ line }}{% if line and card.duration_s %} · {% endif %}{% if card.duration_s %}{{ card.duration_s | duration }}{% endif %}</span>
+                {% endif %}
+                {% if card.description %}<span class="feature-desc">{{ card.description }}</span>{% endif %}
+              </span>
+            </a>
+          {% endfor %}
+          {% if showcase.featured | length > 1 %}
+            {#- Breadcrumbs: a dash per slide, the current one longer and filling until the next (movies.js). -#}
+            <div class="feature-nav" role="tablist" data-trail hidden aria-label="Movies">
+              {% for card in showcase.featured %}
+                <button type="button" role="tab" data-crumb aria-label="{{ card.title }}" title="{{ card.title }}" aria-selected="{{ 'true' if loop.first else 'false' }}"><span><i></i></span></button>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </section>
+        <noscript><style>.feature-slide[hidden] { display: block; margin-top: 16px; }</style></noscript>
+      {% endif %}
+      {# Rows in the editors' order. Further genre rows load where "Every other genre" ends. #}
+      {% with shelves=showcase.rows[:showcase.more_at], shelf_start=0 %}
+        {% include "browse/_movie_shelves.html" %}
+      {% endwith %}
+      {% if showcase.more %}
+        <div data-shelf-more data-url="{{ url_for('browse.movies_shelves') }}" data-cursor="{{ showcase.more }}"></div>
+      {% endif %}
+      {% with shelves=showcase.rows[showcase.more_at:], shelf_start=showcase.more_at + 1000 %}
+        {% include "browse/_movie_shelves.html" %}
+      {% endwith %}
+    {% else %}
+      {{ nothing_yet('Nothing here yet.', 'Movies') }}
+    {% endif %}
+  </main>
+  {% if showcase %}
+    <script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,106 @@
+{# Renders a WTForms field with its label, hint and errors. Extra keyword
+   arguments become attributes on the input. #}
+{% macro field(f, hint=none, optional=false) -%}
+  {%- set described = [] -%}
+  {%- if hint %}{% set _ = described.append(f.id ~ '-hint') %}{% endif -%}
+  {%- if f.errors %}{% set _ = described.append(f.id ~ '-error') %}{% endif -%}
+  {%- set attrs = dict(kwargs) -%}
+  {%- if described %}{% set _ = attrs.update({'aria-describedby': described | join(' ')}) %}{% endif -%}
+  {%- if f.errors %}{% set _ = attrs.update({'aria-invalid': 'true'}) %}{% endif -%}
+  <div class="field">
+    <label for="{{ f.id }}">{{ f.label.text }}{% if optional %} <span class="optional">(optional)</span>{% endif %}</label>
+    {{ f(**attrs) }}
+    {%- if hint %}
+    <p class="hint" id="{{ f.id }}-hint">{{ hint }}</p>
+    {%- endif %}
+    {%- if f.errors %}
+    <p class="field-error" id="{{ f.id }}-error">{{ f.errors | join(' ') }}</p>
+    {%- endif %}
+  </div>
+{%- endmacro %}
+
+{# The S tile: red, the white S cut across, its lower half slid along the cut (artwork/mark.svg, built into
+   _brand_mark.html by bin/render-artwork). Colours come from `.brand-mark .tile` and `.letter`. #}
+{% macro brand_mark() -%}
+  {% include "_brand_mark.html" %}
+{%- endmacro %}
+
+{# Used by pages for every audience: browse and Library. #}
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
+
+{# Previous/next links for a keyset page, keeping the other query arguments. The next page loads on
+   scroll into the page's `data-page-grid` (pager.js, included here); `auto=false` leaves just the links. #}
+{% macro pager(page, auto=true) -%}
+  {% if page and (page.prev_cursor or page.next_cursor) %}
+    {% set args = dict(request.view_args, **request.args.to_dict()) %}
+    {% set _ = args.pop('after', none) %}{% set _ = args.pop('before', none) %}
+    <nav class="pager" aria-label="Pages"{% if auto %} data-auto-page{% endif %}>
+      {% if page.prev_cursor %}<a href="{{ url_for(request.endpoint, before=page.prev_cursor, **args) }}">← Previous</a>{% else %}<span></span>{% endif %}
+      {% if page.next_cursor %}<a href="{{ url_for(request.endpoint, after=page.next_cursor, **args) }}"{% if auto %} data-next{% endif %}>Next →</a>{% endif %}
+    </nav>
+    {% if auto and page.next_cursor %}<script src="{{ url_for('static', filename='js/pager.js') }}" defer></script>{% endif %}
+  {% endif %}
+{%- endmacro %}
+
+{# Back to the parent page. The Material arrow sits beside the title; the circle shows on hover. #}
+{% macro back_link(href, label) -%}
+  <a class="back" href="{{ href }}" aria-label="Back to {{ label }}">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
+  </a>
+{%- endmacro %}
+
+{# An eye, open (visible to everyone) or struck through (hidden: library editors only). #}
+{% macro eye(open, size=16) -%}
+  {%- if open -%}
+    <svg class="eye" viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+  {%- else -%}
+    <svg class="eye" viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true"><path d="M2 12s3.6-7 10-7c2 0 3.8.7 5.2 1.6M22 12s-3.6 7-10 7c-2 0-3.8-.7-5.2-1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  {%- endif -%}
+{%- endmacro %}
+
+{# The pages a library collection is a row on, by name: "Home, Movies". #}
+{% macro page_names(places) -%}
+  {%- set names = [] -%}
+  {%- for page, label in (('home', 'Home'), ('movies', 'Movies'), ('series', 'Series')) if page in places %}{% set _ = names.append(label) %}{% endfor -%}
+  {{ names | join(', ') }}
+{%- endmacro %}
+
+{# Pieces shared by the user pages. #}
+{% macro av(name, big=false) -%}
+  {%- set palette = ['#3b5b7a', '#8a4b3c', '#4d6b4f', '#6a4f7a', '#7a6a3b', '#3b6f72'] -%}
+  {%- set index = 'abcdefghijklmnopqrstuvwxyz0123456789'.find(name[:1] | lower) -%}
+  <span class="us-av{{ ' big' if big }}" style="--av: {{ palette[index % palette | length] }}" aria-hidden="true">{{ name[:1] | upper }}</span>
+{%- endmacro %}
+
+{% macro role_chip(role) -%}
+  <span class="us-role{{ ' admin' if role.is_superuser }}">{{ role.name | capitalize }}</span>
+{%- endmacro %}
+
+{% macro when(moment, never='Never') -%}
+  {%- if not moment %}{{ never }}{% else %}{{ moment | local }}{% endif -%}
+{%- endmacro %}
+
+{#- Tabs between the pages of one Library item: a queue and its settings, Fields and Genres. `tabs` is a list of
+    (url, label, current); with one tab or none, nothing shows. -#}
+{% macro page_tabs(tabs, label) -%}
+  {%- if tabs | length > 1 -%}
+    <nav class="tabs page-tabs" aria-label="{{ label }}">
+      {%- for url, text, current in tabs %}<a href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ text }}</a>{% endfor -%}
+    </nav>
+  {%- endif -%}
+{%- endmacro %}
+
+{#- A Library page's head: its title (the sidebar item's name, whatever tab is open), a line saying what the page
+    is for, and the page's actions on the right (the call block's body). -#}
+{% macro page_head(title, sub=none) -%}
+  <header class="lib-head">
+    <div><h1>{{ title }}</h1>{% if sub %}<p class="lib-sub">{{ sub }}</p>{% endif %}</div>
+    {%- if caller is defined %}<div class="lib-head-actions">{{ caller() }}</div>{% endif %}
+  </header>
+{%- endmacro %}
+
+{#- A progress bar filled to `pct` percent (0–100); `held` greys it while the work waits. Plugins' templates draw
+    theirs with this, having no styles of their own. -#}
+{% macro progress(pct, held=false) -%}
+  <div class="adm-progress{% if held %} is-held{% endif %}" aria-hidden="true"><i style="width: {{ pct | int }}%"></i></div>
+{%- endmacro %}

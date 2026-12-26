@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import brand_mark %}
+
+{% block theme_color %}#e4e7ee{% endblock %}
+
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+  {# Hold the first paint until the card is read, so moving between Sign in and Create account always animates:
+     painted earlier, the card and its tabs would be missing from the transition (auth.css). #}
+  <link rel="expect" href="#card-end" blocking="render">
+  <script src="{{ url_for('static', filename='js/auth-transition.js') }}"></script>
+{% endblock %}
+
+{% block body %}
+  <main class="wrap">
+    <p class="mark">{{ brand_mark() }}Sanjuro</p>
+    <div class="card">
+      {# With sign-up closed there's nothing to switch to, so no tabs. #}
+      {% if signup_open is not defined or signup_open %}
+        <nav class="tabs" aria-label="Account">
+          <span class="pill{% if active_tab == 'signup' %} second{% endif %}" aria-hidden="true"></span>
+          <a href="{{ url_for('auth.login') }}"{% if active_tab == 'login' %} aria-current="page"{% endif %}>Sign in</a>
+          <a href="{{ url_for('auth.signup') }}"{% if active_tab == 'signup' %} aria-current="page"{% endif %}>Create account</a>
+        </nav>
+      {% endif %}
+      <div class="panel{% block panel_class %}{% endblock %}">
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+          <p class="alert{% if category == 'success' %} success{% endif %}" role="{{ 'status' if category == 'success' else 'alert' }}">{{ message }}</p>
+        {% endfor %}
+        {% block panel %}{% endblock %}
+      </div>
+      <span id="card-end" hidden></span>
+    </div>
+  </main>
+{% endblock %}

@@ -1,0 +1,12 @@
+{# One kind's results as cards (a field's values as chips); also the fragment See all appends as it scrolls (pager.js). #}
+{% from "browse/_cards.html" import video_cards, series_cards, collection_card %}
+{% from "browse/_search_items.html" import value_chip %}
+{% if field %}
+  {% for v in items %}<li>{{ value_chip(v, q) }}</li>{% endfor %}
+{% elif kind == 'collection' %}
+  {% for card in items %}{{ collection_card(card) }}{% endfor %}
+{% elif kind == 'series' %}
+  {{ series_cards(items) }}
+{% else %}
+  {{ video_cards(items) }}
+{% endif %}

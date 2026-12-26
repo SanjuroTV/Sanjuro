@@ -1,0 +1,24 @@
+{#- Genre pickers: toggle chips (checkboxes) for the genres, most used first, a page at a time.
+    `by` is "name" (the video editor posts names) or "id" (Library → Fields → Genres posts ids). -#}
+
+{% macro chip(name, by, value_id, label, checked) -%}
+  <label class="gn-chip"><input type="checkbox" name="{{ name }}" value="{{ value_id if by == 'id' else label }}"{% if checked %} checked{% endif %}><span>{{ label }}</span></label>
+{%- endmacro %}
+
+{% macro chip_rows(name, by, rows, chosen) -%}
+  {% for value_id, label, _count in rows %}{{ chip(name, by, value_id, label, (value_id if by == 'id' else label | lower) in chosen) }}{% endfor %}
+{%- endmacro %}
+
+{#- `found` is `genres.chips(...)`; `chosen` holds ids (by id) or lowercased names (by name). Without JavaScript,
+    More genres opens `more_href`, the page with the next genres; genres.js loads them in place. -#}
+{% macro picker(name, by, found, chosen, labelled_by, more_href) -%}
+  <div class="gn-picker" role="group" aria-labelledby="{{ labelled_by }}">
+    <div class="gn-chips" data-gn-chips>
+      {{ chip_rows(name, by, found.rows, chosen) }}
+      {% for value_id, label in found.extra %}{{ chip(name, by, value_id, label, true) }}{% endfor %}
+    </div>
+    {% if found.next_cursor %}
+      <a class="gn-more" href="{{ more_href }}" data-gn-more data-src="{{ url_for('manage.genre_chips', name=name, by=by, after=found.next_cursor) }}">More genres</a>
+    {% endif %}
+  </div>
+{%- endmacro %}

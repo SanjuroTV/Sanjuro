@@ -1,0 +1,22 @@
+{# The search box's offer while it's empty (site.js): Browse by kind, then recent searches (filled in by the
+   script from this device). #}
+<p class="sr-head">Browse</p>
+{% set icons = {
+  'all': '<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  'movie': '<rect x="3.5" y="5" width="17" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/>',
+  'episode': '<rect x="3.5" y="7" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 3.5l4 3.5 4-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  'video': '<path d="M4 7.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 10.5l4-2.5v8l-4-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+} %}
+{% for name, label in kinds %}
+  {% set count = total if name == 'all' else counts.get(name, 0) %}
+  {% if name == 'all' or count %}
+    <a class="sr-item" role="option" href="{{ url_for('browse.everything', **({} if name == 'all' else {'kind': name})) }}">
+      <span class="sr-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{{ icons[name] | safe }}</svg></span>
+      <span><b>{{ label }}</b><small>{{ '{:,}'.format(count) }} video{{ '' if count == 1 else 's' }}</small></span>
+    </a>
+  {% endif %}
+{% endfor %}
+<div data-recent-searches hidden>
+  <p class="sr-head">Recent searches</p>
+  <div data-recent-list></div>
+</div>

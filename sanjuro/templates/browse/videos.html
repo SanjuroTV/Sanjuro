@@ -1,0 +1,68 @@
+{# A list of videos (Browse, a field value, a genre, Everything else, All movies, a season); the next page loads on scroll (pager.js). #}
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, back_link %}
+{% from "browse/_macros.html" import nothing_yet, order_form, select_button %}
+{% from "browse/_cards.html" import video_cards, collection_card %}
+
+{% block title %}{{ page_title|default(heading) }}{% endblock %}
+
+{% block main %}
+  <main class="library">
+    <div class="list-head">
+      <div>
+        <div class="page-name">
+          {% if back %}{{ back_link(back[0], back[1]) }}{% endif %}
+          <h1>{{ heading }}</h1>
+        </div>
+        {#- `in_sets`: Browse → Videos, whose list leaves out the videos in sets; the count still says all of them. -#}
+        {% set total = count + (in_sets if in_sets is defined else 0) %}
+        <p class="count">{{ '{:,}'.format(total) }} {{ unit }}{{ '' if total == 1 else 's' }}</p>
+        {% if note is defined %}<p class="hint">{{ note }}</p>{% endif %}
+      </div>
+      <div class="list-tools">
+        {% if orders %}{{ order_form(orders, order, keep={'kind': kind if kind is defined and kind != 'all' else none}) }}{% endif %}
+        {% if cards %}{{ select_button() }}{% endif %}
+      </div>
+    </div>
+    {% if kinds is defined %}
+      <nav class="tabs browse-kinds" aria-label="Kind">
+        {% for name, label in kinds %}
+          {% set args = {} %}
+          {% if name != 'all' %}{% set _ = args.update({'kind': name}) %}{% endif %}
+          {% if request.args.get('order') %}{% set _ = args.update({'order': order}) %}{% endif %}
+          <a href="{{ url_for('browse.everything', **args) }}"{% if kind == name %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    {% endif %}
+    {% if sets %}
+      {#- Browse → Videos: the visible sets, whose videos this list leaves out. -#}
+      <section class="shelf sets-strip" aria-labelledby="sets-title">
+        <h2 id="sets-title">Sets</h2>
+        <div class="scroller" data-scroller>
+          <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous sets">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul class="shelf-row collection-cards" data-row>
+            {% for card in sets %}{{ collection_card(card) }}{% endfor %}
+          </ul>
+          <button type="button" class="scroller-btn next" data-next hidden aria-label="Next sets">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </section>
+    {% endif %}
+    {% if save_rules is defined and save_rules and can_create_collections() %}
+      <p class="actions"><a href="{{ url_for('browse.collection_create', rules=save_rules | tojson) }}">Save as smart playlist</a></p>
+    {% endif %}
+    {% if cards %}
+      <ul class="grid" data-page-grid{% if select_rules is defined and select_rules %} data-select-rules="{{ select_rules | tojson | forceescape }}" data-select-count="{{ count }}"{% endif %}>
+        {{ video_cards(cards, context=context) }}
+      </ul>
+    {% else %}
+      {#- A genre or a filter with nothing in it is just empty; only an empty library waits for a scan. -#}
+      {{ nothing_yet('Nothing here yet.', 'Videos' if library_has_no('videos') else none) }}
+    {% endif %}
+    {{ pager(page) }}
+  </main>
+  {% if sets %}<script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>{% endif %}
+{% endblock %}

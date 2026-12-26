@@ -1,0 +1,34 @@
+{# A grid of series, one page at a time: All series (in the order chosen), a genre's, or Everything else's. #}
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, back_link %}
+{% from "browse/_macros.html" import nothing_yet, order_form, select_button %}
+{% from "browse/_cards.html" import series_cards %}
+
+{% block title %}{{ heading }}{% endblock %}
+
+{% block main %}
+  <main class="library">
+    <div class="list-head">
+      <div>
+        <div class="page-name">
+          {{ back_link(url_for('browse.series_list'), 'Series') }}
+          <h1>{{ heading }}</h1>
+        </div>
+        <p class="count">{{ count }} series</p>
+        {% if note %}<p class="hint">{{ note }}</p>{% endif %}
+      </div>
+      <div class="list-tools">
+        {% if orders %}{{ order_form(orders, order) }}{% endif %}
+        {% if cards %}{{ select_button() }}{% endif %}
+      </div>
+    </div>
+    {% if cards %}
+      <ul class="grid" data-page-grid>
+        {{ series_cards(cards, series_origin) }}
+      </ul>
+    {% else %}
+      {{ nothing_yet('Nothing here yet.', 'Series' if library_has_no('series') else none) }}
+    {% endif %}
+    {{ pager(page) }}
+  </main>
+{% endblock %}

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Builds every client's logo from artwork/mark.svg: the web's favicon and top-bar mark (artwork/web.py). Run it
+# after changing the mark, and commit the mark with what it built.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+echo "Web, from artwork/mark.svg:"
+python3 "$root/artwork/web.py"

@@ -1,0 +1,64 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc).
+    Rows drag by their grip, or move with its arrow keys (fields.js); each move is saved at once.
+    Add a field opens a dialog (site.js); without the script the link opens the page with the dialog shown. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+
+{% block title %}Fields{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    {% call page_head('Fields', 'What a video can have: kind, genre, director, cast and your own.') %}
+      <a class="md-btn primary" href="{{ url_for('manage.fields', add=1) }}" data-open-dialog="add-field">Add a field</a>
+    {% endcall %}
+    <p class="fl-note">Drag to set the order fields appear in on edit pages and in Metadata’s filters. Browsable fields are offered in those filters and in smart playlist rules, and the first {{ table_columns }} are Metadata’s table columns.</p>
+    <div class="md-scroll">
+      <table class="md-table fl-table" data-fields-order="{{ url_for('manage.field_order') }}">
+        <thead><tr><th><span class="sr-only">Order</span></th><th>Label</th><th>Key</th><th>Per video</th><th>Browsable</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>
+          {% for f in fields %}
+            <tr data-id="{{ f.id }}">
+              <td class="fl-grip-cell">
+                <button type="button" class="fl-grip" aria-label="Move {{ f.label }} (arrow keys)">
+                  <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="4" cy="2" r="1.1" fill="currentColor"/><circle cx="8" cy="2" r="1.1" fill="currentColor"/><circle cx="4" cy="6" r="1.1" fill="currentColor"/><circle cx="8" cy="6" r="1.1" fill="currentColor"/><circle cx="4" cy="10" r="1.1" fill="currentColor"/><circle cx="8" cy="10" r="1.1" fill="currentColor"/></svg>
+                </button>
+              </td>
+              <td><input form="field-{{ f.id }}" name="label" value="{{ f.label }}" aria-label="Label for {{ f.key }}" required maxlength="64"></td>
+              <td><code class="fl-key">{{ f.key }}</code></td>
+              <td>{{ 'Several' if f.multi else 'One' }}</td>
+              <td><label class="fl-check"><input form="field-{{ f.id }}" type="checkbox" name="browsable" value="1"{% if f.browsable %} checked{% endif %}><span class="sr-only">{{ f.label }} is browsable</span></label></td>
+              <td class="fl-actions"><div>
+                <form id="field-{{ f.id }}" method="post" action="{{ url_for('manage.field_update', field_id=f.id) }}">
+                  {{ csrf() }}
+                  <button type="submit" class="md-btn small">Save</button>
+                </form>
+                {% if f.closed %}<a class="md-btn small ghost" href="{{ url_for('manage.genres_page') }}">Values</a>{% elif f.key != 'kind' %}<a class="md-btn small ghost" href="{{ url_for('manage.field_values_page', field_id=f.id) }}">Values</a>{% endif %}
+                {% if can_delete(f) %}<a class="md-btn small ghost danger" href="{{ url_for('manage.field_delete', field_id=f.id) }}">Delete</a>{% endif %}
+              </div></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fl-status" role="status" aria-live="polite" data-fields-status></p>
+    <form hidden data-fields-csrf>{{ csrf() }}</form>
+
+    <dialog id="add-field" class="form-dialog" aria-labelledby="add-field-title"{% if errors or request.args.get('add') %} open data-show{% endif %}>
+      <form method="post" action="{{ url_for('manage.field_create') }}" class="stack">
+        {{ csrf() }}
+        <h2 id="add-field-title">Add a field</h2>
+        {% if errors %}<div class="errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+        <div class="field"><label for="label">Label</label><input id="label" name="label" required maxlength="64" value="{{ form.label if form else '' }}" autofocus><p class="hint">What people see, e.g. Studio.</p></div>
+        <div class="field"><label for="key">Key</label><input id="key" name="key" required pattern="[a-z][a-z0-9_]{0,31}" value="{{ form.key if form else '' }}"><p class="hint">Its name in JSON export and import rules, e.g. <code>studio</code>: a–z, 0–9 and _. Can’t change later.</p></div>
+        <label><input type="checkbox" name="multi" value="1"{% if form and form.multi %} checked{% endif %}> A video can have several values (like cast)</label>
+        <label><input type="checkbox" name="browsable" value="1"{% if not form or form.browsable %} checked{% endif %}> Browsable</label>
+        <p class="hint">It goes at the end of the list.</p>
+        <div class="form-dialog-actions">
+          <a class="md-btn ghost" href="{{ url_for('manage.fields') }}" data-close-dialog>Cancel</a>
+          <button type="submit" class="md-btn primary">Add field</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+  <script src="{{ url_for('static', filename='js/fields.js') }}" defer></script>
+{% endblock %}

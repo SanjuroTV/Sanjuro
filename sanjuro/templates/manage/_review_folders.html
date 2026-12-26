@@ -1,0 +1,35 @@
+{#- Needs review's folder names: a page of rows, each with its choices, then Show more. Served alone by Show
+    more (`?part=folders`), which puts it in place of its own row. -#}
+{% from "_macros.html" import csrf %}
+{% from "manage/_review_more.html" import more %}
+{% for row in section.rows %}
+  {% set g = row.group %}
+  <li class="rv-folder">
+    <form method="post" action="{{ url_for('manage.review_decide', group_id=g.id) }}" class="rv-decide" data-rv-post>
+      {{ csrf() }}
+      <div class="rv-folder-head">
+        <div>
+          <h3>“{{ g.name }}”</h3>
+          <p><span class="md-mono">{{ g.folder }}</span> · <a class="md-link" href="{{ url_for('manage.metadata_list', review=g.id) }}">{{ '{:,}'.format(g.videos) }} video{{ '' if g.videos == 1 else 's' }}</a></p>
+        </div>
+      </div>
+      <fieldset>
+        <legend class="sr-only">What is “{{ g.name }}”?</legend>
+        <div class="rv-choices">
+          {% for field in fields %}<label class="rv-choice"><input type="radio" name="choice" value="field:{{ field.key }}" required> {{ field.label }}</label>{% endfor %}
+          <label class="rv-choice"><input type="radio" name="choice" value="series" required> Series</label>
+        </div>
+      </fieldset>
+      <div class="rv-apply">
+        <label class="md-check rv-rule"><input type="checkbox" name="make_rule" value="1" checked> Also create a rule for files under this folder</label>
+        <span class="rv-buttons">
+          {#- One click: nothing to choose, and no rule. `formnovalidate`, since the choices are required for Apply. -#}
+          <button type="submit" class="md-btn" name="action" value="ignore" formnovalidate>Ignore</button>
+          <button type="submit" class="md-btn primary" name="action" value="apply">Apply</button>
+        </span>
+      </div>
+      <p class="rv-error" data-rv-error role="status"></p>
+    </form>
+  </li>
+{% endfor %}
+{{ more(section, cap) }}

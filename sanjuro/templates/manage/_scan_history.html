@@ -1,0 +1,32 @@
+{# The Scan panel's History: the last runs, newest first. Served alone by /library/scan/history. #}
+{% from "manage/_scan.html" import changed_of, how_short, SCAN_KEYS with context %}
+{% if history %}
+  {% set peak = namespace(n=1) %}
+  {% for r in history %}{% set c = changed_of(r.counts) | int %}{% if c > peak.n %}{% set peak.n = c %}{% endif %}{% endfor %}
+  <div class="adm-table">
+    <table>
+      <thead><tr><th>Run</th><th>Started</th><th>By</th><th>Took</th><th>Changes</th>{% for key, label in SCAN_KEYS %}<th class="num k-{{ key }}">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in history %}
+          {% set changed = changed_of(r.counts) | int %}
+          <tr>
+            <td class="num">#{{ r.id }}</td>
+            <td>{{ r.started_at | local }}{% if r.state != 'finished' %} <span class="tag">{{ r.state }}</span>{% endif %}</td>
+            <td>{{ how_short(r) }}</td>
+            <td class="num">{% if r.finished_at %}{{ ((r.finished_at - r.started_at).total_seconds()) | duration or '0:00' }}{% else %}–{% endif %}</td>
+            <td><span class="adm-bar" style="--w: {{ '%.1f' | format(100 * changed / peak.n) }}%">
+              {%- for key, label in SCAN_KEYS if key != 'seen' and r.counts.get(key, 0) %}<i class="k-{{ key }}" style="flex-grow: {{ r.counts[key] }}" title="{{ label }} {{ r.counts[key] }}"></i>{% endfor -%}
+            </span></td>
+            {% for key, label in SCAN_KEYS %}
+              {% set n = r.counts.get(key, 0) %}
+              <td class="num k-{{ key }}{% if not n %} z{% endif %}">{{ '{:,}'.format(n) if n else '–' }}</td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="adm-legend">{% for key, label in SCAN_KEYS if key != 'seen' %}<span class="k-{{ key }}"><i></i>{{ label }}</span>{% endfor %}</p>
+{% else %}
+  <p class="adm-sub">No scans yet.</p>
+{% endif %}

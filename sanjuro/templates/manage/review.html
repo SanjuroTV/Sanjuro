@@ -1,0 +1,59 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_head %}
+{% from "manage/_review_more.html" import mark_reviewed %}
+
+{% block title %}Needs review{% endblock %}
+
+{% macro size(n) -%}{{ '{:,}+'.format(cap) if n >= cap else '{:,}'.format(n) }}{%- endmacro %}
+
+{% block main %}
+  <main class="library md rv">
+    {{ page_head('Needs review', 'What scans couldn’t decide alone. Settle each group once, and every video in it is updated.') }}
+
+    {% if folders.groups or series.groups or checks %}
+      <nav class="rv-jump" aria-label="Sections">
+        {% if folders.groups %}<a href="#rv-folders">Folder names <span>{{ size(folders.size) }}</span></a>{% endif %}
+        {% if series.groups %}<a href="#rv-series">Guessed series <span>{{ size(series.size) }}</span></a>{% endif %}
+        {% if checks %}<a href="#rv-checks">Other checks <span>{{ checks | length }}</span></a>{% endif %}
+      </nav>
+    {% else %}
+      <p class="empty">Nothing needs review. Scans put what they can’t decide here.</p>
+    {% endif %}
+
+    {% if folders.groups %}
+      <section class="rv-section" id="rv-folders" aria-labelledby="rv-folders-h">
+        <h2 id="rv-folders-h">Folder names</h2>
+        <p class="md-muted rv-intro">Words in folder names a scan couldn’t place. Say what each one is, and every video under that folder is updated.</p>
+        <ul class="rv-rows" data-rv-list>
+          {% with section=folders %}{% include "manage/_review_folders.html" %}{% endwith %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if series.groups %}
+      <section class="rv-section" id="rv-series" aria-labelledby="rv-series-h">
+        <h2 id="rv-series-h">Guessed series</h2>
+        <p class="md-muted rv-intro">Numbered files without a season pattern. Open one to check its seasons and episode numbers in <b>Metadata</b>.</p>
+        <ul class="rv-rows" data-rv-list>
+          {% with section=series %}{% include "manage/_review_series.html" %}{% endwith %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if checks %}
+      <section class="rv-section" id="rv-checks" aria-labelledby="rv-checks-h">
+        <h2 id="rv-checks-h">Other checks</h2>
+        <p class="md-muted rv-intro">Open one to look at its videos in <b>Metadata</b> and fix what’s wrong.</p>
+        <ul class="rv-rows">
+          {% for g in checks %}
+            <li><div class="rv-row">
+              <span><a href="{{ url_for('manage.metadata_list', review=g.id) }}"><b>{{ notes[g.kind][0] }}</b></a> · {{ '{:,}'.format(g.videos) }} video{{ '' if g.videos == 1 else 's' }}</span>
+              {{ mark_reviewed(g) }}
+            </div><p class="rv-error" data-rv-error role="status"></p></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='js/review.js') }}" defer></script>
+{% endblock %}

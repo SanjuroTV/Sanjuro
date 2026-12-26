@@ -1,0 +1,30 @@
+{#
+  A queue's panel on Library's Overview, under Scan (`Queue.overview`): what it's doing, Pause / Resume, and its
+  totals. `<owner>.queue_panel` serves it alone for queue.js to refresh. Takes o and urls.
+#}
+{% from "_macros.html" import csrf, progress %}
+<section class="adm-panel cap-panel{% if o.now and o.now.running %} is-running{% endif %}" aria-labelledby="queue-{{ o.key | replace('.', '-') }}-h" data-queue-panel data-state="{{ o.state }}" data-live="{{ 'true' if o.live else 'false' }}" data-src="{{ urls.panel }}">
+  <header>
+    <h2 id="queue-{{ o.key | replace('.', '-') }}-h">{{ o.spec.label }}</h2>
+    <a href="{{ urls.page }}">Queue</a>
+  </header>
+  <div class="cap-panel-top">
+    <div>
+      <p class="cap-state"><span class="cap-dot is-{{ o.tone }}" aria-hidden="true"></span>{{ o.label }}</p>
+      <p class="adm-sub">{% if o.now %}{{ o.now.shown.title }}{% if o.now.of %} · {{ o.now.pct }}%{% endif %}{% else %}{{ o.detail }}{% endif %}</p>
+    </div>
+    {% if o.enabled %}
+      <form method="post" action="{{ urls.resume if o.paused else urls.pause }}">
+        {{ csrf() }}
+        <input type="hidden" name="next" value="{{ url_for('manage.admin_index') }}">
+        <button type="submit" class="adm-scan-btn{{ '' if o.paused else ' cap-ghost' }}">{{ 'Resume' if o.paused else 'Pause' }}</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if o.now and o.now.of %}{{ progress(o.now.pct, held=not o.now.running) }}{% endif %}
+  <ul class="cap-facts">
+    <li><span>In the queue</span><b>{{ '{:,}'.format(o.queued) }}</b></li>
+    <li><span>Last night</span><b>{{ '{:,}'.format(o.last_done) }} done</b></li>
+    <li><span>Next up</span><b>{{ o.next.title if o.next else '—' }}</b></li>
+  </ul>
+</section>

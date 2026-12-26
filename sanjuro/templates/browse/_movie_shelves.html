@@ -1,0 +1,18 @@
+{% from "browse/_cards.html" import video_cards, row_tools %}
+{% for shelf in shelves %}
+  {% set n = shelf_start + loop.index %}
+  <section class="shelf" aria-labelledby="movie-shelf-{{ n }}">
+    <h2 id="movie-shelf-{{ n }}"><a href="{{ shelf.url }}">{{ shelf.title }}</a>{{ row_tools(shelf.collection, 'movies') }}</h2>
+    <div class="scroller" data-scroller>
+      <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous {{ shelf.title }}">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <ul class="shelf-row" data-row{% if shelf.more %} data-more="{{ shelf.more }}" data-cursor="{{ shelf.cursor }}"{% endif %}>
+        {{ video_cards(shelf.cards, context=shelf.context, remove_from=shelf.collection.remove_from if shelf.collection else none) }}
+      </ul>
+      <button type="button" class="scroller-btn next" data-next hidden aria-label="Next {{ shelf.title }}">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </section>
+{% endfor %}

@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Use metadata from…{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    <p class="crumbs"><a href="{{ next or url_for('manage.metadata_list') }}">Back</a></p>
+    <h1>Use metadata from…</h1>
+    <p class="hint">Pick the video to copy from. Its metadata replaces what {{ 'this video has' if videos | length == 1 else 'these ' ~ (videos | length) ~ ' videos have' }}; editing one later doesn’t change the other.</p>
+    <ul class="rows">{% for v in videos %}<li>{{ v.title }} <span class="path">{{ v.file.path }}</span></li>{% endfor %}</ul>
+    <form method="get" action="{{ url_for('manage.link_pick') }}" class="inline">
+      {% for v in videos %}<input type="hidden" name="video" value="{{ v.id | public_id('video') }}">{% endfor %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <label for="q">Title starts with</label>
+      <input id="q" name="q" type="search" value="{{ q }}" autofocus>
+      <button type="submit">Find</button>
+    </form>
+    {% if sources %}
+      <table class="table">
+        <thead><tr><th>Title</th><th>What</th><th>File</th><th></th></tr></thead>
+        <tbody>
+          {% for source in sources %}
+            <tr>
+              {% include "manage/_source_row.html" %}
+              <td>
+                <form method="post" action="{{ url_for('manage.link_apply') }}">
+                  {{ csrf() }}
+                  {% for v in videos %}<input type="hidden" name="video" value="{{ v.id | public_id('video') }}">{% endfor %}
+                  <input type="hidden" name="source" value="{{ source.id | public_id('video') }}">
+                  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+                  <button type="submit">Use this</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% elif q %}
+      <p class="empty">No title starts with “{{ q }}”.</p>
+    {% endif %}
+  </main>
+{% endblock %}

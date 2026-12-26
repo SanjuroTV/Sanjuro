@@ -1,0 +1,18 @@
+{#- Needs review's shared pieces: Show more at the foot of a section's list, and a group's Mark reviewed. -#}
+{% from "_macros.html" import csrf %}
+
+{#- Without script it opens the page from the next group on; review.js fetches the rows and puts them in its place. -#}
+{% macro more(section, cap) -%}
+  {% if section.next %}
+    <li class="rv-more">
+      <a href="{{ url_for('manage.review', **{section.part: section.next, 'shown': section.shown}) }}" data-rv-more="{{ section.part }}">Show more <span>· <span data-rv-shown>{{ '{:,}'.format(section.shown) }}</span> of <span data-rv-total>{{ '{:,}+'.format(cap) if section.size >= cap else '{:,}'.format(section.size) }}</span></span></a>
+    </li>
+  {% endif %}
+{%- endmacro %}
+
+{% macro mark_reviewed(g) -%}
+  <form method="post" action="{{ url_for('manage.review_done', group_id=g.id) }}" data-rv-post>
+    {{ csrf() }}
+    <button type="submit" class="md-btn small">Mark reviewed</button>
+  </form>
+{%- endmacro %}

@@ -1,0 +1,7 @@
+{#- A season's episodes on a series page (`pages/series.py` `season_episodes`): items of the list on the right, as
+    the watch page's Up next. `highlight` is the public id of the episode the page's Play opens. -#}
+{% from "browse/_cards.html" import episode_code %}
+{% from "browse/_watch_bar.html" import playlist_item %}
+{% for card in episodes %}
+  {{ playlist_item(card, url_for('browse.watch', video_id=card.id, **{'in': 'series:' ~ series.id}), card.episode.number if card.episode and card.episode.number else '', episode_code(card), current=card.id == highlight) }}
+{% endfor %}

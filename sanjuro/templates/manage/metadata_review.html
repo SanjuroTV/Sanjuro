@@ -1,0 +1,100 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Review changes{% endblock %}
+
+{% set column_labels = {'kind': 'Kind', 'year': 'Year', 'series': 'Series', 'season_no': 'Season', 'description': 'Description'} %}
+{% set kind_labels = {'movie': 'Movie', 'episode': 'Episode', 'video': 'Other video'} %}
+
+{% macro plural(count, word) -%}{{ '{:,}'.format(count) }} {{ word }}{{ '' if count == 1 else 's' }}{%- endmacro %}
+
+{% block main %}
+  <main class="library md md-review">
+    <p class="md-crumbs"><a href="{{ back }}">Metadata</a></p>
+    <div class="md-head">
+      <div><h1>Review changes</h1><p class="md-sub">Nothing has changed yet. This changes <b>{{ plural(seen.videos, 'video') }}</b> of the {{ '{:,}'.format(n) }} chosen.</p></div>
+    </div>
+
+    <form method="post" action="{{ url_for('manage.metadata_edit') }}">
+      {{ csrf() }}
+      {% for key, value in carried %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+
+      {% for f, typed, existing in seen.alike %}
+        <p class="md-notice"><b>“{{ typed }}” looks like {{ f.label | lower }} “{{ existing.value }}”</b>, which {{ existing.video_count }} video{{ ' has' if existing.video_count == 1 else 's have' }}. Go back and use that spelling to keep them together, or apply to add a new one.</p>
+      {% endfor %}
+      {% if not seen.videos %}
+        <p class="md-notice">Nothing would change: every video already has these values.</p>
+      {% endif %}
+
+      {% if seen.title %}
+        <section class="md-change">
+          <h2>Title <small>{{ plural(seen.title | length, 'title') }} change{{ '' if seen.title | length != 1 else 's' }}</small></h2>
+          <table class="md-diff"><tbody>
+            {% for video, before, after in seen.title[:title_limit] %}
+              {% set pid = video.id | public_id('video') %}
+              <tr>
+                <td class="cb"><input type="hidden" name="title_rows" value="{{ pid }}"><input type="checkbox" name="title_ok" value="{{ pid }}" checked aria-label="Change the title of {{ before }}"></td>
+                <td class="code">{% if video.series %}{{ video | episode_code }}{% endif %}</td>
+                <td><del>{{ before }}</del></td>
+                <td class="arrow">→</td>
+                <td>{{ after }}</td>
+              </tr>
+            {% endfor %}
+          </tbody></table>
+          {% if seen.title | length > title_limit %}<p class="hint">and {{ '{:,}'.format(seen.title | length - title_limit) }} more like these.</p>{% endif %}
+          <p class="hint">Untick a title to leave it as it is.</p>
+        </section>
+      {% endif %}
+
+      {% for key in ((seen.add.keys() | list) + (seen.remove.keys() | list)) | unique %}
+        <section class="md-change">
+          <h2>{{ fields[key].label if key in fields else key }}</h2>
+          <table class="md-diff"><tbody>
+            {% for value, count in (seen.add.get(key, {})).items() | sort(attribute='1', reverse=true) %}
+              <tr><td><mark>+ {{ value }}</mark></td><td>added to {{ plural(count, 'video') }}</td></tr>
+            {% endfor %}
+            {% for value, count in (seen.remove.get(key, {})).items() | sort(attribute='1', reverse=true) %}
+              <tr><td><s>{{ value }}</s></td><td>removed from {{ plural(count, 'video') }}</td></tr>
+            {% endfor %}
+          </tbody></table>
+        </section>
+      {% endfor %}
+
+      {% for key, count in seen.set.items() %}
+        {% set values = change.ops[key].set %}
+        <section class="md-change">
+          <h2>{{ fields[key].label if key in fields else key }}</h2>
+          <table class="md-diff"><tbody>
+            <tr><td>{% if values %}<mark>{{ values | join(', ') }}</mark>{% else %}<s>cleared</s>{% endif %}</td><td>on {{ plural(count, 'video') }}</td></tr>
+          </tbody></table>
+        </section>
+      {% endfor %}
+
+      {% if seen.columns or seen.reviewed %}
+        <section class="md-change">
+          <h2>Details</h2>
+          <table class="md-diff"><tbody>
+            {% for key, count in seen.columns.items() %}
+              {% set value = change.columns[key] %}
+              <tr><td>{{ column_labels[key] }}</td><td>
+                {%- if key == 'kind' %}<mark>{{ kind_labels[value] }}</mark>
+                {%- elif key == 'description' %}{% if value %}<mark>replaced</mark>{% else %}<s>cleared</s>{% endif %}
+                {%- elif value in (none, '') %}<s>cleared</s>
+                {%- else %}<mark>{{ value }}</mark>{% endif %} on {{ plural(count, 'video') }}</td></tr>
+            {% endfor %}
+            {% if seen.reviewed %}<tr><td>Needs review</td><td>marked reviewed on {{ plural(seen.reviewed, 'video') }}</td></tr>{% endif %}
+          </tbody></table>
+        </section>
+      {% endif %}
+
+      <div class="md-savebar">
+        <span class="md-muted">{% if quick %}Applies now.{% else %}Runs in the background in batches; you can keep working.{% endif %}</span>
+        <span class="md-actions">
+          <button type="submit" class="md-btn ghost">Back to editing</button>
+          {% if seen.videos %}<button type="submit" class="md-btn primary" name="action" value="apply">Apply to {{ plural(seen.videos, 'video') }}</button>{% endif %}
+        </span>
+      </div>
+    </form>
+  </main>
+{% endblock %}

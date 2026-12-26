@@ -1,0 +1,21 @@
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_parts.html" import error as say, link_button, rows as list_rows %}
+{% block title %}Ready to restore{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>Ready to restore</h1>
+    <p>{{ name }}{% if manifest.created_at %} · made {{ manifest.created_at | local('date') }}{% endif %}{% if manifest.source and manifest.source.host %} on {{ manifest.source.host }}{% endif %} · {{ size | filesizeformat }}</p>
+  </div>
+  {{ say(error) }}
+  {{ list_rows(rows + ([('Plugins', plugins)] if plugins else []), 'What’s in the backup') }}
+  {% if left_out %}<div class="welcome-box is-warn"><b>Won’t be restored</b><p>This server doesn’t have {{ 'this plugin' if left_out | length == 1 else 'these plugins' }}: {{ left_out | join(', ') }}.</p></div>{% endif %}
+  <div class="welcome-box">
+    <b>What isn’t in a backup</b>
+    <p><b>Video files.</b> Sanjuro looks for them in this server’s media folder and matches them by their contents, even if they’ve been renamed or moved.</p>
+    <p><b>What Sanjuro can make again,</b> such as {{ remade }}. It does that in the background, mostly at night, so it can take a while.</p>
+  </div>
+  <form method="post" action="{{ url_for('welcome.restore') }}">{{ csrf() }}<button type="submit">Restore</button></form>
+  {{ link_button(url_for('welcome.discard'), 'Choose another file') }}
+{% endblock %}

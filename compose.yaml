@@ -1,0 +1,35 @@
+# Fixed, so the data volume is always sanjuro_sanjuro-data whatever folder this is in.
+name: sanjuro
+
+services:
+  sanjuro:
+    build: .
+    image: sanjuro
+    restart: unless-stopped
+    ports:
+      - "${SANJURO_PORT:-8080}:8080"
+    environment:
+      # All optional; put values in a .env file next to this one.
+      SANJURO_SECRET_KEY: ${SANJURO_SECRET_KEY:-}
+      SANJURO_COOKIE_SECURE: ${SANJURO_COOKIE_SECURE:-0}
+      SANJURO_PROXY_COUNT: ${SANJURO_PROXY_COUNT:-0}
+      SANJURO_SESSION_IDLE_DAYS: ${SANJURO_SESSION_IDLE_DAYS:-30}
+      SANJURO_THREADS: ${SANJURO_THREADS:-8}
+      # `web` runs background work in the web server's process instead of one of its own.
+      SANJURO_BACKGROUND: ${SANJURO_BACKGROUND:-process}
+      # The local time zone (e.g. Europe/Paris): the featured picks change at 04:00 there.
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Database, thumbnails and the secret key. Survives rebuilds; `down -v` deletes it.
+      - sanjuro-data:/data
+      # `media` next to this file, usually a symlink to the videos on the host.
+      # Docker follows the link on the host. Fails if it's missing instead of mounting an empty folder.
+      - type: bind
+        source: ./media
+        target: /app/media
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  sanjuro-data:

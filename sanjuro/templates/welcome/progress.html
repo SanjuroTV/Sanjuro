@@ -1,0 +1,23 @@
+{#- A new server's restore while it runs, and when it failed. Done, it leads to signing in. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import head %}
+{% block title %}Restore{% endblock %}
+{% block styles %}{{ super() }}{% if run.active %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+
+{% block card %}
+  {% if run.active %}
+    <div>
+      <h1>Restoring…</h1>
+      <p>Keep Sanjuro running. You can close this page and come back. When it’s done, you sign in with an account from the backup.</p>
+    </div>
+    <div class="welcome-bar" role="progressbar" aria-label="Restoring" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}"><i style="width: {{ percent }}%"></i></div>
+    <ol class="welcome-steps">
+      {% for step in run.steps %}<li class="is-{{ step.state }}"><span class="welcome-dot" aria-hidden="true">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}{% if step.state != 'todo' %}<span class="sr-only"> ({{ 'done' if step.state == 'done' else 'now' }})</span>{% endif %}</span><span>{{ step.detail }}</span></li>{% endfor %}
+    </ol>
+  {% else %}
+    {% call head('warn', 'The restore didn’t finish') %}{{ run.error }}{% endcall %}
+    <p>Nothing was changed, so this server is still new. Fix what the message says and add the backup again, or set up a new library instead.</p>
+    <a class="button" href="{{ url_for('welcome.upload') }}">Try again</a>
+    <a class="is-link" href="{{ url_for('welcome.start') }}">Back to the start</a>
+  {% endif %}
+{% endblock %}

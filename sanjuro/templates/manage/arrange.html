@@ -1,0 +1,63 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, eye %}
+
+{% block title %}Rows · {{ label }}{% endblock %}
+
+{# Arrange a page's rows. Without JavaScript the position numbers set the order and the arrows
+   post the form; with it (arrange.js) rows drag, the arrows move them in place, and the numbers hide. #}
+{% block main %}
+  <main class="library narrow">
+    {% with current = page %}{% include "manage/_rows_head.html" %}{% endwith %}
+    <form method="post" class="arrange" data-arrange>
+      {{ csrf() }}
+      <p class="hint">The {{ label }} page’s rows. Drag them into order by the grip (or focus it and press ↑ ↓), take rows off this page, or add one. Everyone sees the result.{% if page in ('movies', 'series') %} Shelf and genre rows mix freely; <b>Every other genre</b> stands for the genres not placed here, and <b>Everything else</b> for the {{ page }} with no genre.{% endif %}</p>
+      {% if dirty %}<p class="hint arrange-unsaved">Not saved yet.</p>{% endif %}
+      <ol class="arrange-list" data-arrange-list>
+        {% for row in rows %}
+          {% set key = row.key %}
+          {#- A hidden collection's row stays in place and can move, but its box is locked until it's visible. -#}
+          {% set hidden = row.kind == 'collection' and row.collection.visibility != 'public' %}
+          <li class="arrange-row{% if hidden %} is-hidden{% elif not row.shown %} is-off{% endif %}" data-key="{{ key }}">
+            <input type="hidden" name="row" value="{{ key }}">
+            <button type="button" class="arrange-grip" aria-label="Move {{ row.label }}" hidden>
+              <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="4" cy="2" r="1.1" fill="currentColor"/><circle cx="8" cy="2" r="1.1" fill="currentColor"/><circle cx="4" cy="6" r="1.1" fill="currentColor"/><circle cx="8" cy="6" r="1.1" fill="currentColor"/><circle cx="4" cy="10" r="1.1" fill="currentColor"/><circle cx="8" cy="10" r="1.1" fill="currentColor"/></svg>
+            </button>
+            <label class="arrange-pos"><span class="sr-only">Position of {{ row.label }}</span><input type="number" name="pos-{{ key }}" value="{{ loop.index }}" min="1"></label>
+            <span class="arrange-name">
+              <b>{{ row.label }}</b>
+              <span>
+                {%- if row.kind == 'builtin' %}{{ hints[row.builtin] }}
+                {%- elif row.kind == 'genre' %}Genre
+                {%- elif hidden %}<span class="arrange-hidden">{{ eye(false, 14) }} Hidden · keeps this place; show it from Edit or Manage</span>
+                {%- else %}{{ collection_kind(true, row.collection.is_smart, row.collection.is_set) }}{% endif -%}
+              </span>
+            </span>
+            {% if row.kind == 'collection' %}<a class="arrange-edit" href="{{ url_for('browse.collection_edit', collection_id=row.collection.id, **({'from': page} if page != 'home' else {})) if row.collection.is_smart else url_for('browse.collection_page', collection_id=row.collection.id, edit=1, **({'from': page} if page != 'home' else {})) }}">Edit</a>{% else %}<span></span>{% endif %}
+            <span class="arrange-moves">
+              <button type="submit" name="action" value="up:{{ key }}" class="arrange-move" aria-label="Move {{ row.label }} up"{% if loop.first %} disabled{% endif %}>↑</button>
+              <button type="submit" name="action" value="down:{{ key }}" class="arrange-move" aria-label="Move {{ row.label }} down"{% if loop.last %} disabled{% endif %}>↓</button>
+            </span>
+            <label class="arrange-shown"><input type="checkbox" name="shown" value="{{ key }}"{% if row.shown %} checked{% endif %}{% if hidden %} disabled{% endif %}> <span>On this page</span></label>
+          </li>
+        {% endfor %}
+      </ol>
+      {% if collections or genres %}
+        <div class="arrange-add">
+          <label for="arrange-add">Add a row</label>
+          <select id="arrange-add" name="add">
+            <option value="">Choose a shelf{{ ' or genre' if genres }}…</option>
+            {% if collections %}<optgroup label="Shelves">{% for c in collections %}<option value="c:{{ c.id | public_id('collection') }}">{{ c.title }}</option>{% endfor %}</optgroup>{% endif %}
+            {% if genres %}<optgroup label="Genres">{% for value_id, value in genres %}<option value="g:{{ value_id }}">{{ value }}</option>{% endfor %}</optgroup>{% endif %}
+          </select>
+          <button type="submit" name="action" value="add" class="arrange-add-btn">Add</button>
+        </div>
+      {% endif %}
+      <div class="form-actions">
+        <button type="submit" name="action" value="save">Save</button>
+        <a href="{{ url_for('manage.arrange', page=page) }}">Cancel</a> <a href="{{ page_url }}">See {{ label }}</a>
+      </div>
+    </form>
+  </main>
+  <script src="{{ url_for('static', filename='js/arrange.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,110 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Library{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {# Without JavaScript, a running scan reloads the page; scan.js refreshes the panel instead and removes this. #}
+  {% if active %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}
+{% endblock %}
+
+{% block main %}
+  {% set editor = can('library.edit') %}
+  {% set scanner = can('library.scan') %}
+  {% set added, missing = (run.counts.get('added', 0), run.counts.get('missing', 0)) if just_done else (0, 0) %}
+  <main class="library adm adm-manage">
+    <header class="adm-head">
+      <div><h1>Overview</h1><p class="adm-sub">What’s in the library, the last scan, and what needs fixing.</p></div>
+      {% if scanner %}
+        {% if active and can_stop %}
+          <form method="post" action="{{ url_for('manage.scan_stop', run_id=run.id) }}">
+            {{ csrf() }}
+            <button type="submit" class="adm-stop">Stop scan</button>
+          </form>
+        {% elif active %}
+          <button type="button" class="adm-scan-btn" disabled>{{ 'Stopping…' if run.state == 'stopping' else 'Scanning…' }}</button>
+        {% else %}
+          <form method="post" action="{{ url_for('manage.scan_start') }}">
+            {{ csrf() }}
+            <button type="submit" class="adm-scan-btn">Scan now</button>
+          </form>
+        {% endif %}
+      {% endif %}
+    </header>
+
+    <section class="adm-status" aria-label="Library status">
+      <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(counts.playable) }}</span><span class="adm-k">Playable videos</span>{% if added %}<span class="adm-s is-up">+{{ '{:,}'.format(added) }} from this scan</span>{% endif %}</div>
+      <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(counts.movies) }}</span><span class="adm-k">Movies</span></div>
+      <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(counts.series) }}</span><span class="adm-k">Series</span><span class="adm-s">{{ '{:,}'.format(counts.episodes) }} episode{{ '' if counts.episodes == 1 else 's' }}</span></div>
+      <div class="adm-stat{% if counts.missing %} is-warn{% endif %}"><span class="adm-v">{{ '{:,}'.format(counts.missing) }}</span><span class="adm-k">Missing files</span>
+        {%- if missing %}<span class="adm-s is-down">+{{ '{:,}'.format(missing) }} from this scan</span>
+        {%- else %}<span class="adm-s">{{ 'deleted after 30 days' if counts.missing else 'every file was found' }}</span>{% endif %}</div>
+    </section>
+
+    {#- Queues' panels (`Queue.overview`) and plugins' parts under Scan, for those who run scans. -#}
+    {% set plugin_parts = (queue_panels() ~ plugin_slot('library_overview')) if can('library.scan') else '' %}
+    <div class="adm-cols{% if not editor %} is-single{% endif %}">
+      {% if plugin_parts %}<div class="adm-stack">{% endif %}
+      <section class="adm-panel adm-scanbox{% if active %} is-running{% endif %}" id="scan" aria-labelledby="scan-h" aria-live="polite">
+        <header>
+          <h2 id="scan-h">Scan</h2>
+          {# Without JavaScript the link reloads with the table; scan.js shows and hides it in place. #}
+          {% if scanner %}<a href="{{ url_for('manage.admin_index') if history is not none else url_for('manage.admin_index', history=1) }}" data-scan-history-toggle aria-controls="scan-history" aria-expanded="{{ 'true' if history is not none else 'false' }}">{{ 'Hide history' if history is not none else 'History' }}</a>{% endif %}
+        </header>
+        {% include "manage/_scan_panel.html" %}
+        {% if watching %}
+          {% set w = watching %}
+          {# Watching the media folder (library/watch.py): how often, the nightly full scan, and the last look.
+             scan.js saves a change as it's made; without it, Save does. #}
+          <form class="adm-watch" method="post" action="{{ url_for('manage.scan_watch') }}" data-scan-watch>
+            {{ csrf() }}
+            <div class="adm-watch-row">
+              <label for="scan-watch">Look for new files</label>
+              <select id="scan-watch" class="inp" name="interval">
+                {% for minutes in w.intervals %}<option value="{{ minutes }}"{% if w.config.interval == minutes %} selected{% endif %}>{{ 'Every hour' if minutes == 60 else 'Every %d minutes' % minutes }}</option>{% endfor %}
+                <option value="off"{% if w.config.interval is none %} selected{% endif %}>Off: only when someone scans</option>
+              </select>
+            </div>
+            <div class="adm-watch-row">
+              <label class="md-check"><input type="checkbox" name="nightly" value="1"{% if w.config.nightly %} checked{% endif %}> Full scan nightly at {{ w.nightly_at }}</label>
+              <noscript><button type="submit" class="md-btn">Save</button></noscript>
+            </div>
+            {% include "manage/_scan_watch_status.html" %}
+          </form>
+        {% endif %}
+        {% if scanner %}
+          {# Opens and closes by animating its height (CSS grid rows); inert while closed. #}
+          <div class="adm-history" id="scan-history" data-scan-history data-src="{{ url_for('manage.scan_history') }}" data-open="{{ 'true' if history is not none else 'false' }}"{% if history is none %} inert{% endif %}>
+            <div class="adm-history-in">
+              <h3>History</h3>
+              <div data-scan-history-body>{% if history is not none %}{% include "manage/_scan_history.html" %}{% endif %}</div>
+            </div>
+          </div>
+        {% endif %}
+      </section>
+      {% if plugin_parts %}
+        {{ plugin_parts }}
+      </div>
+      {% endif %}
+
+      {% if editor %}
+        <div class="adm-stack">
+          <section class="adm-panel adm-tools" aria-labelledby="fix">
+            <header><h2 id="fix">Fix up</h2></header>
+            <ul>
+              <li class="{{ 'warn' if counts.review }}"><a href="{{ url_for('manage.review') }}"><span class="adm-tn">Needs review</span><span class="adm-tc">{{ '{:,}'.format(counts.review) }} video{{ '' if counts.review == 1 else 's' }}</span><span class="adm-td">Folder names, guessed series and other things scans couldn’t decide.</span></a></li>
+              <li><a href="{{ url_for('manage.metadata_list') }}"><span class="adm-tn">Metadata</span><span class="adm-tc">{{ '{:,}'.format(counts.playable) }} videos</span><span class="adm-td">Find videos to fix, then edit one or many at once.</span></a></li>
+              <li class="{{ 'warn' if counts.unplayable }}"><a href="{{ url_for('manage.unplayable') }}"><span class="adm-tn">Unplayable files</span><span class="adm-tc">{{ '{:,}'.format(counts.unplayable) }} file{{ '' if counts.unplayable == 1 else 's' }}</span><span class="adm-td">Files the scan found but couldn’t read.</span></a></li>
+              {% for a in plugin_actions('fix_up') %}<li><a href="{{ a.url }}"><span class="adm-tn">{{ a.label }}</span><span class="adm-tc"></span><span class="adm-td">{{ a.description }}</span></a></li>{% endfor %}
+            </ul>
+          </section>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if admin %}{% include "admin/_overview.html" %}{% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='js/scan.js') }}" defer></script>
+  {% if plugin_parts %}<script src="{{ url_for('static', filename='js/queue.js') }}" defer></script>{% endif %}
+{% endblock %}

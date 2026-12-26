@@ -1,0 +1,74 @@
+{% from "_macros.html" import eye, page_names %}
+{# What browse pages share besides cards (those are `browse/_cards.html`). #}
+{# Nothing to show. `what` (Movies, Series, Videos): the library has none of those, so it says when the first
+   full scan may still bring some (`scanning.finding`): after a restore they're all hidden until their files are found. #}
+{% macro nothing_yet(text, what=none) -%}
+  {% set why = finding() if what else none %}
+  {% if why == 'matching' %}<p class="empty">Sanjuro is matching videos to the files in your media folder. <b>{{ what }}</b> show up here as they’re found: reload the page to see more.</p>
+  {% elif why %}<p class="empty">Sanjuro is looking through your media folder. <b>{{ what }}</b> show up here as they’re found: reload the page to see more.</p>
+  {% else %}<p class="empty">{{ text }}</p>{% endif %}
+{%- endmacro %}
+
+{# The card menu. `href` is the actions page, which lists the real forms. #}
+{% macro card_menu(href, title) -%}
+  {% if href %}
+    <a class="card-menu" href="{{ href }}" data-collection-menu aria-haspopup="menu" aria-label="Actions for {{ title }}">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></svg>
+    </a>
+  {% endif %}
+{%- endmacro %}
+
+{# + when not in My List, ✓ when it is: both paths are drawn, CSS shows one from `aria-pressed` or `data-on`. #}
+{% macro my_list_icon(size=16) -%}
+  <svg class="my-list-icon" viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true"><path class="add" d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="on" d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
+
+{# The ▾ on menu buttons (My List, Use this frame, seasons) and folded lists, turned up while open. #}
+{% macro menu_chevron() -%}
+  <svg class="menu-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+{%- endmacro %}
+
+{# Order picker; works without JavaScript via its button. #}
+{# Select: ticks cards to add them to a collection or My List at once (select.js, which shows it). Without script
+   it stays hidden. Every page whose cards can be ticked has it in its head. #}
+{% macro select_button() -%}
+  {%- if can_create_collections() -%}
+    <button type="button" class="select-start" data-select-start hidden><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 12.2l2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Select</button>
+  {%- endif -%}
+{%- endmacro %}
+
+{#- Home's, Movies' and Series' head: the title (Home's a greeting) on the left, Select and (for library editors) Arrange rows on the right,
+    where the other list pages keep their actions, so the title starts at the same place on every page. -#}
+{% macro showcase_head(title, arrange_page, cards=true) -%}
+  <div class="list-head">
+    <h1>{{ title }}</h1>
+    <span class="head-actions">
+      {% if cards %}{{ select_button() }}{% endif %}
+      {% if can('library.edit') %}{{ arrange_link(arrange_page) }}{% endif %}
+    </span>
+  </div>
+{%- endmacro %}
+
+{% macro arrange_link(page) -%}
+  <a class="arrange-open" href="{{ url_for('manage.arrange', page=page) }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>Arrange rows</a>
+{%- endmacro %}
+
+{% macro order_form(orders, current, keep={}) -%}
+  <form class="order" method="get">
+    {% for name, value in keep.items() if value %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <label for="order">Sort</label>
+    <select id="order" name="order" onchange="this.form.submit()">
+      {% for name, label in orders %}<option value="{{ name }}"{% if name == current %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit">Sort</button></noscript>
+  </form>
+{%- endmacro %}
+
+{# Who sees a library collection and where: "Visible · Shown on Home", "Hidden · comes back on Movies". #}
+{% macro collection_status(collection, places) -%}
+  {%- if collection.visibility == 'public' -%}
+    <span class="vis-status">{{ eye(true, 15) }}Visible</span> · {% if places %}Shown on {{ page_names(places) }}{% else %}On no page{% endif %}
+  {%- else -%}
+    <span class="vis-status is-hidden">{{ eye(false, 15) }}Hidden</span> · {% if places %}comes back on {{ page_names(places) }}{% else %}on no page{% endif %}
+  {%- endif -%}
+{%- endmacro %}

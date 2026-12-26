@@ -1,0 +1,68 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+{% from "admin/_backup.html" import file_card %}
+
+{% block title %}Restore backup{% endblock %}
+
+{% block main %}
+  <main class="adm bk">
+    <p class="crumbs"><a href="{{ url_for('admin.backup_page') }}">Backup &amp; restore</a></p>
+    {{ page_head("Restore backup") }}
+    {% if locked %}
+      <section class="adm-panel" aria-labelledby="password">
+        <header><h2 id="password">{{ name }} has a password</h2></header>
+        {% if error %}<div class="errors" role="alert"><p>{{ error }}</p></div>{% endif %}
+        <form method="post" action="{{ url_for('admin.backup_unlock', token=token) }}">
+          {{ csrf() }}
+          <input type="hidden" name="name" value="{{ name }}">
+          <div class="bk-field">
+            <label for="bk-unlock">Password</label>
+            <input id="bk-unlock" type="password" name="password" autocomplete="off" maxlength="1024" required autofocus>
+            <span class="bk-d">The one typed when the backup was made.</span>
+          </div>
+          <div class="bk-actions">
+            <button type="submit" class="md-btn primary">Open the backup</button>
+          </div>
+        </form>
+        <form method="post" action="{{ url_for('admin.backup_cancel', token=token) }}" class="bk-actions">
+          {{ csrf() }}
+          <button type="submit" class="bk-link">Discard the upload</button>
+        </form>
+      </section>
+    {% else %}
+      <div class="bk-callout warn bk-pending" role="status"><span aria-hidden="true">!</span><p><b>Nothing has changed yet.</b> This is what the backup holds. Restoring it replaces all of this server’s data with it.</p></div>
+      {{ file_card(name, manifest, size) }}
+      <section class="adm-panel" aria-labelledby="contents">
+        <header><h2 id="contents">What’s in it</h2></header>
+        <ul class="bk-list">
+          {% for section in sections %}
+            <li><b>{{ section.label }}</b><span>{{ section.holds }}</span>{% if section.note %}<span class="bk-d bk-note">{{ section.note }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      <section class="adm-panel" aria-labelledby="happens">
+        <header><h2 id="happens">What restoring does</h2></header>
+        <ul class="bk-list">
+          <li><span>Replaces this server’s accounts, settings, metadata, shelves, playlists and history with the backup’s. Nothing that’s only on this server is kept.</span></li>
+          <li><span>This server’s video files stay, and get the backup’s metadata by their contents. A file the backup has nothing for gets its metadata from its name, as in a scan. What the backup has for files that aren’t here is kept for 30 days, until a scan finds them.</span></li>
+          <li><span>A backup of this server is made first, so the restore can be undone by restoring it.</span></li>
+          <li><span>Everyone is signed out, you included. Sign in again with an account from the backup.</span></li>
+          <li><span>Pages are unavailable while it runs.</span></li>
+        </ul>
+        <form method="post">
+          {{ csrf() }}
+          <input type="hidden" name="name" value="{{ name }}">
+          <label class="bk-confirm"><input type="checkbox" name="confirm" value="replace" required> I understand this replaces this server’s data.</label>
+          <div class="bk-actions">
+            <button type="submit" class="md-btn danger solid"{% if active %} disabled{% endif %}>Replace this server’s data</button>
+          </div>
+          {% if active %}<p class="bk-fine">Another backup or restore is running; wait for it to finish.</p>{% endif %}
+        </form>
+        <form method="post" action="{{ url_for('admin.backup_cancel', token=token) }}" class="bk-actions">
+          {{ csrf() }}
+          <button type="submit" class="bk-link">Cancel and discard the upload</button>
+        </form>
+      </section>
+    {% endif %}
+  </main>
+{% endblock %}

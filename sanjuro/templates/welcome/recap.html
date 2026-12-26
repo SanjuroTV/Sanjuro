@@ -1,0 +1,52 @@
+{#- How a new server's restore went, for its admin. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import go_home, head, look_again, rows as list_rows, scanning, trouble_check, trouble_line, trouble_title %}
+{% set trouble = files.state not in ('scanning', 'done') %}
+{% set failed = run.state != 'finished' %}
+{% set count = issues | length + (1 if missing else 0) + (1 if trouble else 0) %}
+{% block title %}{{ 'The restore didn’t finish' if failed else 'Your backup is restored' }}{% endblock %}
+{% block styles %}{{ super() }}{% if files.state == 'scanning' %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
+
+{% macro issue(title) -%}
+  <li class="welcome-issue"><span class="welcome-dot is-warn" aria-hidden="true">!</span><div><b>{{ title }}</b>{{ caller() }}</div></li>
+{%- endmacro %}
+
+{% block card %}
+  {% if failed %}
+    {% call head('warn', 'The restore didn’t finish') %}{{ run.error or 'It stopped before the end.' }}{% endcall %}
+    <p>Accounts, details and history are here, but some artwork, stills or subtitles may be missing. To try again, go to Home and restore the backup in <b>Library → Backup &amp; restore</b>.</p>
+    {% if files.state == 'scanning' %}
+      {{ scanning(files, 'Matching your videos', 'You don’t have to wait here.') }}
+      <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+    {% endif %}
+  {% elif files.state == 'scanning' %}
+    {% call head('ok', 'Your backup is restored') %}Now Sanjuro is matching it to the files in your media folder.{% endcall %}
+    {{ scanning(files, 'Matching your videos', 'Videos appear on Home as they’re matched. If any are still without a file at the end, you’ll see that here.') }}
+    <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+  {% elif count %}
+    {% call head('ok', 'Your backup is restored') %}{{ 'One thing needs a look.' if count == 1 else '%d things need a look.' % count }}{% endcall %}
+  {% else %}
+    {% call head('ok', 'Everything was restored') %}Every video in the backup was found in your media folder.{% endcall %}
+  {% endif %}
+  {% if count %}
+    <ul class="welcome-issues">
+      {% if trouble %}
+        {% call issue(trouble_title(files.state)) %}<p>{{ trouble_line(files) }} {{ trouble_check(files.state) }} Until its files are found, the backup’s videos are kept but not shown, for 30 days.</p>{% endcall %}
+      {% endif %}
+      {% if missing %}
+        {% call issue((('More than ' ~ '{:,}'.format(many)) if missing > many else '{:,}'.format(missing)) ~ (' video has' if missing == 1 else ' videos have') ~ ' no file here') %}<p>{{ 'Its' if missing == 1 else 'Their' }} details and history are kept for 30 days. Add the {{ 'file' if missing == 1 else 'files' }} to your media folder and Sanjuro matches {{ 'it' if missing == 1 else 'them' }}.</p>{% endcall %}
+      {% endif %}
+      {% for each in issues %}
+        {% call issue(each.title) %}
+          {% for line in each.lines[:5] %}<p>{{ line }}</p>{% endfor %}
+          {% if each.lines | length > 5 %}<p>And {{ each.lines | length - 5 }} more, listed in <b>Library → Backup &amp; restore</b>.</p>{% endif %}
+          {% if each.page %}<p>After setup, look in <b>Library → {{ each.page }}</b>.</p>{% endif %}
+        {% endcall %}
+      {% endfor %}
+    </ul>
+  {% endif %}
+  {% if not failed %}{{ list_rows(rows, 'What was restored') }}{% endif %}
+  <p>A backup leaves out what Sanjuro can make again, such as {{ remade }}. It’s doing that in the background.</p>
+  <p>Everyone signs in here with the email and password they already have. This recap stays in <b>Library → Backup &amp; restore</b>.</p>
+  {% if trouble %}{{ look_again() }}{{ go_home('Go to Home anyway', link=true) }}{% else %}{{ go_home() }}{% endif %}
+{% endblock %}

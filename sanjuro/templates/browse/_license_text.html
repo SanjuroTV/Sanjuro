@@ -1,0 +1,9 @@
+{#- One license, put in its row when it's opened (licenses.js). A very long one is a link to its text. -#}
+{% from "browse/_licenses.html" import body %}
+{% if found.text | length > longest %}
+  <p><a href="{{ address }}">Read the full license and notices</a></p>
+{% elif found.text %}
+  {{ body(found.text, paragraphs) }}
+{% elif not found.license_url %}
+  <p>It came without a copy of its license; its own page has it.</p>
+{% endif %}

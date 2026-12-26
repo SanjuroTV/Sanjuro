@@ -1,0 +1,18 @@
+{# History's cards by day. Also the fragment pager.js appends; a day it already shows takes these cards.
+   Each is a video card (Remove from history is in its ⋮), with when and how far under it. #}
+{% from "browse/_cards.html" import video_card %}
+{% for day in days %}
+  <section class="hist-day" data-day="{{ day.key }}" aria-label="{{ day.label }}">
+    <h2>{{ day.label }}</h2>
+    <ul class="grid">
+      {% for entry in day.entries %}
+        {% set video = entry.video %}
+        {%- set note -%}
+          {%- if entry.completed %}Watched{% elif video.duration_s %}Stopped at {{ entry.position | duration or '0:00' }}{% else %}Started{% endif %} · {{ entry.time -}}
+          {%- if entry.opened_in %} · in {{ entry.opened_in }}{% endif -%}
+        {%- endset -%}
+        {{ video_card(video, context=entry.context, history='log', note=note) }}
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}

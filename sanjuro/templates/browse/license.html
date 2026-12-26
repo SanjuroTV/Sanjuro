@@ -1,0 +1,14 @@
+{#- Sanjuro's own license, in full (web/browse/about.py). -#}
+{% extends "layout.html" %}
+{% from "browse/_licenses.html" import back, body %}
+
+{% block title %}Sanjuro’s license{% endblock %}
+
+{% block main %}
+  <main class="library ab-page">
+    {{ back() }}
+    <h1>Sanjuro’s license</h1>
+    <p class="ab-sub">Sanjuro is licensed under the Apache License 2.0.</p>
+    <section class="ab-card ab-full" aria-label="Apache License 2.0">{{ body(text, paragraphs) }}</section>
+  </main>
+{% endblock %}

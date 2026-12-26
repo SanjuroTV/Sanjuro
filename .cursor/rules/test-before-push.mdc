@@ -1,0 +1,26 @@
+---
+description: Before every push, run the lint and the whole test suite, and push only when both pass
+alwaysApply: true
+---
+
+# Test before pushing
+
+CI (`.github/workflows/tests.yml`) runs `bin/dev lint` and the whole suite on every push. A change that was only
+tested in part has passed here and failed there. Run what CI runs before every push, so CI doesn't find it.
+
+- **Before every push:** `bin/dev lint`, then `bin/dev test -rs`. Both must pass, on what's being pushed: every
+  commit since the last push, as it stands after the last of them.
+- **Commits don't need the suite.** Run the tests for what you changed as you work (`bin/dev test -n 0
+  tests/test_x.py` for one file); the whole suite waits for the push.
+- **The whole suite, every time.** Not only the tests for the files you changed: a change in one place breaks
+  tests elsewhere (a backup's manifest, a page's statement count, a shared helper). A run from before the last
+  commit doesn't count.
+- **It runs in parallel** (`bin/dev test` passes `-n auto` to pytest-xdist), about a minute and a half. A test
+  must not depend on another's state or on running in order, and must keep its files in its own temporary folder.
+  `-n 0` after it runs everything in one process, for `-x` or `--pdb`.
+- **Read the skips** (`-rs`). CI installs FFmpeg, so a test skipped here for want of a tool still runs there. If
+  one is skipped, install the tool, or say which tests went unrun when you report the push.
+- **CI also runs Python 3.12**, the oldest the app supports. Don't use anything newer than 3.12 has.
+- **A failure stops the push**, even one that looks unrelated to the change. Fix it, or report it with its output
+  and ask; never push around it, and don't skip, loosen or delete a test to get green.
+- When you report a push, say that the suite passed and how many tests ran.

@@ -1,0 +1,64 @@
+{#
+  The live part of the Overview's Scan panel: the running scan, or the last one. the Overview includes it,
+  and `/library/scan/panel` serves it alone, so the page can refresh it while a scan runs (scan.js).
+  Takes run, active, can_stop, now and, on the Overview, just_done.
+#}
+{% from "manage/_scan.html" import counts_mini, changed_of, how_started %}
+{% set just_done = just_done | default(false) %}
+<div class="adm-scan-live" data-scan-live data-state="{{ 'running' if active else 'idle' }}"
+     data-src="{{ url_for('manage.scan_panel') }}"
+     {% if active %}data-done="{{ url_for('manage.admin_index', done=run.id) }}"{% endif %}>
+  {% if active %}
+    <div>
+      <p class="adm-big">{{ 'Stopping…' if run.state == 'stopping' else 'Scanning…' }} <span class="adm-pct">{{ ((now - run.started_at).total_seconds()) | duration or '0:00' }} elapsed</span></p>
+      <p class="adm-sub">{{ how_started(run) }} · {{ run.started_at | local('when') }}.
+        {%- if run.state == 'running' and not can_stop and not run.automatic %} Only {{ run.starter_name ~ ' or an admin' if run.starter_name else 'an admin' }} can stop this scan.{% endif %}</p>
+    </div>
+    <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+    {% if run.current_path %}<p class="adm-path">Now at {{ run.current_path }}</p>{% endif %}
+    {{ counts_mini(run.counts) }}
+    <p class="adm-sub">You can leave this page; the scan keeps going. Now missing is counted at the end.</p>
+  {% elif run %}
+    {% set added, unplayable, missing = run.counts.get('added', 0), run.counts.get('unplayable', 0), run.counts.get('missing', 0) %}
+    {% if just_done %}
+      <div class="adm-done" role="status">
+        <p class="adm-done-head">Scan {{ run.state }}{% if run.finished_at %} in {{ ((run.finished_at - run.started_at).total_seconds()) | duration or '0:00' }}{% endif %}</p>
+        {% set parts = [] %}
+        {% if added %}{% set _ = parts.append('{:,} video{} added'.format(added, '' if added == 1 else 's')) %}{% endif %}
+        {% if unplayable %}{% set _ = parts.append('{:,} file{} couldn’t be read'.format(unplayable, '' if unplayable == 1 else 's')) %}{% endif %}
+        {% if missing %}{% set _ = parts.append('{:,} file{} now missing'.format(missing, ' is' if missing == 1 else 's are')) %}{% endif %}
+        <p>{{ (parts | join(', ') | capitalize) + '.' if parts else 'Nothing new, and nothing went missing.' }}</p>
+      </div>
+    {% endif %}
+    <div>
+      <p class="adm-big">{{ run.state | capitalize }} {{ run.started_at | local }}</p>
+      <p class="adm-sub">
+        {%- if run.finished_at %}Took {{ ((run.finished_at - run.started_at).total_seconds()) | duration or '0:00' }} · {% endif -%}
+        {{ '{:,}'.format(changed_of(run.counts) | int) }} changed · {{ how_started(run) }}</p>
+    </div>
+    {% if run.error %}<div class="errors" role="alert"><p>{{ run.error }}</p></div>{% endif %}
+    {% set waiting = run.counts.get('waiting', 0) %}
+    {% if waiting %}<p class="hint">{{ '{:,}'.format(waiting) }} file{{ ' was' if waiting == 1 else 's were' }} still being copied, and will be added once {{ 'it stops' if waiting == 1 else 'they stop' }} changing.</p>{% endif %}
+    {% set removed = run.counts.get('removed', 0) %}
+    {% if removed %}<p class="hint">{{ '{:,}'.format(removed) }} file{{ ' was' if removed == 1 else 's were' }} missing for 30 days, and {{ 'was' if removed == 1 else 'were' }} deleted from the library with {{ 'its' if removed == 1 else 'their' }} metadata.</p>{% endif %}
+    {% if run.state == 'stopped' %}<p class="hint">Some files may not have been checked or removed yet. Scan again to finish.</p>{% endif %}
+    {{ counts_mini(run.counts) }}
+    {% if can('library.edit') and (run.new_videos or unplayable) %}
+      <p class="adm-next">
+        {%- if run.new_videos %}<a href="{{ url_for('manage.metadata_list', scan=run.id) }}">Review the {{ '{:,}'.format(added) }} new video{{ '' if added == 1 else 's' }}</a>{% endif -%}
+        {%- if unplayable %}<a href="{{ url_for('manage.unplayable') }}">See the unreadable file{{ '' if unplayable == 1 else 's' }}</a>{% endif -%}
+      </p>
+    {% endif %}
+    {% if run.errors %}
+      <details>
+        <summary>{{ run.errors | length }} file{{ '' if run.errors | length == 1 else 's' }} couldn’t be read</summary>
+        <ul class="path">{% for line in run.errors[:200] %}<li>{{ line }}</li>{% endfor %}</ul>
+      </details>
+    {% endif %}
+  {% else %}
+    <div>
+      <p class="adm-big">No scans yet</p>
+      <p class="adm-sub">Scan the media folder to fill the library. Unchanged files are skipped, so rescans are quick.</p>
+    </div>
+  {% endif %}
+</div>

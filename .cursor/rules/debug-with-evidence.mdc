@@ -1,0 +1,26 @@
+---
+description: Debug from evidence, one variable at a time; never settle on a cause that no test has isolated
+alwaysApply: true
+---
+
+# Debug with evidence
+
+When something fails, especially somewhere you can't run it yourself (a phone, a TV, the deployed server), find
+the cause by measuring, not by guessing.
+
+- **Get the facts first.** The exact symptom, where it happens and where it doesn't, since when, and what the
+  failing client really is (read its User-Agent in the server log; see `debug-playback` for iOS's). Read the
+  logs before forming a theory. If they can't answer the question, add the logging that would, then test again.
+- **A theory is a guess until a test isolates it.** Plausible isn't proof: a timing coincidence, an odd thing in
+  a file, or "it's big" is a lead to test, not a cause to report or fix.
+- **Change one thing per test, with a control.** Put the failing case beside one that works and change a single
+  factor between them. Prefer a page with several variants side by side, tried in one go (`debug-on-device`).
+  Halve the difference until one factor flips the result.
+- **Simulators, emulators and desktop browsers are not the device.** They can show that something works; they
+  can't show that a device-only failure is gone. Ask the person to try it on the device, and make that cheap.
+- **Keep a short ledger** in the conversation: each hypothesis, the test, the result. Strike out what a test
+  ruled out and say so plainly, including your own earlier wrong calls.
+- **Once the trigger is narrow, search the web** for it with the exact versions (OS, browser, engine). Platform
+  bugs are often known, with workarounds.
+- **Fix the cause you isolated, not everything you saw.** Unrelated faults found on the way are separate changes.
+- Problems we choose not to fix (someone else's bug) go in `docs/known-issues.md` with a date to revisit.

@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}{{ add_to_label() }}{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    {% include "browse/_collection_pick.html" %}
+  </main>
+{% endblock %}

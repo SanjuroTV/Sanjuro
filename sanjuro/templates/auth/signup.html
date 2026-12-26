@@ -1,0 +1,38 @@
+{#
+  One template for the two states of /signup (a new server's first account is `welcome/account.html`):
+  - signup_enabled false: an admin has turned signups off
+  - otherwise: a normal create-account form
+#}
+{% extends "auth/_layout.html" %}
+{% from "_macros.html" import field %}
+
+{% set active_tab = 'signup' %}
+{% set closed = not signup_enabled %}
+
+{% block title %}{% if closed %}Signups are closed{% else %}Create account{% endif %}{% endblock %}
+
+{% block panel_class %}{% if closed %} notice{% endif %}{% endblock %}
+
+{% block panel %}
+  {% if closed %}
+    <h1>Signups are closed</h1>
+    <p>An admin has turned off new accounts. Ask them if you need access.</p>
+    <a class="button" href="{{ url_for('auth.login') }}">Back to sign in</a>
+  {% else %}
+    <h1 class="sr-only">Create account</h1>
+    <p class="lede">You sign in with your email and password.</p>
+    {% for error in form.form_errors %}
+      <p class="alert" role="alert">{{ error }}</p>
+    {% endfor %}
+    {#- The profile name is optional: empty, it's the email's user part, shown as the field's placeholder while the
+        email is typed, and checked for a clash on the server (name-preview.js, `GET /signup/name`). -#}
+    <form method="post" action="{{ url_for('auth.signup') }}" data-name-preview="{{ url_for('auth.signup_name') }}">
+      {{ form.hidden_tag() }}
+      {{ field(form.email, autocomplete='email', autocapitalize='none', spellcheck='false', **{'data-np-email': ''}) }}
+      {{ field(form.password, hint='At least 10 characters.', autocomplete='new-password') }}
+      {% with name_field=form.name %}{% include "_name_field.html" %}{% endwith %}
+      <button type="submit">Create account</button>
+    </form>
+    <script src="{{ url_for('static', filename='js/name-preview.js') }}" defer></script>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,70 @@
+{#- One page of a collection's cards: a smart collection's videos, a hand-ordered one's entries, or those
+    entries as editor tiles. Also the fragment the next page brings on scroll (pager.js); in the editor,
+    collection-edit.js takes in the tiles it adds. -#}
+{% from "browse/_cards.html" import video_cards, video_card, series_card, series_image, collection_card %}
+
+{% macro edit_thumb(entry) -%}
+  {% if entry.kind == 'video' %}
+    <span class="thumb"><img src="{{ entry.card.image.still }}" alt="">
+      {% if entry.card.duration_s %}<span class="dur">{{ entry.card.duration_s | duration }}</span>{% endif %}
+    </span>
+  {% elif entry.kind == 'collection' %}
+    {% set picture = entry.card.image.still or (entry.card.image.tiles[0] if entry.card.image.tiles else none) %}
+    <span class="thumb">{% if picture %}<img src="{{ picture }}" alt="">{% else %}<span class="collection-name">{{ entry.card.title }}</span>{% endif %}</span>
+  {% else %}
+    {{ series_image(entry.card) }}
+  {% endif %}
+{%- endmacro %}
+
+{% if entries is not defined %}
+  {{ video_cards(cards, context='collection:' ~ data.id) }}
+{% elif editing %}
+  {% for entry in entries %}
+    <li class="card" data-id="{{ entry.item }}" data-title="{{ entry.card.title }}" data-home="{{ loop.index0 }}">
+      <input type="hidden" name="item" value="{{ entry.item }}">
+      <span class="edit-thumb">
+        {{ edit_thumb(entry) }}
+        <button type="button" class="grip" aria-label="Reorder {{ entry.card.title }}">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="4" cy="2" r="1.1" fill="currentColor"/><circle cx="8" cy="2" r="1.1" fill="currentColor"/><circle cx="4" cy="6" r="1.1" fill="currentColor"/><circle cx="8" cy="6" r="1.1" fill="currentColor"/><circle cx="4" cy="10" r="1.1" fill="currentColor"/><circle cx="8" cy="10" r="1.1" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="tile-remove" data-remove aria-label="Remove {{ entry.card.title }} from {{ 'My List' if data.my_list else 'this collection' }}">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </span>
+      <span class="card-title">{{ entry.card.title }}</span>
+      {% if entry.kind == 'series' %}
+        <span class="card-sub">{{ entry.card.episodes }} episode{{ '' if entry.card.episodes == 1 else 's' }}</span>
+      {% elif entry.kind == 'collection' %}
+        <span class="card-sub">Video set</span>
+      {% elif entry.card.year %}
+        <span class="card-sub">{{ entry.card.year }}</span>
+      {% endif %}
+      <span class="place-badge" data-badge="front" hidden>Front</span>
+      <span class="place-badge" data-badge="back" hidden>Back</span>
+      <span class="edit-moves">
+        <button type="button" class="edit-move" data-front{% if loop.first and first_page %} disabled{% endif %}>To front</button>
+        <button type="button" class="edit-move" data-back{% if loop.last and last_page %} disabled{% endif %}>To back</button>
+      </span>
+      <noscript>
+        <label class="edit-fallback"><input type="checkbox" name="remove" value="{{ entry.item }}"> Remove</label>
+        <label class="edit-fallback">Place
+          <select name="place_{{ entry.item }}">
+            <option value="keep" selected>Keep</option>
+            <option value="front">Front</option>
+            <option value="back">Back</option>
+          </select>
+        </label>
+      </noscript>
+    </li>
+  {% endfor %}
+{% else %}
+  {% for entry in entries %}
+    {% if entry.kind == 'video' %}
+      {{ video_card(entry.card, context='collection:' ~ data.id, remove_from=data.remove_from) }}
+    {% elif entry.kind == 'collection' %}
+      {{ collection_card(entry.card, entry='collection:' ~ entry.card.id) }}
+    {% else %}
+      {{ series_card(entry.card, origin=series_origin, remove_from=data.remove_from) }}
+    {% endif %}
+  {% endfor %}
+{% endif %}

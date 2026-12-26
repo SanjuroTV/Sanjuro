@@ -1,0 +1,47 @@
+{#
+  A queue's live part: the status row and what's running now. The page includes it, and `<owner>.queue_live` serves
+  it alone so the core's queue.js can refresh it while the queue works or waits. Takes o (`queues.pages.overview`)
+  and urls.
+#}
+{% from "_macros.html" import progress %}
+<div class="cap-live" data-queue-live data-state="{{ o.state }}" data-live="{{ 'true' if o.live else 'false' }}" data-src="{{ urls.live }}">
+  <section class="adm-status" aria-label="Queue status">
+    <div class="adm-stat">
+      <span class="cap-state"><span class="cap-dot is-{{ o.tone }}" aria-hidden="true"></span>{{ o.label }}</span>
+      <span class="adm-s">{{ o.detail }}{% if o.walking %} · also going through the library for what’s missing{% endif %}</span>
+    </div>
+    <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(o.queued) }}</span><span class="adm-k">In the queue</span><span class="adm-s">{{ o.queued_weight or ('nothing waiting' if not o.queued else o.spec.noun[0 if o.queued == 1 else 1]) }}</span></div>
+    {% if o.held or o.spec.parts | selectattr('where', 'equalto', 'held') | list %}
+      <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(o.held) }}</span><span class="adm-k">Waiting for someone</span><span class="adm-s">{{ 'to decide' if o.held else 'nothing to decide' }}</span></div>
+    {% endif %}
+    {% if o.nightly %}
+      <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(o.last_done) }}</span><span class="adm-k">Done last night</span><span class="adm-s">{{ o.last_weight or ('none' if not o.last_done else o.spec.noun[0 if o.last_done == 1 else 1]) }}</span></div>
+      {% if o.spec.weight.per_s %}
+        <div class="adm-stat"><span class="adm-v">{{ o.clear_in or '—' }}</span><span class="adm-k">To clear the queue</span><span class="adm-s">{{ o.clear_how or 'nothing to clear' }}</span></div>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  {# Opens and closes by animating its height (grid rows 0fr → 1fr). #}
+  {% set now = o.now %}
+  <div class="cap-now-wrap" data-queue-now data-open="{{ 'true' if now else 'false' }}">
+    <div class="cap-now-in">
+      {% if now %}
+        <section class="adm-panel cap-now{% if now.running %} is-running{% endif %}" aria-labelledby="now-h">
+          <header>
+            <h2 id="now-h">{{ ('Now ' ~ o.spec.verb | lower) if now.running else 'Stopped partway' }}</h2>
+            <span class="cap-muted">{% if now.of %}{{ now.pct }}%{% endif %}{% if now.note %}{{ ' · ' if now.of else '' }}{{ now.note }}{% endif %}{% if not now.running %} · picks up here{% endif %}</span>
+          </header>
+          <div class="cap-now-row">
+            {% if now.shown.image %}<img src="{{ now.shown.image }}" alt="" loading="lazy">{% else %}<span class="cap-blank"></span>{% endif %}
+            <div>
+              <p class="cap-title">{{ now.shown.title }}</p>
+              <p class="cap-muted">{% if now.shown.note %}{{ now.shown.note }} · {% endif %}{{ now.reason }}</p>
+            </div>
+          </div>
+          {% if now.of %}{{ progress(now.pct, held=not now.running) }}{% endif %}
+        </section>
+      {% endif %}
+    </div>
+  </div>
+</div>

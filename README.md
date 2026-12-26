@@ -1,0 +1,67 @@
+# Sanjuro
+
+A self-hosted video library. Point it at a folder of videos and it scans them into a browsable library of movies,
+series and other videos that plays in the browser, on phones, tablets and desktops.
+
+![Home: Continue watching, My List and For you](docs/screenshots/home.png)
+
+More in [Screenshots](docs/screenshots.md).
+
+## What it does
+
+- **Scans** probe each file with FFmpeg, guess titles, series and episodes from paths, find chapters and subtitles,
+  and make stills. Metadata follows its file by fingerprint, so it survives moves, renames and rescans.
+- **Browse** Home, Movies and Series, by genre, director, cast or any field of your own, and search everything.
+  Pick up where you left off in **Continue watching**, save movies, episodes and whole series to **My List**, and
+  keep **playlists** of your own (hand-ordered, or smart ones built from rules).
+- **Profiles**: several people on one account, as on a streaming service, each with their own history, resume
+  points, ratings, My List and playlists. Profiles can have a color or a picture.
+- **Ratings and recommendations**: rate titles Not for me, Like or Love; a nightly build turns ratings and what
+  you finish into **For you** and **Because you liked** rows.
+- **Library** (for editors and admins): edit metadata one video at a time or in bulk, define your own fields,
+  set import rules by path, choose a frame as a custom image, and arrange Home's, Movies' and Series' rows and
+  **shelves**. Metadata can be looked up from OMDb and TVmaze, and captions made for videos without any
+  (speech to text, on the server).
+- **Accounts** with roles and permissions. Sign-up can be open, or closed with admins adding accounts.
+- **Backup & restore** to move metadata, playlists, shelves, history and settings between servers.
+- **A JSON API** ([docs/api.md](docs/api.md)) for other clients, returning what the web's pages show.
+
+Built with Flask, SQLAlchemy on SQLite, Alembic and Jinja.
+
+## Running it
+
+You need Python 3.12 or newer, and FFmpeg (for `ffprobe` and stills).
+
+```sh
+ln -s /path/to/videos media   # the folder to scan
+bin/dev run                   # sets up .venv, migrates, and serves on http://127.0.0.1:8080
+```
+
+A new server opens on a welcome page: set up a new library (its first account is the admin), or restore a backup from another Sanjuro. Scans start from **Library → Overview → Scan now** (the account menu
+opens Library). `bin/dev help` lists the other tasks.
+
+## Tests
+
+```sh
+bin/dev test
+```
+
+GitHub Actions runs them on every push and pull request, on Python 3.12 and the newest release.
+
+## Deploying
+
+Docker is for deploying; development stays on `bin/dev`.
+
+```sh
+bin/deploy --media /path/to/videos myhost   # the first time
+bin/deploy myhost                             # updates
+```
+
+This copies the working tree to the host over SSH, builds the image there and starts it on port 8080.
+`bin/deploy --help` lists the options. [AGENTS.md](AGENTS.md) covers running it by hand with
+`docker compose`, settings, admin commands and moving data between servers.
+
+## License
+
+Sanjuro is licensed under the [Apache License 2.0](LICENSE). What it uses, and under which licenses, is on its
+**About** page (the account menu), along with what each installed plugin uses.

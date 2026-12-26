@@ -1,0 +1,82 @@
+{#- Who's watching? (no profile yet) and Select Profile (one is already picked): the same tiles. A tile switches
+    profile. Manage profiles, at the bottom, selects a mode on this screen: a pencil fades onto each picture, Add
+    profile appears when there's room, and a tile opens its edit dialog. The dialogs themselves are unchanged.
+    Without script the button is a link between the two addresses. Phones: two columns; from 641 px, one row. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import brand_mark, csrf %}
+{% from "browse/_profiles.html" import crop_dialog, delete_dialog, profile_dialog %}
+
+{% set heading = 'Select Profile' if g.profile else 'Who’s watching?' %}
+{% set picker_url = url_for('browse.profiles', next=next) if next else url_for('browse.profiles') %}
+{% set manage_url = url_for('browse.manage_profiles', next=next) if next else url_for('browse.manage_profiles') %}
+{% block title %}{{ heading }}{% endblock %}
+
+{% block styles %}
+  {% if page_theme() == 'system' %}
+    <script>
+      if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+    </script>
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+{% endblock %}
+
+{% block body %}
+  <header class="topbar pf-bar"><a class="brand" href="{{ url_for('browse.profiles') }}">{{ brand_mark() }}Sanjuro</a></header>
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}<div class="flash" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+  {% endwith %}
+  <main class="library pf{% if manage %} is-managing{% endif %}" aria-labelledby="pf-title">
+    <div class="pf-wrap">
+      <h1 id="pf-title">{{ heading }}</h1>
+      {% if errors and not dialog %}<p class="pf-error" role="alert">{{ errors | join(' ') }}</p>{% endif %}
+      <ul class="pf-grid">
+        {% for p in profiles %}
+          <li>
+            <form method="post" action="{{ url_for('browse.pick_profile', profile_id=p.id) }}">
+              {{ csrf() }}
+              {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+              <button type="submit" class="pf-tile" data-pf-pick{% if g.profile and g.profile.id == p.id %} aria-current="true"{% endif %}{% if manage %} tabindex="-1" aria-hidden="true"{% endif %}>
+                <span class="pf-av{{ ' has-pic' if p.picture }}" style="--av: {{ p.color }}">
+                  {%- if p.picture %}<img class="pf-pic" src="{{ url_for('browse.profile_picture', profile_id=p.id, name=p.picture) }}" alt="">{% else %}{{ p.name[:1] | upper }}{% endif -%}
+                  {% if can_manage %}<span class="pf-edit" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>{% endif %}
+                </span>
+                <span class="pf-name">{{ p.name }}</span>
+              </button>
+            </form>
+            {% if can_manage %}
+              <a class="pf-edit-hit" href="{{ url_for('browse.manage_profiles', edit=p.id) }}" data-open-dialog="profile-{{ p.id }}" data-pf-edit aria-label="Edit {{ p.name }}"{% if not manage %} tabindex="-1" aria-hidden="true"{% endif %}></a>
+            {% endif %}
+          </li>
+        {% endfor %}
+        {% if can_add %}
+          <li class="pf-add-slot"><a class="pf-tile pf-add" href="{{ url_for('browse.manage_profiles', add=1) }}" data-open-dialog="profile-new">
+            <span class="pf-av" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+            <span class="pf-name">Add profile</span></a></li>
+        {% endif %}
+      </ul>
+      {% if can_manage %}
+        <div class="pf-foot">
+          <a class="button ghost pf-mode" href="{{ picker_url if manage else manage_url }}" data-pf-mode data-picker="{{ picker_url }}" data-manage="{{ manage_url }}" aria-pressed="{{ 'true' if manage else 'false' }}">Manage profiles</a>
+        </div>
+      {% endif %}
+      <form class="pf-account" method="post" action="{{ url_for('auth.logout') }}">
+        {{ csrf() }}Signed in as <b>{{ g.user.email }}</b> · <button type="submit" class="pf-link">Sign out</button>
+      </form>
+    </div>
+    {% if can_manage %}
+      {#- Adding or saving a profile leaves Manage profiles, back to the tiles; Cancel and deleting stay in it. -#}
+      {% set back = url_for('browse.manage_profiles') %}
+      {% if can_add %}{{ profile_dialog(none, palette, next_color, back, open=dialog == 'add', errors=errors if dialog == 'add' else (), kept=form if dialog == 'add' else none, done=picker_url) }}{% endif %}
+      {% for p in profiles %}
+        {% set editing_this = editing is not none and editing.id == p.id %}
+        {{ profile_dialog(p, palette, p.color, back, open=editing_this and dialog == 'edit', errors=errors if editing_this else (), kept=form if editing_this else none,
+                          delete_href=url_for('browse.manage_profiles', delete=p.id) if profiles | length > 1 else none, done=picker_url) }}
+        {% if profiles | length > 1 %}{{ delete_dialog(p, owned.get(p.id, 0), back, open=editing_this and dialog == 'delete') }}{% endif %}
+      {% endfor %}
+      {{ crop_dialog() }}
+    {% endif %}
+  </main>
+  <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/site.js') }}" defer></script>
+  {% if can_manage %}<script src="{{ url_for('static', filename='js/profiles.js') }}" defer></script>{% endif %}
+{% endblock %}

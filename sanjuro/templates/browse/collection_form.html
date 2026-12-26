@@ -1,0 +1,117 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_names %}
+
+{#- A playlist (yours) or a shelf (the library's, for library editors): New playlist and New shelf are this form
+    for one or the other (`?owner=library` asks for a shelf); an existing one keeps what it is. -#}
+{% set making_shelf = (collection.owner_id is none) if collection else (can_library and (owner_default == 'library' or not can_mine)) %}
+{% set noun = 'shelf' if making_shelf else 'playlist' %}
+{#- Shelves belong to Library, not to More → Playlists. -#}
+{% if making_shelf %}{% set page_section = none %}{% endif %}
+
+{% block title %}{{ 'Edit ' ~ collection.title if collection else 'New ' ~ noun }}{% endblock %}
+
+{% macro value(name, fallback) -%}{{ form[name] if form and name in form else fallback }}{%- endmacro %}
+
+{% block main %}
+  <main class="library narrow">
+    <div class="list-head">
+      <h1>{{ ('Edit ' if collection else 'New ') ~ noun }}</h1>
+      {% if not collection and can_mine and can_library %}
+        {#- Library editors who also have playlists can switch, keeping what's been asked for (rules, a search). -#}
+        {% set other = dict(request.args) %}
+        {% set _ = other.update({'owner': 'mine' if making_shelf else 'library'}) %}
+        <a href="{{ url_for('browse.collection_create', **other) }}">{{ 'Make a playlist instead' if making_shelf else 'Make a shelf instead' }}</a>
+      {% endif %}
+    </div>
+    {% if errors %}
+      <div class="errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <form method="post" class="stack">
+      {{ csrf() }}
+      {% if not collection %}<input type="hidden" name="owner" value="{{ 'library' if making_shelf else 'mine' }}">{% endif %}
+      {% if copy_q %}
+        <input type="hidden" name="copy_q" value="{{ copy_q }}">
+        <input type="hidden" name="copy_order" value="{{ copy_order or '' }}">
+        <p class="hint">Saves the current results for “{{ copy_q }}” as a {{ noun }} you can reorder.</p>
+      {% endif %}
+      <div class="field">
+        <label for="title">Title</label>
+        <input id="title" name="title" required maxlength="255" value="{{ value('title', collection.title if collection else (copy_q or '')) }}">
+      </div>
+      <div class="field">
+        <label for="description">Description <span class="optional">(optional)</span></label>
+        <textarea id="description" name="description" rows="2">{{ value('description', collection.description if collection else '') }}</textarea>
+      </div>
+      {#- Who can see it. New shelves start visible, new playlists private. -#}
+      {% set vis = value('visibility', collection.visibility if collection else ('public' if making_shelf else 'private')) %}
+      <fieldset class="field visible-to">
+        <legend>Visible to</legend>
+        <label><input type="radio" name="visibility" value="public"{% if vis == 'public' %} checked{% endif %}> Anyone who can watch</label>
+        <label><input type="radio" name="visibility" value="private"{% if vis == 'private' %} checked{% endif %}> {{ 'Library editors only' if making_shelf else 'Only me' }}</label>
+        {% if making_shelf %}
+          <p class="hint">Visible: anyone who can watch finds it in search and by its link, and sees its rows. Hidden: library editors only; its rows wait in place.</p>
+        {% endif %}
+      </fieldset>
+      {% if collection and making_shelf %}
+        {#- Where it's a row is set in Library → Rows. -#}
+        <p class="field hint">Rows: {% if places %}on {{ page_names(places) }}{% else %}on no page{% endif %} · <a href="{{ url_for('manage.library_collections') }}">Change in Rows</a></p>
+      {% elif making_shelf %}
+        <p class="field hint">A shelf can be a row on <b>Home</b>, <b>Movies</b> or <b>Series</b>: once it’s made, add it in <b>Library → Rows</b>.</p>
+        <fieldset class="field">
+          <legend>Kind</legend>
+          <input type="hidden" name="set_sent" value="1">
+          <label><input type="radio" name="is_set" value="0"{% if value('is_set', '0') != '1' %} checked{% endif %}> Shelf</label>
+          <label><input type="radio" name="is_set" value="1"{% if value('is_set', '0') == '1' %} checked{% endif %}> Video set</label>
+          <p class="hint">A shelf lists what you put in it. A video set’s videos leave Videos and Home’s Videos row, and are found in the set instead. Smart shelves can’t be sets.</p>
+        </fieldset>
+      {% endif %}
+
+      {% if not copy_q and (not collection or collection.is_smart) %}
+        <fieldset class="field rules">
+          <legend>
+            {% if collection %}
+              Smart rules
+            {% else %}
+              <label><input type="checkbox" name="smart" value="1"{% if smart %} checked{% endif %}> Smart: list videos matching every condition, updated automatically</label>
+            {% endif %}
+          </legend>
+          <p class="hint">{% if collection %}Years take a range like 1970-1989.{% else %}Leave unticked for a hand-ordered {{ noun }}. Years take a range like 1970-1989.{% endif %}</p>
+          {% for row in rule_rows %}
+            {% set i = loop.index0 %}
+            <div class="rule-row">
+              <label class="sr-only" for="c{{ i }}_field">Field</label>
+              <select id="c{{ i }}_field" name="c{{ i }}_field">
+                <option value="">—</option>
+                {% for f in rule_fields %}<option value="{{ f.key }}"{% if row.field == f.key %} selected{% endif %}>{{ f.label }}</option>{% endfor %}
+                <option value="year"{% if row.field == 'year' %} selected{% endif %}>Year</option>
+                <option value="text"{% if row.field == 'text' %} selected{% endif %}>Title or description contains</option>
+              </select>
+              <label class="sr-only" for="c{{ i }}_op">Match</label>
+              <select id="c{{ i }}_op" name="c{{ i }}_op">
+                <option value="is">is</option>
+                <option value="not"{% if row.negate %} selected{% endif %}>is not</option>
+              </select>
+              <label class="sr-only" for="c{{ i }}_value">Value</label>
+              <input id="c{{ i }}_value" name="c{{ i }}_value" value="{{ row.value }}">
+            </div>
+          {% endfor %}
+          <label for="sort">Sort</label>
+          <select id="sort" name="sort">
+            {% for name, label in orders %}<option value="{{ name }}"{% if name == sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </fieldset>
+      {% endif %}
+      <div class="form-actions">
+        <button type="submit">Save</button>
+        {% if shelf %}<input type="hidden" name="from" value="{{ shelf }}">{% endif %}
+        {% if collection %}<a href="{{ url_for('browse.collection_page', collection_id=collection.id, **({'from': shelf} if shelf else {})) }}">Cancel</a>{% endif %}
+      </div>
+    </form>
+    {% if collection %}
+      <form method="post" action="{{ url_for('browse.collection_delete', collection_id=collection.id) }}" class="danger">
+        {{ csrf() }}
+        <button type="submit">Delete {{ noun }}</button>
+      </form>
+    {% endif %}
+  </main>
+{% endblock %}

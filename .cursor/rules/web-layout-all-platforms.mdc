@@ -1,0 +1,81 @@
+---
+description: Any change to the web's layout must work on phones, tablets and desktops; address risks to other sizes; when unsure, stop and ask
+alwaysApply: true
+---
+
+# Web layout on every platform
+
+The web is used on phones, tablets (portrait and landscape) and desktops. Any
+change to its layout (a template, a stylesheet, a component, the top bar, a
+page's structure) must be considered for its effect on all of them, not only
+the size it was made on.
+
+- Before making the change, decide how it looks and behaves at each size: a
+  phone (about 390–430 px wide), a tablet in portrait (about 768–834 px) and in
+  landscape (about 1024–1194 px), and a desktop (1280 px and wider). Check the
+  existing breakpoints in `sanjuro/static/css/app.css` and keep to them.
+- Touch matters on phones and tablets: there is no hover, and targets need to
+  be at least 44 px. Something reachable only by hover, or only in a bar that
+  hides at some width, is broken there.
+- If a change puts another size at risk (it crowds a bar, hides a way to reach
+  a page, overflows sideways, or needs hover), address that in the same change.
+  Don't leave it for later.
+- When you're unsure how a change should work at some size, or the fix for one
+  size needs a design decision, stop and ask the maintainer before going on.
+- Say in the change's description or plan which sizes were considered and how
+  each is handled.
+
+## Tablet-and-up pages
+
+Some back-office pages are wide tables or side-by-side comparisons that nobody
+uses on a phone. They're laid out for tablets (768 px) and up, and on phones
+they only have to work, without a layout of their own:
+
+- Metadata: the list, bulk edit, Review changes and edit runs
+- Lookup and compare, for a video and for a series
+- A series' edit page
+- Genres and their mappings, Fields and field values, Import rules
+- Rows (arranging rows and shelves)
+- The image and frame choosers
+
+On a phone these pages must still open and work: the page itself never scrolls
+sideways (a wide table scrolls inside its own box), targets are 44 px, and
+nothing needs hover. They don't need phone-specific reflow. Their templates say
+so in a comment at the top (`Tablet and up`).
+
+Every other page, including every page a viewer sees and the back office's
+quick jobs (users, sign-up, roles, backup, scan, the captions and lookups
+queues, Needs review's folder questions, unplayable and unlinked files, a single
+video's edit page), keeps the full rule above.
+
+## Shared pieces and breakpoints
+
+New work uses these, and a page moves to them when it's next changed. Don't
+sweep pages that aren't otherwise being touched.
+
+- Breakpoints: 640 px (small phones), 760 px (phones: the tab bar, the Library
+  menu's phone list), 1020 px (tablets: search folds into an icon, the Library
+  sidebar folds into its menu). Metadata's pages also fold the sidebar below
+  1440 px. Don't add others; the older 520, 720, 860 and 900 px ones go as
+  their pages are touched.
+- Buttons: `.md-btn` (with `primary`, `small`, `ghost`, `danger`) in the
+  Library area; `.button` (with `ghost`) on the pages viewers see.
+  `.adm-scan-btn` is the Overview's alone.
+- Panels: `.adm-panel` with a `header`. Tables: `.md-table`, inside
+  `.md-scroll` when it can be wider than a phone.
+- Tabs between pages: `page_tabs` in `_macros.html`.
+- Library page heads: `page_head` in `_macros.html` (or the `.adm-head` and
+  `.md-head` pages' same layout). The title is the sidebar item's name and
+  doesn't change with the tab; one line under it says what the page is for;
+  the page's actions sit on the right, as `.md-btn`. Tabs go under the head.
+  No back arrows in Library: the sidebar, or its menu, is the way around. A
+  page under another (a user, a rule, a video's lookup) has breadcrumbs above
+  its title, starting from the sidebar item, and its own title.
+
+## Dividers in menus and dropdowns
+
+A divider (a line, `<hr>`, a heading with a rule above it) goes only between items that are shown. Never at
+the top or bottom of a menu, and never two in a row. Decide it from what will actually be shown at each size:
+an item hidden on desktops but shown on phones (or the reverse) counts only where it shows. The template says
+what's above a divider (a class such as `.wb-after` / `.wb-after-phone`), rather than CSS guessing from
+siblings that may be hidden. A menu with nothing shown at some size isn't shown there at all.

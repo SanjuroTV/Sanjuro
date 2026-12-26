@@ -1,0 +1,340 @@
+import click
+from flask.cli import AppGroup, with_appcontext
+from sqlalchemy import select
+
+from . import migrate
+from .auth import profiles as profile_rules
+from .auth.accounts import find_user, label, removes_last_admin
+from .auth.passwords import MAX_LENGTH, MIN_LENGTH, hash_password
+from .auth.permissions import sync_permissions
+from .auth.sessions import end_all_sessions
+from .db import engine, get_db, write_transaction
+from .models import ANONYMOUS_ROLE, Role, User
+
+db_cli = AppGroup("db", help="Manage the database.")
+users_cli = AppGroup("users", help="Recover accounts when nobody can sign in. Everything else is in Library → Users.")
+library_cli = AppGroup("library", help="Maintain the video library. Scans run from the web admin.")
+search_cli = AppGroup("search", help="The search index.")
+featured_cli = AppGroup("featured", help="The titles the Movies and Series carousels feature.")
+plugins_cli = AppGroup("plugins", help="Plugins: what Library → Plugins → Manage does, from the command line.")
+outage_cli = AppGroup(
+    "outage",
+    help="Take Sanjuro offline for everyone but admins (what Library → Overview → Outage does). Alone: whether it is.",
+    invoke_without_command=True,
+)
+
+
+def register(app):
+    app.cli.add_command(db_cli)
+    app.cli.add_command(users_cli)
+    app.cli.add_command(library_cli)
+    app.cli.add_command(search_cli)
+    app.cli.add_command(featured_cli)
+    app.cli.add_command(plugins_cli)
+    app.cli.add_command(outage_cli)
+    app.cli.add_command(background_cli)
+
+
+@db_cli.command("upgrade")
+def db_upgrade():
+    """Apply database migrations (the core's, then each installed plugin's) and sync the permission list."""
+    migrate.upgrade(engine())
+    migrate.upgrade_installed(engine())
+    sync_permissions(get_db())
+    click.echo("Database is up to date.")
+
+
+def _user(db, identifier):
+    """The account with this email, or the one with a profile of this name."""
+    user = find_user(db, identifier)
+    if user is None and (profile := profile_rules.named(db, identifier.strip())) is not None:
+        user = db.get(User, profile.account_id)
+    if user is None:
+        raise click.ClickException(f"No user matches {identifier!r}.")
+    return user
+
+
+@users_cli.command("set-role")
+@click.argument("identifier")
+@click.argument("role_name")
+def set_role(identifier, role_name):
+    """Move a user to a different role."""
+    with write_transaction() as db:
+        user = _user(db, identifier)
+        role = db.scalar(select(Role).where(Role.name == role_name))
+        if role is None:
+            raise click.ClickException(f"No role named {role_name!r}.")
+        if role.name == ANONYMOUS_ROLE:
+            raise click.ClickException("The anonymous role can't be assigned to a user.")
+        if removes_last_admin(db, user, new_role=role):
+            raise click.ClickException("Refusing to remove the last active admin.")
+        user.role = role
+        name = label(db, user.id)
+    click.echo(f"{name} now has the {role.name} role.")
+
+
+@users_cli.command("reset-password")
+@click.argument("identifier")
+@click.password_option(prompt="New password")
+def reset_password(identifier, password):
+    """Set a new password for a user and end their sessions."""
+    if not MIN_LENGTH <= len(password) <= MAX_LENGTH:
+        raise click.ClickException(f"Passwords need at least {MIN_LENGTH} characters.")
+    password_hash = hash_password(password)
+    with write_transaction() as db:
+        user = _user(db, identifier)
+        user.password_hash = password_hash
+        end_all_sessions(db, user.id)
+        name = label(db, user.id)
+    click.echo(f"Password reset for {name}.")
+
+
+@library_cli.command("purge")
+def library_purge():
+    """Delete every missing file now, with its video and metadata (a full scan does after 30 days)."""
+    from .library.scan import purge
+
+    click.echo(f"Removed {purge()} missing files.")
+
+
+@library_cli.command("watch-once")
+def library_watch_once():
+    """Look at the media folder once, as the watcher does, and scan what changed here, to the end (under bin/dev,
+    where the watcher doesn't run). Before any full scan has recorded the folders, runs one."""
+    from flask import current_app
+
+    from .library import scanning, watch
+
+    app = current_app._get_current_object()
+    app.config["JOB_RUNNER"] = "inline"
+    if watch.read().full_at is None:
+        try:
+            scanning.start(app, None, trigger="nightly")
+        except scanning.ScanError as error:
+            raise click.ClickException(str(error)) from None
+        click.echo("No full scan had recorded the folders: ran one.")
+        return
+    click.echo(watch.poll(app).capitalize() + ".")
+
+
+@library_cli.command("recount")
+def library_recount():
+    """Recompute counters, copies, folded names and id high-water marks from the source rows (reads everything)."""
+    from .library.meta import recount
+
+    with write_transaction() as db:
+        recount(db)
+    click.echo("Counters recomputed.")
+
+
+@library_cli.command("check")
+def library_check():
+    """Check every copy, counter and index against its source, changing nothing (reads everything).
+
+    Exits with status 1 when something differs, and says which command fixes it.
+    """
+    from sqlalchemy.orm import Session
+
+    from .library.check import BY_KEY, SHOWN, check
+
+    # A write transaction, because the check runs `recount` to learn what things should be; rolled back.
+    session = Session(engine().execution_options(sqlite_immediate=True))
+    try:
+        session.begin()
+        found = check(session)
+        session.rollback()
+    finally:
+        session.close()
+    if not found:
+        click.echo(f"Everything checks out ({len(BY_KEY)} checks: " + "; ".join(i.label for i in BY_KEY.values()) + ").")
+        return
+    fixes = []
+    for key, differences in found.items():
+        invariant = BY_KEY[key]
+        click.echo(f"{invariant.label}: {len(differences)} wrong (kept by {invariant.kept_by})")
+        for line in differences[:SHOWN]:
+            click.echo(f"  {line}")
+        if len(differences) > SHOWN:
+            click.echo(f"  … and {len(differences) - SHOWN} more")
+        if invariant.fix not in fixes:
+            fixes.append(invariant.fix)
+    # recount first: it rewrites titles the search index copies.
+    fixes.sort(key=lambda fix: fix != "flask library recount")
+    click.echo("To fix: " + ", then ".join(fixes) + ".")
+    raise SystemExit(1)
+
+
+@search_cli.command("rebuild")
+def search_rebuild():
+    """Recreate the search index from the library's tables. Triggers keep it in step; this is for repairs."""
+    from .db import write_transaction
+    from .library import search_index
+
+    with write_transaction() as db:
+        search_index.rebuild(db)
+    click.echo("Search index rebuilt.")
+
+
+@featured_cli.command("refresh")
+def featured_refresh():
+    """Build today's featured picks now. The container does this nightly; under bin/dev, this is how."""
+    from flask import current_app
+
+    from . import runs
+    from .library import featured
+    from .models import FeaturedRun
+
+    day = featured.today()
+    try:
+        run_id = runs.claim("featured", "Featured picks are already being built.", {"day": day, "counts": {}})
+    except runs.Busy as error:
+        raise click.ClickException(str(error)) from None
+    featured.build(current_app._get_current_object(), run_id, day)
+    counts = get_db().get(FeaturedRun, run_id).counts
+    click.echo(
+        f"Featured picks for {day}: {counts['movie_picks']} of {counts['movies']} movies, "
+        f"{counts['series_picks']} of {counts['series']} series."
+    )
+
+
+@plugins_cli.command("list")
+def plugins_list():
+    """Each plugin on this server and its state."""
+    from .plugin_host import registry, state
+
+    state.refresh()
+    for name, plugin in registry.available().items():
+        click.echo(f"{name}\t{state.status(name)}\t{plugin.label}")
+
+
+def _plugin_change(change, done, name):
+    from .plugin_host import lifecycle, state
+
+    state.refresh()
+    try:
+        change(lifecycle, name)
+    except lifecycle.PluginError as error:
+        raise click.ClickException(str(error)) from None
+    click.echo(done.format(name=name))
+
+
+@plugins_cli.command("install")
+@click.argument("name")
+def plugins_install(name):
+    """Install a plugin and turn it on, approving everything it uses (listed first)."""
+    from .plugin_host import registry
+
+    plugin = registry.available().get(name)
+    for item in plugin.access() if plugin is not None else ():
+        click.echo(f"  {item.text}")
+    _plugin_change(lambda lc, n: lc.install(n), "{name} is installed and on.", name)
+
+
+@plugins_cli.command("enable")
+@click.argument("name")
+def plugins_enable(name):
+    """Turn an installed plugin on."""
+    _plugin_change(lambda lc, n: lc.enable(n), "{name} is on.", name)
+
+
+@plugins_cli.command("disable")
+@click.argument("name")
+def plugins_disable(name):
+    """Turn a plugin off. Its data stays."""
+    _plugin_change(lambda lc, n: lc.disable(n), "{name} is off.", name)
+
+
+@plugins_cli.command("run")
+@click.argument("name")
+def plugins_run(name):
+    """Take one turn of a plugin's background work now, as the server would (under bin/dev, where it doesn't run by
+    itself). It follows the schedule set in Library → Plugins → Manage (Background tasks)."""
+    from flask import current_app
+
+    from .plugin_host import registry, run_services, state
+
+    state.refresh()
+    plugin = registry.available().get(name)
+    if plugin is None:
+        raise click.ClickException(f"There's no plugin called {name}.")
+    if not state.enabled(name):
+        raise click.ClickException(f"{plugin.label} isn't on: Library → Plugins → Manage.")
+    if not plugin.services and not plugin.queues:
+        raise click.ClickException(f"{plugin.label} has no background work.")
+    for what, did, wait in run_services(current_app._get_current_object(), name):
+        click.echo(f"{what}: {did}; its next turn would be in {int(wait)} s.")
+
+
+@plugins_cli.command("uninstall")
+@click.argument("name")
+@click.confirmation_option(prompt="This deletes the plugin's tables, settings and preferences. Go on?")
+def plugins_uninstall(name):
+    """Uninstall a plugin with its data. Make a backup first to keep a copy."""
+    _plugin_change(lambda lc, n: lc.uninstall(n), "{name} is uninstalled.", name)
+
+
+background_cli = AppGroup("background", help="Background work.")
+
+
+@background_cli.command("run")
+def background_run():
+    """Run background work until stopped: what the container runs beside the web server (docker/supervise.py)."""
+    import logging
+    import os
+
+    from flask import current_app
+    from flask.logging import default_handler
+
+    from . import background
+
+    # Both processes write to the container's log.
+    default_handler.setFormatter(logging.Formatter("[%(asctime)s] background %(levelname)s in %(module)s: %(message)s"))
+    app = current_app._get_current_object()
+    background.keep_log(app)
+    # Playback goes first when every core is busy. What this starts (ffmpeg, the transcriber) inherits it.
+    os.nice(10)
+    app.logger.info("Background work started")
+    try:
+        background.run(app)
+    except background.AlreadyRunning:
+        raise click.ClickException("Background work is already running on this data folder.") from None
+    app.logger.info("Background work stopped")
+
+
+@outage_cli.result_callback()
+@with_appcontext
+def _outage_status(*_args, **_kwargs):
+    """After `on` or `off`, and alone: what there is now. A running server has been told (over its socket)."""
+    from . import outage
+
+    outage.reload()
+    state = outage.current()
+    if state.restoring:
+        click.echo("A backup is being restored: pages answer 503 until it's done.")
+    switched = state.admins
+    if switched is None:
+        click.echo("No outage: everyone can use Sanjuro." if not state.restoring else "No outage switched on by an admin.")
+        return
+    who = label(get_db(), switched.by) if switched.by is not None else "a flask command"
+    click.echo(f"Outage on since {switched.since:%Y-%m-%d %H:%M} UTC, by {who}: only admins can use Sanjuro.")
+    if switched.message:
+        click.echo(f"Message: {switched.message}")
+
+
+@outage_cli.command("on")
+@click.argument("message", required=False, default="")
+def outage_on(message):
+    """Switch an outage on, with a message for viewers (again: change the message)."""
+    from . import outage
+
+    with write_transaction() as db:
+        outage.switch_on(db, message)
+
+
+@outage_cli.command("off")
+def outage_off():
+    """End the outage."""
+    from . import outage
+
+    with write_transaction() as db:
+        outage.switch_off(db)

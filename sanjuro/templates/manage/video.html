@@ -1,0 +1,152 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Edit {{ video.title }}{% endblock %}
+
+{% macro value(name, fallback) -%}{{ form[name] if form and name in form else (fallback if fallback is not none else '') }}{%- endmacro %}
+{% set kind_labels = {'movie': 'Movie', 'episode': 'Episode', 'video': 'Other video'} %}
+{% set with_list = {'list': list_query} if list_query else {} %}
+{% set slot = image_slots[0] %}
+{% set probe = video.file.probe or {} %}
+
+{% block main %}
+  <main class="library md">
+    <p class="md-crumbs">
+      <a href="{{ url_for('manage.metadata_list') ~ ('?' ~ list_query if list_query else '') }}">Metadata</a>
+      {% if video.series %} · <a href="{{ url_for('manage.series_edit', series_id=video.series.id) }}">{{ video.series.title }}</a>{% endif %}
+    </p>
+    <div class="md-head">
+      <div>
+        <h1>{{ video.title }}</h1>
+        <p class="md-sub">{{ kind_labels.get(video.kind, video.kind) }}{% if video.series %} · {{ video.series.title }} {{ video | episode_code }}{% endif %}{% if video.year %} · {{ video.year }}{% endif %}{% if video.duration_s %} · {{ video.duration_s | duration }}{% endif %}</p>
+      </div>
+      <div class="md-actions">
+        {% if list_query %}
+          <span class="ed-nav">
+            {% if previous %}<a href="{{ url_for('manage.video_edit', video_id=previous, **with_list) }}" aria-label="Previous in the list">‹</a>{% else %}<span class="off" aria-hidden="true">‹</span>{% endif %}
+            {% if following %}<a href="{{ url_for('manage.video_edit', video_id=following, **with_list) }}" aria-label="Next in the list">›</a>{% else %}<span class="off" aria-hidden="true">›</span>{% endif %}
+          </span>
+        {% endif %}
+        {% if video.visible %}<a class="md-btn" href="{{ url_for('browse.watch', video_id=video.id) }}">▶ Watch</a>{% endif %}
+      </div>
+    </div>
+    {% if errors %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+
+    <div class="ed">
+      <aside class="ed-side">
+        <div>
+          <div class="ed-img">{% if slot.image %}<img src="{{ slot.image }}" alt="">{% endif %}</div>
+          <div class="ed-img-tools">
+            <span class="md-muted">{{ 'Chosen' if slot.custom else 'Automatic' }} image</span>
+            <span class="md-actions">
+              {% if slot.custom %}
+                <form method="post" action="{{ image_action }}">{{ csrf() }}<input type="hidden" name="shape" value="still"><button type="submit" name="action" value="reset" class="md-link">Use automatic</button></form>
+              {% endif %}
+              {% if video.visible %}<a class="md-btn small" href="{{ slot.choose }}">{{ 'Change…' if slot.custom else 'Choose a frame…' }}</a>{% endif %}
+            </span>
+          </div>
+          {% if video.art_poster %}
+            <div class="ed-poster">
+              <img src="{{ url_for('browse.video_poster', video_id=video.id, **art_v(video.art_poster)) }}" alt="">
+              <div>
+                <span class="md-muted">Poster</span>
+                <form method="post" action="{{ image_action }}">{{ csrf() }}<input type="hidden" name="shape" value="poster"><button type="submit" name="action" value="reset" class="md-link">Remove</button></form>
+              </div>
+            </div>
+          {% endif %}
+        </div>
+        <div class="ed-card">
+          <h2>File</h2>
+          <dl>
+            <dt>Path</dt><dd class="md-mono">{{ video.file.path }}</dd>
+            {% if not video.visible %}<dt>Status</dt><dd><strong>{{ video.file.status }}</strong></dd>{% endif %}
+            {% if video.duration_s %}<dt>Length</dt><dd>{{ video.duration_s | duration }}</dd>{% endif %}
+            {% if probe.width %}<dt>Video</dt><dd>{{ probe.width }}×{{ probe.height }}{% if probe.video_codec %} · {{ probe.video_codec | upper }}{% endif %}</dd>{% endif %}
+            <dt>Added</dt><dd>{{ video.added_at | local('date') }}</dd>
+          </dl>
+          {#- Plugins' parts about the file (Touch-ups' Picture shape): their controls name the edit form
+             (`form="video-form"`), so Save saves them and they reach the plugin through `Change.after`. -#}
+          {{ plugin_slot('video_file', video=video, form=form) }}
+        </div>
+        {{ plugin_slot('video_edit', video=video) }}
+        <div class="ed-card">
+          <h2>Other tools</h2>
+          <p><a class="md-link" href="{{ url_for('manage.link_pick', video=video.id | public_id('video'), next=request.full_path) }}">Use metadata from…</a></p>
+          <form method="post" action="{{ url_for('manage.manage_apply') }}">
+            {{ csrf() }}
+            <input type="hidden" name="video_id" value="{{ video.id | public_id('video') }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <button type="submit" class="md-link" name="action" value="resuggest">Fill in from the file name again…</button>
+          </form>
+        </div>
+      </aside>
+
+      <form method="post" class="ed-main" id="video-form">
+        {{ csrf() }}
+        {% if list_query %}<input type="hidden" name="list" value="{{ list_query }}">{% endif %}
+        {% if following %}<input type="hidden" name="then" value="{{ following | public_id('video') }}">{% endif %}
+        <div class="fld"><div class="fld-head"><label for="title">Title</label></div><input id="title" class="inp big" name="title" required value="{{ value('title', video.title) }}"></div>
+        <div class="fld-row">
+          <div class="fld"><div class="fld-head"><label for="year">Year</label></div><input id="year" class="inp" name="year" inputmode="numeric" value="{{ value('year', video.year) }}"></div>
+          <div class="fld"><div class="fld-head"><span class="lbl">Kind</span></div>
+            <span class="seg" role="radiogroup" aria-label="Kind">
+              {% for k in kinds %}<label><input type="radio" name="kind" value="{{ k }}"{% if value('kind', video.kind) == k %} checked{% endif %}> {{ kind_labels[k] }}</label>{% endfor %}
+            </span>
+          </div>
+        </div>
+        {#- Only episodes are in a series: the section shows while Kind is Episode (metadata.js; without it, always).
+           Saving another kind takes the video out of its series (`meta._leave_series`). -#}
+        <div class="md-episode-only" data-episode-only data-open="true">
+          <div class="md-episode-only-in">
+            <details class="fld md-collapse"{% if video.series or value('kind', video.kind) == 'episode' %} open{% endif %}>
+              <summary><span><b>Series and episode</b>{% if not video.series %} <span class="md-muted">· not part of a series</span>{% endif %}</span></summary>
+              <div class="fld"><div class="fld-head"><label for="series">Series</label></div><input id="series" class="inp" name="series" value="{{ value('series', video.series.title if video.series else '') }}" data-suggest="series" autocomplete="off"></div>
+              <div class="fld-row">
+                <div class="fld"><div class="fld-head"><label for="season_no">Season</label></div><input id="season_no" class="inp" name="season_no" inputmode="numeric" value="{{ value('season_no', video.season_no or '') }}"></div>
+                <div class="fld"><div class="fld-head"><label for="episode_no">Episode</label></div><input id="episode_no" class="inp" name="episode_no" inputmode="numeric" value="{{ value('episode_no', video.episode_no or '') }}"></div>
+              </div>
+            </details>
+          </div>
+        </div>
+        {% if video.series %}<p class="hint md-leaves-series" data-leaves-series hidden>Saving takes it out of {{ video.series.title }}: only episodes are in a series.</p>{% endif %}
+        {% from "_genre_chips.html" import picker %}
+        {% for f in fields %}
+          {% if f.closed %}
+            {% set c = closed[f.key] %}
+            <div class="fld">
+              <div class="fld-head"><span class="lbl" id="field_{{ f.key }}_l">{{ f.label }}</span></div>
+              {{ picker('field_' ~ f.key, 'name', c.chips, c.chosen, 'field_' ~ f.key ~ '_l', url_for('manage.video_edit', video_id=video.id, genres_after=c.chips.next_cursor, **with_list)) }}
+            </div>
+          {% else %}
+          <div class="fld">
+            <div class="fld-head"><label for="field_{{ f.key }}">{{ f.label }}</label>{% if f.multi %}<span class="state" data-chip-hint>separate several with “;”</span>{% endif %}</div>
+            {% set current = value('field_' ~ f.key, values.get(f.key, []) | join('; ')) %}
+            {% if f.multi %}
+              <textarea id="field_{{ f.key }}" class="inp" name="field_{{ f.key }}" rows="{{ 1 if current | length < 90 else 3 }}" data-suggest="{{ f.key }}" data-multi autocomplete="off">{{ current }}</textarea>
+            {% else %}
+              <input id="field_{{ f.key }}" class="inp" name="field_{{ f.key }}" value="{{ current }}" data-suggest="{{ f.key }}" autocomplete="off">
+            {% endif %}
+          </div>
+          {% endif %}
+        {% endfor %}
+        <div class="fld"><div class="fld-head"><label for="description">Description</label></div><textarea id="description" class="inp" name="description" rows="4">{{ value('description', video.description) }}</textarea></div>
+        {{ plugin_slot('video_form', video=video, form=form) }}
+        {% if review_groups %}
+        <div class="fld">
+          <label class="md-check"><input type="checkbox" name="needs_review" value="1" checked> Still needs review</label>
+          <p class="hint">In <a href="{{ url_for('manage.review') }}">Needs review</a>: {% for g, name in review_groups %}<a class="md-val" href="{{ url_for('manage.metadata_list', review=g.id) }}">{{ name }}</a> {% endfor %}</p>
+        </div>
+        {% endif %}
+      </form>
+    </div>
+    <div class="md-savebar">
+      <span class="md-muted"></span>
+      <span class="md-actions">
+        <button type="submit" form="video-form" class="md-btn{{ '' if following else ' primary' }}">Save</button>
+        {% if following %}<button type="submit" form="video-form" class="md-btn primary" name="action" value="next">Save and next ›</button>{% endif %}
+      </span>
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/metadata.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/genres.js') }}" defer></script>
+{% endblock %}

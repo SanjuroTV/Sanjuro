@@ -1,0 +1,31 @@
+{#- Setting up a new server: one card, in the outage page's colors, by day or by night with the page's theme. The first
+    cards have a picture (`picture`: "" the whole of it, "-band" a shorter strip); the others, Sanjuro's mark. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import brand_mark %}
+
+{% block theme_color %}#f3eee5{% endblock %}
+
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/outage.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/welcome.css') }}">
+{% endblock %}
+
+{% block body %}
+  <main class="welcome{% if picture is defined and picture == '' %} is-wide{% endif %}">
+    {% if picture is defined %}
+      {% set theme = page_theme() %}
+      {% set day = url_for('static', filename='images/welcome/theater-day' ~ picture ~ '.jpg') %}
+      {% set night = url_for('static', filename='images/welcome/theater-night' ~ picture ~ '.jpg') %}
+      <section class="outage-card">
+        <picture class="outage-picture">
+          {%- if theme == 'system' %}<source media="(prefers-color-scheme: dark)" srcset="{{ night }}">{% endif -%}
+          <img src="{{ night if theme == 'dark' else day }}" width="1240" height="{{ 403 if picture else 560 }}" alt="A samurai in a theater box, watching a kabuki actor on a stage shaped like a television screen">
+        </picture>
+        <div class="welcome-text">{% block card %}{% endblock %}</div>
+      </section>
+    {% else %}
+      <p class="welcome-mark">{{ brand_mark() }}Sanjuro</p>
+      <section class="outage-card"><div class="welcome-text">{{ self.card() }}</div></section>
+    {% endif %}
+  </main>
+{% endblock %}

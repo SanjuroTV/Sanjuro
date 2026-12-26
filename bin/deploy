@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Install Sanjuro on a host over SSH and start it there in Docker.
+# Run `bin/deploy --help` for usage.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+usage() {
+  cat <<'EOF'
+Usage: bin/deploy [options] <host>
+
+Copies this working tree (tracked and new files, not ignored ones) to the host,
+builds the Docker image there, and starts the container. <host> is anything ssh
+accepts: an alias from ~/.ssh/config, host, or user@host.
+
+  --dir PATH     Install folder on the host (default: sanjuro, in the SSH user's home)
+  --media PATH   Folder of videos on the host; <dir>/media becomes a symlink to it
+  --env KEY=VAL  Set a value in <dir>/.env on the host, e.g. SANJURO_PORT=9000 (repeatable).
+                 TZ, the local time zone, is looked up from the host unless given here.
+  --no-run       Build the image but don't start or restart the container
+  -h, --help     Show this help
+
+The host needs Docker with the compose plugin, and the SSH user must be able to
+run docker without sudo. Data lives in the host's sanjuro_sanjuro-data volume and
+survives redeploys. Files on the host that weren't deployed (media, .env, backups)
+are never removed.
+
+Set SSH to change the ssh command, e.g. SSH="ssh -p 2222" bin/deploy myhost.
+EOF
+}
+
+fail() {
+  echo "bin/deploy: $*" >&2
+  exit 2
+}
+
+# Quote a value for a POSIX shell on the far side.
+quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+host="" dir="sanjuro" media="" run=1 envs=""
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --dir) [[ $# -ge 2 ]] || fail "--dir needs a path"; dir=$2; shift 2 ;;
+    --media) [[ $# -ge 2 ]] || fail "--media needs a path"; media=$2; shift 2 ;;
+    --env)
+      [[ $# -ge 2 && $2 =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || fail "--env needs KEY=VALUE"
+      [[ $2 != *$'\n'* ]] || fail "--env values can't contain newlines"
+      envs+="$2"$'\n'; shift 2 ;;
+    --run) run=1; shift ;;
+    --no-run) run=0; shift ;;
+    -h | --help) usage; exit 0 ;;
+    -*) fail "unknown option $1 (see --help)" ;;
+    *) [[ -z $host ]] || fail "only one host, please"; host=$1; shift ;;
+  esac
+done
+[[ -n $host ]] || { usage >&2; exit 2; }
+[[ -n $dir && $dir != "/" ]] || fail "--dir can't be empty or /"
+
+# A merge or rebase that hasn't finished leaves conflict markers in files, which the server can't run.
+git_dir=$(git rev-parse --git-dir)
+if [[ -n $(git ls-files --unmerged) || -d $git_dir/rebase-merge || -d $git_dir/rebase-apply || -f $git_dir/MERGE_HEAD ]]; then
+  fail "a merge or rebase isn't finished here; finish or abort it, then deploy"
+fi
+
+# What's being deployed.
+revision=$(git rev-parse --short HEAD)
+if [[ -n $(git status --porcelain) ]]; then
+  revision+=" with uncommitted changes"
+fi
+
+# Each file once: git can list a path more than once (a file with conflicts is listed once per side), and the host
+# removes what an earlier deploy listed more often than this one, so a repeat would delete a file just unpacked.
+files=()
+while IFS= read -r -d '' file; do
+  [[ -e $file || -L $file ]] && files+=("$file")
+done < <(git ls-files -z --cached --others --exclude-standard | sort -zu)
+[[ ${#files[@]} -gt 0 ]] || fail "nothing to deploy"
+
+remote_script=$(cat <<EOF
+set -eu
+dir=$(quote "$dir")
+media=$(quote "$media")
+run=$run
+envs=$(quote "$envs")
+$(cat <<'REMOTE'
+say() { printf '%s\n' "$*" >&2; }
+die() { say "error: $*"; exit 1; }
+
+command -v docker >/dev/null 2>&1 || die "docker isn't installed (or isn't on PATH for non-interactive SSH)."
+docker compose version >/dev/null 2>&1 || die "the docker compose plugin isn't installed."
+docker info >/dev/null 2>&1 || die "$(id -un) can't reach the Docker daemon. Add the user to the docker group, or start Docker."
+
+mkdir -p "$dir"
+cd "$dir"
+
+# Unpack over the old install. Only files from the previous deploy that aren't in this one are removed.
+tar -xzf - --no-same-owner
+manifest=.deployed-files
+if [ -f "$manifest" ]; then
+  # Each name once, so a list with repeats (from an older bin/deploy) can't make a file look removed.
+  sort -u "$manifest" > "$manifest.old"
+  sort -u "$manifest.new" > "$manifest.cur"
+  comm -23 "$manifest.old" "$manifest.cur" | while IFS= read -r gone; do
+    [ -n "$gone" ] && rm -f -- "$gone"
+  done
+  rm -f "$manifest.old" "$manifest.cur"
+fi
+mv "$manifest.new" "$manifest"
+say "Installed into $(pwd)."
+
+if [ -n "$media" ]; then
+  [ -d "$media" ] || die "$media isn't a folder on this host."
+  if [ -e media ] && [ ! -L media ]; then
+    die "$(pwd)/media exists and isn't a symlink; move it aside first."
+  fi
+  ln -sfn "$media" media
+  say "media -> $media"
+fi
+
+if [ -n "$envs" ]; then
+  # .env can hold the secret key, so it and its rewrites stay private.
+  umask 077
+  touch .env
+  chmod 600 .env
+  printf '%s\n' "$envs" | while IFS= read -r pair; do
+    [ -n "$pair" ] || continue
+    key=${pair%%=*}
+    { grep -v "^$key=" .env || true; } > .env.tmp
+    printf '%s\n' "$pair" >> .env.tmp
+    mv .env.tmp .env
+    say "Set $key in .env."
+  done
+fi
+
+# The local time zone (the nightly work keys off it). Given with --env TZ=..., it stays as given. Otherwise it's
+# looked up from this host the first time and kept in .env, marked as looked up, and looked up again on each
+# deploy so a change of the host's zone carries over; a value set by hand is never touched.
+mark="# TZ looked up from this host by bin/deploy; set it with --env TZ=... to keep a zone of your own."
+host_tz() {
+  zone=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+  [ -n "$zone" ] || zone=$(cat /etc/timezone 2>/dev/null || true)
+  if [ -z "$zone" ] && [ -L /etc/localtime ]; then
+    zone=$(readlink /etc/localtime | sed -n 's|.*zoneinfo/||p')
+  fi
+  printf '%s' "$zone"
+}
+umask 077
+touch .env
+chmod 600 .env
+if printf '%s\n' "$envs" | grep -q '^TZ='; then
+  { grep -vxF "$mark" .env || true; } > .env.tmp && mv .env.tmp .env
+elif ! grep -q '^TZ=' .env || grep -qxF "$mark" .env; then
+  zone=$(host_tz)
+  current=$(sed -n 's/^TZ=//p' .env | tail -n 1)
+  if [ -z "$zone" ]; then
+    [ -n "$current" ] || say "Couldn't tell this host's time zone; the container runs on UTC. Set one with --env TZ=Area/City."
+  elif [ "$zone" != "$current" ]; then
+    { grep -v '^TZ=' .env | grep -vxF "$mark" || true; } > .env.tmp
+    printf '%s\nTZ=%s\n' "$mark" "$zone" >> .env.tmp
+    mv .env.tmp .env
+    say "Set TZ=$zone in .env (this host's time zone)."
+  fi
+fi
+
+say "Building the image..."
+docker compose build --quiet
+
+if [ "$run" = 1 ]; then
+  [ -d media ] || die "$(pwd)/media is missing or broken; pass --media /path/to/videos."
+  docker compose up -d --remove-orphans
+  container=$(docker compose ps -q sanjuro)
+  say "Waiting for Sanjuro to become healthy..."
+  i=0
+  while :; do
+    health=$(docker inspect -f '{{.State.Health.Status}}' "$container" 2>/dev/null || echo unknown)
+    [ "$health" = healthy ] && break
+    i=$((i + 1))
+    if [ "$health" = unhealthy ] || [ "$i" -ge 45 ]; then
+      docker compose logs --tail 30 sanjuro >&2
+      die "Sanjuro didn't become healthy (status: $health)."
+    fi
+    sleep 2
+  done
+  port=$(sed -n 's/^SANJURO_PORT=//p' .env 2>/dev/null | tail -n 1)
+  say "Sanjuro is running on port ${port:-8080}."
+else
+  say "Not started. On the host: cd $(pwd) && docker compose up -d"
+fi
+REMOTE
+)
+EOF
+)
+
+echo "Deploying $revision to $host:$dir (${#files[@]} files)."
+
+# One connection: the bundle goes in on stdin, followed by a manifest of what it holds.
+manifest_dir=$(mktemp -d)
+trap 'rm -rf "$manifest_dir"' EXIT
+printf '%s\n' "${files[@]}" > "$manifest_dir/.deployed-files.new"
+
+# Leave macOS metadata (extended attributes, file flags such as Finder's hidden) out of the archive, so Linux tar
+# doesn't warn about it.
+export COPYFILE_DISABLE=1
+{
+  tar -czf - --no-xattrs --no-fflags "${files[@]}" -C "$manifest_dir" .deployed-files.new
+} | ${SSH:-ssh} "$host" "sh -c $(quote "$remote_script")"

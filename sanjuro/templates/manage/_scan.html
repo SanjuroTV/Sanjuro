@@ -1,0 +1,30 @@
+{# Pieces of the Scan panel on the Overview (_scan_panel.html, _scan_history.html). #}
+
+{% set SCAN_KEYS = [('added', 'Added'), ('updated', 'Updated'), ('moved', 'Moved'), ('seen', 'Unchanged'), ('unplayable', 'Unplayable'), ('missing', 'Now missing')] %}
+
+{# Everything a scan touched except files it skipped as unchanged. #}
+{% macro changed_of(counts) -%}
+  {{ counts.get('added', 0) + counts.get('updated', 0) + counts.get('moved', 0) + counts.get('unplayable', 0) + counts.get('missing', 0) }}
+{%- endmacro %}
+
+{% macro counts_mini(counts) -%}
+  <ul class="adm-mini">
+    {% for key, label in SCAN_KEYS %}
+      <li class="k-{{ key }}"><span>{{ label }}</span><b>{{ '{:,}'.format(counts.get(key, 0)) }}</b></li>
+    {% endfor %}
+  </ul>
+{%- endmacro %}
+
+{# How a scan started, in a phrase: "by bob", "scheduled", or "automatic, for 3 changed folders". #}
+{% macro how_started(run) -%}
+  {%- if run.trigger == 'nightly' %}Scheduled scan
+  {%- elif run.trigger == 'watch' %}Automatic scan{% if run.folders %} of {{ '{:,}'.format(run.folders) }} changed folder{{ '' if run.folders == 1 else 's' }}{% endif %}
+  {%- else %}Started by {{ run.starter_name or 'a deleted user' }}{% endif -%}
+{%- endmacro %}
+
+{# The same, short, for History's column. #}
+{% macro how_short(run) -%}
+  {%- if run.trigger == 'nightly' %}Scheduled
+  {%- elif run.trigger == 'watch' %}Automatic{% if run.folders %} · {{ '{:,}'.format(run.folders) }} folder{{ '' if run.folders == 1 else 's' }}{% endif %}
+  {%- else %}{{ run.starter_name or 'Deleted user' }}{% endif -%}
+{%- endmacro %}

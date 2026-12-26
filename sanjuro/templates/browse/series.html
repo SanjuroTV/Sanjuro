@@ -1,0 +1,148 @@
+{#- One series, laid out like the watch page (docs/plans/2026-12-06-18-06-34-series-page.md): where the player
+    goes, the series' picture with what Play opens; under it the title, a line of facts, one row of actions and
+    the about box; on the right, where Up next goes, one season's episodes. Below 1020 px it's one column, as the
+    watch page. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import back_link %}
+{% from "browse/_macros.html" import menu_chevron %}
+{% from "browse/_cards.html" import my_list_form, episode_code, title_shelves %}
+{% from "browse/_watch_bar.html" import save_icon, more_icon, frame_icon, edit_icon, start_over_icon, lookup_icon, play_icon %}
+{% set page_section = 'series' %}
+
+{% block title %}{{ series.title }}{% endblock %}
+
+{% block main %}
+  {% set editor = can('library.edit') %}
+  {% set lists_ok = can_create_collections() and series.listed %}
+  {% if resume %}
+    {% set card = resume.card %}
+    {% set code = episode_code(card) %}
+    {% set play_href = url_for('browse.watch', video_id=card.id, **{'in': context}) %}
+    {% set kicker = {'resume': 'Resume', 'next': 'Up next', 'start': 'Start watching', 'again': 'Watch again'}[resume.state] %}
+  {% endif %}
+  <main class="watch series-page">
+    <div class="stage">
+      {% set picture = series.image.wide or (resume.card.image.wide if resume else none) %}
+      {% if resume %}
+        {#- The whole picture opens what Play opens. -#}
+        <a class="series-hero" href="{{ play_href }}">
+          {% if picture %}<img src="{{ picture }}" alt="">{% endif %}
+          {% if resume.state == 'resume' and resume.position_s and card.duration_s %}<span class="watched" style="--watched: {{ (100 * resume.position_s / card.duration_s) | round(1) }}%"></span>{% endif %}
+          <span class="sh-shade">
+            <span class="sh-play" aria-hidden="true">{{ play_icon(28) }}</span>
+            <span class="sh-copy">
+              <span class="sh-kicker">{{ kicker }}{% if code %} · {{ code }}{% endif %}</span>
+              <span class="sh-title">{{ card.title }}</span>
+              {% if resume.state == 'resume' and resume.position_s %}
+                <span class="sh-sub">{{ resume.position_s | duration }}{% if card.duration_s %} of {{ card.duration_s | duration }}{% endif %}</span>
+              {% elif card.duration_s %}
+                <span class="sh-sub">{{ card.duration_s | duration }}</span>
+              {% endif %}
+            </span>
+          </span>
+        </a>
+      {% else %}
+        <div class="series-hero empty">{% if picture %}<img src="{{ picture }}" alt="">{% endif %}</div>
+      {% endif %}
+    </div>
+
+    <section class="details">
+      <div class="page-name">
+        {{ back_link(back[0], back[1]) }}
+        <h1>{{ series.title }}</h1>
+      </div>
+      <p class="meta">
+        {%- if series.years %}<span>{{ series.years[0] }}{% if series.years[1] != series.years[0] %}–{{ series.years[1] }}{% endif %}</span>{% endif -%}
+        {%- if series.seasons > 1 %}<span>{{ series.seasons }} seasons</span>{% endif -%}
+        {%- if series.episodes %}<span>{{ series.episodes }} episode{{ '' if series.episodes == 1 else 's' }}</span>{% endif -%}
+        {%- if series.seconds | running_time %}<span>{{ series.seconds | running_time }}</span>{% endif -%}
+      </p>
+      {#- One row, as the watch page's: what plugins put there (Ratings' buttons), My List, Save to playlist, and ⋯
+          for the rest. Play is the picture above. On a phone the ratings are icons and Save to playlist moves into ⋯. -#}
+      <div class="watch-actions watch-bar">
+        {{ plugin_slot("series_bar", series=series) }}
+        {% if lists_ok %}
+          {{ my_list_form('series', series.id, saved=series.saved, wide=true) }}
+          <a class="wb-save" href="{{ url_for('browse.collection_pick', series=series.id) }}" data-collection-add>{{ save_icon() }}<span>{{ add_to_label() }}</span></a>
+        {% endif %}
+        {% set start_over = resume and resume.state == 'resume' and resume.position_s %}
+        {% if lists_ok or start_over or editor %}
+          <details class="frame-menu wb-more{% if not (start_over or editor) %} wb-phone-only{% endif %}" data-frame-menu>
+            <summary aria-label="More">{{ more_icon() }}</summary>
+            <div class="frame-menu-list wb-menu">
+              {% if lists_ok %}
+                <a class="wb-phone" href="{{ url_for('browse.collection_pick', series=series.id) }}" data-collection-add>{{ save_icon() }}{{ add_to_label() }}</a>
+              {% endif %}
+              {% if start_over %}
+                <a href="{{ url_for('browse.watch', video_id=card.id, **{'in': context, 'from': 'start'}) }}">{{ start_over_icon() }}Start {{ code or 'this episode' }} over</a>
+              {% endif %}
+              {% if editor %}
+                {#- A line above the heading only where something is shown above it: Start over at every width,
+                    Save to playlist on a phone only. Never at the top of the menu. -#}
+                <span class="wb-head{% if start_over %} wb-after{% elif lists_ok %} wb-after-phone{% endif %}">Library</span>
+                <a href="{{ url_for('manage.series_edit', series_id=series.id) }}">{{ edit_icon() }}Edit series</a>
+                <a href="{{ url_for('manage.series_image', series_id=series.id) }}">{{ frame_icon() }}Change image…</a>
+                {% for a in plugin_actions('series', series_id=series.id) %}<a href="{{ a.url }}">{% if a.icon == 'search' %}{{ lookup_icon() }}{% endif %}{{ a.label }}</a>{% endfor %}
+              {% endif %}
+            </div>
+          </details>
+        {% endif %}
+      </div>
+      {#- The series' poster to the left of the about box, as on a movie's page. -#}
+      {% if series.facts or series.description or editor or series.poster %}
+        <div class="about{% if series.poster %} has-poster{% endif %}">
+          {% if series.poster %}<span class="detail-poster"><img src="{{ series.poster }}" alt=""></span>{% endif %}
+          {% if series.facts or series.description or editor %}<div class="about-text">{% endif %}
+          {% if series.facts %}
+            <dl class="facts">
+              {% for fact in series.facts %}
+                <dt>{{ fact.label }}</dt>
+                <dd>{% for v in fact['values'] %}<a href="{{ url_for('browse.browse_value', key=fact.key, value=v) }}">{{ v }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+              {% endfor %}
+            </dl>
+          {% endif %}
+          {% if series.description %}
+            <p class="description">{{ series.description }}</p>
+          {% elif editor %}
+            {% set filler = namespace(a=none) %}
+            {% for a in plugin_actions('series', series_id=series.id) %}{% if 'description' in a.fills and filler.a is none %}{% set filler.a = a %}{% endif %}{% endfor %}
+            <p class="description sh-missing">No description yet.{% if filler.a %} <a href="{{ filler.a.url }}">{{ filler.a.label | replace('…', '') }}</a> to fill it in.{% endif %}</p>
+          {% endif %}
+          {% if series.facts or series.description or editor %}</div>{% endif %}
+        </div>
+      {% endif %}
+    </section>
+
+    <aside class="playlist series-episodes" aria-labelledby="episodes-title">
+      <div class="playlist-head">
+        <div>
+          <h2 id="episodes-title">Episodes</h2>
+          {% if seasons | length <= 1 %}<p>{{ seasons[0].title if seasons and seasons[0].number else '' }}</p>{% endif %}
+        </div>
+        {% if seasons | length > 1 %}
+          {#- Seasons are links, so the picker works without JavaScript; series.js swaps the list in place. -#}
+          {% set shown = episodes.season if episodes else none %}
+          <details class="frame-menu season-menu" data-season-menu>
+            <summary><span data-season-label>{% for s in seasons if s.number == shown %}{{ s.title }}{% endfor %}</span>{{ menu_chevron() }}</summary>
+            <div class="frame-menu-list">
+              {% for s in seasons %}
+                <a href="{{ url_for('browse.series_page', series_id=series.id, season=s.number, **({'from': request.args['from']} if request.args.get('from') else {})) }}" data-season="{{ s.number }}"{% if s.number == shown %} aria-current="true"{% endif %}>{{ s.title }}</a>
+              {% endfor %}
+            </div>
+          </details>
+        {% endif %}
+      </div>
+      {% if episodes and episodes.cards %}
+        <ol class="playlist-items" data-episodes data-more="{{ url_for('browse.series_episodes_more', series_id=series.id, season=episodes.season) }}" data-cursor="{{ episodes.next or '' }}">
+          {% with episodes=episodes.cards, highlight=resume.card.id if resume else none %}
+            {% include "browse/_series_episodes.html" %}
+          {% endwith %}
+        </ol>
+      {% else %}
+        <p class="empty playlist-end">No episodes yet.</p>
+      {% endif %}
+    </aside>
+    {{ title_shelves(shelves) }}
+  </main>
+  <script src="{{ url_for('static', filename='js/series.js') }}" defer></script>
+{% endblock %}

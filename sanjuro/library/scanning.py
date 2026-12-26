@@ -1,0 +1,289 @@
+"""Start, stop and report on library scans run from the web.
+
+A scan runs in a background thread of the process that started it. Its state,
+progress and stop request live in its `scan_runs` row, so every server process
+can show and control it. The unique `active` column allows one active scan.
+
+A scan starts in one of three ways (`scan_runs.trigger`): someone presses Scan (`manual`), the watcher finds
+changed folders (`watch`), or the nightly full scan (`nightly`); see `watch.py`. Who may stop one: `may_stop`.
+"""
+
+import os
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from flask import current_app
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import runs
+from ..db import engine, write_transaction
+from ..models import MediaFile, ScanRun, Video
+from ..settings import get_setting
+from .probe import ToolMissing, probe_file, read_chapters, require_tool
+from .scan import FULL_SCAN_AT, scan
+from . import art
+from . import subtitles as subtitle_files
+from .thumbs import make_for
+
+
+class ScanError(Exception):
+    pass
+
+
+class NotStarter(Exception):
+    """Raised when someone who may not stop a scan asks to."""
+
+
+# A new or changed file whose time is less than this many seconds ago is left for later by automatic scans: it
+# may still be being copied.
+SETTLE_S = 120
+
+
+@dataclass(frozen=True)
+class RunStatus:
+    """A snapshot of one `scan_runs` row for display."""
+
+    id: int
+    state: str
+    active: bool
+    started_at: datetime
+    finished_at: datetime | None
+    heartbeat_at: datetime | None
+    started_by: int | None
+    starter_name: str | None
+    current_path: str | None
+    counts: dict
+    errors: list
+    error: str | None
+    stop_requested: bool
+    video_id_before: int | None = None
+    video_id_after: int | None = None
+    trigger: str = "manual"
+    folders: int | None = None
+
+    @property
+    def automatic(self):
+        return self.trigger in runs.AUTOMATIC_SCANS
+
+    @property
+    def new_videos(self):
+        """`(before, after)`: the ids of the videos this run added, when it recorded them and added any."""
+        if self.video_id_before is None or self.video_id_after is None or not self.counts.get("added"):
+            return None
+        return (self.video_id_before, self.video_id_after)
+
+
+def _snapshot(read, run, starters=None):
+    """A detached copy of a run. `starters` caches accounts' names (`accounts.label`) by id across several runs."""
+    from ..auth import profiles as profile_rules
+
+    starters = {} if starters is None else starters
+    if run.started_by and run.started_by not in starters:
+        starters[run.started_by] = profile_rules.first_names(read, [run.started_by]).get(run.started_by)
+    starter_name = starters.get(run.started_by) if run.started_by else None
+    return RunStatus(
+        id=run.id,
+        state=run.state,
+        active=run.active is not None,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        heartbeat_at=run.heartbeat_at,
+        started_by=run.started_by,
+        starter_name=starter_name,
+        current_path=run.current_path,
+        counts=dict(run.counts or {}),
+        errors=[line for line in (run.errors or "").split("\n") if line],
+        error=run.error,
+        stop_requested=run.stop_requested,
+        video_id_before=run.video_id_before,
+        video_id_after=run.video_id_after,
+        trigger=run.trigger or "manual",
+        folders=run.folders,
+    )
+
+
+def newest_video_id(db):
+    """`max(videos.id)`, a single seek; 0 for an empty library."""
+    return db.scalar(select(func.max(Video.id))) or 0
+
+
+def reap_stale():
+    """Mark an active scan whose heartbeat stopped as interrupted, freeing the slot."""
+    runs.reap_stale(ScanRun)
+
+
+def active_run():
+    reap_stale()
+    with Session(engine()) as read:
+        run_id = runs.active_id(read, ScanRun)
+        return _snapshot(read, read.get(ScanRun, run_id)) if run_id is not None else None
+
+
+MATCHING = "matching"
+LOOKING = "looking"
+
+
+def finding(db):
+    """Why a page of videos may be empty for now: the library's first full scan is running, or the first since a restore,
+    which forgets when the last one finished (`FULL_SCAN_AT`). MATCHING when it's looking for the files of videos that
+    have none (all of them, after a restore), else LOOKING. None at any other time: once a full scan has finished, what's
+    empty is empty. A setting by its key, then a seek on the unique `active` index and one on
+    `ix_media_files_status_path`."""
+    if get_setting(db, FULL_SCAN_AT) is not None:
+        return None
+    run = db.execute(select(ScanRun.folders).where(ScanRun.active == 1)).first()
+    if run is None or run.folders is not None:
+        return None
+    missing = db.scalar(select(MediaFile.id).where(MediaFile.status == "missing").limit(1))
+    return LOOKING if missing is None else MATCHING
+
+
+def last_run():
+    """The most recent run: `max(id)` is a single seek."""
+    with Session(engine()) as read:
+        run_id = read.scalar(select(func.max(ScanRun.id)))
+        return _snapshot(read, read.get(ScanRun, run_id)) if run_id is not None else None
+
+
+def recent_runs(limit=8):
+    """The newest runs, newest first: one `max(id)` seek, then one primary-key lookup per id.
+
+    Single-id lookups stay seeks at any table size; a range or `IN` list becomes a
+    table scan when SQLite's statistics say the table is tiny.
+    """
+    with Session(engine()) as read:
+        newest = read.scalar(select(func.max(ScanRun.id)))
+        if newest is None:
+            return []
+        found = (read.get(ScanRun, run_id) for run_id in range(newest, max(newest - limit, 0), -1))
+        starters = {}
+        return [_snapshot(read, run, starters) for run in found if run is not None]
+
+
+def content_root(app):
+    configured = Path(app.config["CONTENT_DIR"])
+    root = configured.resolve()
+    if not root.is_dir():
+        raise ScanError(
+            f"The media folder {configured} doesn't exist. Create it, or make it a symlink to your videos."
+        )
+    return root
+
+
+MISSING = "missing"
+UNREADABLE = "unreadable"
+
+
+def folder_problem(app):
+    """Why the media folder can't be scanned: MISSING, UNREADABLE, or None. A scan can't say: a folder it can't open
+    looks empty to it. Opens the folder and reads its first entry."""
+    try:
+        with os.scandir(content_root(app)) as entries:
+            next(entries, None)
+    except ScanError:
+        return MISSING
+    except OSError:
+        return UNREADABLE
+    return None
+
+
+def start(app, user_id, *, trigger="manual", folders=None):
+    """Claim the active slot and start scanning. Returns the run id or raises ScanError.
+
+    `trigger` is how it started (`manual`, `watch`, `nightly`); `folders` scans just those folders (a watch run).
+    Automatic scans leave files that are still changing for later (`SETTLE_S`); a manual one takes them, since
+    whoever pressed Scan expects their file to show up."""
+    root = content_root(app)
+    probe = app.config.get("LIBRARY_PROBE") or probe_file
+    if probe is probe_file:
+        try:
+            require_tool("ffprobe")
+        except ToolMissing as error:
+            raise ScanError(str(error)) from None
+
+    try:
+        run_id = runs.claim(
+            "scan",
+            "A scan is already running.",
+            lambda db: {
+                "started_by": user_id,
+                "trigger": trigger,
+                "folders": len(folders) if folders is not None else None,
+                "counts": {},
+                "errors": "",
+                "video_id_before": newest_video_id(db),
+            },
+        )
+    except runs.Busy as error:
+        raise ScanError(str(error)) from None
+
+    # The folders themselves aren't in the row, only how many.
+    runs.launch("scan", run_id, root=str(root), folders=folders)
+    return run_id
+
+
+@runs.work("scan")
+def _work(app, run_id, root, folders=None):
+    with Session(engine()) as read:
+        trigger = read.get(ScanRun, run_id).trigger
+    probe = app.config.get("LIBRARY_PROBE") or probe_file
+    thumbnail = app.config.get("LIBRARY_THUMBNAILER") or make_for(app)
+    subtitles = app.config.get("LIBRARY_SUBTITLER") or subtitles_for(app)
+    # A stand-in probe (the tests) doesn't ask ffprobe for chapters unless one is configured. A real scan does,
+    # once, for files probed before chapters were stored.
+    chapters = app.config.get("LIBRARY_CHAPTERS", read_chapters if probe is probe_file else None)
+    # Black bars likewise: a real scan looks for them (about a second at each of several points), on new files
+    # and once on files scanned before this, so stills can be cropped.
+    bars = app.config.get("LIBRARY_BARS", art.bars_for if probe is probe_file else None)
+
+    try:
+        scan(
+            root, run_id=run_id, probe=probe, thumbnail=thumbnail, subtitles=subtitles,
+            data_dir=app.config["DATA_DIR"], read_chapters=chapters, find_bars=bars, folders=folders,
+            settle_s=SETTLE_S if trigger in runs.AUTOMATIC_SCANS else None,
+        )
+    except Exception:
+        # scan() has already recorded the failure on the run.
+        current_app.logger.exception("Scan %s failed", run_id)
+
+
+def subtitles_for(app):
+    """A scanner callback that extracts a file's text subtitle tracks once, into the data folder."""
+    data_dir = app.config["DATA_DIR"]
+
+    def extract(fingerprint, source, probe):
+        subtitle_files.extract(source, data_dir, fingerprint, probe)
+
+    return extract
+
+
+def may_stop(run, principal):
+    """Whether someone may stop a scan: whoever started it, any admin, and for an automatic scan anyone who may
+    scan. `run` is a `ScanRun` or a `RunStatus`."""
+    from ..auth.permissions import can
+
+    if principal.is_superuser:
+        return True
+    if (run.trigger or "manual") in runs.AUTOMATIC_SCANS:
+        return can(principal, "library.scan")
+    return principal.user is not None and run.started_by is not None and run.started_by == principal.user.id
+
+
+def request_stop(run_id, principal):
+    """Ask a running scan to stop (see `may_stop`). Returns False if it had already ended.
+
+    Raises LookupError for an unknown run and NotStarter for anyone who may not stop it.
+    """
+    with write_transaction() as db:
+        run = db.get(ScanRun, run_id)
+        if run is None:
+            raise LookupError(run_id)
+        if not may_stop(run, principal):
+            raise NotStarter(run_id)
+        if run.active is None:
+            return False
+        run.stop_requested = True
+        run.state = "stopping"
+        return True

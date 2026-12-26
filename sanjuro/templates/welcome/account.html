@@ -1,0 +1,22 @@
+{#- The first account, the admin's. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import field %}
+{% set picture = '-band' %}
+{% block title %}Create admin account{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>Create the admin account</h1>
+    <p>It manages this server. You can add other people later.</p>
+  </div>
+  {% for error in form.form_errors %}<p class="welcome-error" role="alert">{{ error }}</p>{% endfor %}
+  <form method="post" action="{{ url_for('welcome.account') }}" data-name-preview="{{ url_for('welcome.account_name') }}">
+    {{ form.hidden_tag() }}
+    {{ field(form.email, autocomplete='email', autocapitalize='none', spellcheck='false', **{'data-np-email': ''}) }}
+    {{ field(form.password, hint='At least 10 characters.', autocomplete='new-password') }}
+    {% with name_field=form.name %}{% include "_name_field.html" %}{% endwith %}
+    <button type="submit">Create account</button>
+  </form>
+  <a class="is-link" href="{{ url_for('welcome.start') }}">Back</a>
+  <script src="{{ url_for('static', filename='js/name-preview.js') }}" defer></script>
+{% endblock %}

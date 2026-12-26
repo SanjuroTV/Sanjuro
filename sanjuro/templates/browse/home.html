@@ -1,0 +1,100 @@
+{% extends "layout.html" %}
+{% from "browse/_cards.html" import video_grid, video_card, entry_card, series_card, series_grid, row_tools, collection_card %}
+{% from "browse/_macros.html" import showcase_head %}
+
+{% block title %}Home{% endblock %}
+
+{# Home's rows, in the order library editors chose (Arrange rows). #}
+{% block main %}
+  <main class="library home">
+    {#- A greeting where other pages have their title, with Select and (for library editors) Arrange rows. -#}
+    {{ showcase_head(greeting, 'home', cards=sections) }}
+    {% if needs_review %}
+      <p class="notice"><a href="{{ url_for('manage.review') }}">Some imported videos need review.</a></p>
+    {% endif %}
+    {% for section in sections %}
+      {% if section.kind == 'continue' %}
+        <section class="shelf" aria-labelledby="continue-title">
+          <h2 id="continue-title" class="row-head">Continue watching <a class="row-more" href="{{ url_for('browse.history_page') }}">History ›</a></h2>
+          <div class="scroller" data-scroller>
+            <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous Continue watching">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="shelf-row" data-row>
+              {#- At most 20, each reopening where it was started; past that, a tile to Watch history. A series' or
+                  set's next one says so, and its Remove hides the series or set instead of forgetting anything. -#}
+              {% for card in section.cards %}
+                {{ video_card(card, context=card.context, history='next' if card.next else true, note={'episode': 'Next episode', 'set': 'Next in set'}.get(card.next)) }}
+              {% endfor %}
+              {% if section.more %}
+                <li class="card hist-tile"><a class="hist-tile-link" href="{{ url_for('browse.history_page') }}"><span class="hist-tile-icon"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4.5l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>See all in Watch history</b><span>Everything you’ve started or watched</span></a></li>
+              {% endif %}
+            </ul>
+            <button type="button" class="scroller-btn next" data-next hidden aria-label="Next Continue watching">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </section>
+      {% elif section.kind == 'watch_later' %}
+        {#- My List: movies, episodes and series, in the person's order. It's here even when empty, hidden,
+            so a + anywhere on the page can fill it (collection-menu.js). -#}
+        <section class="shelf" aria-labelledby="later-title" data-my-list-section{% if not section.entries %} hidden{% endif %}>
+          <h2 id="later-title"><a href="{{ url_for('browse.my_list') }}">My List</a></h2>
+          <ul class="grid" data-my-list-row data-limit="{{ section.limit }}">
+            {% for entry in section.entries %}{{ entry_card(entry, section.collection, origin='home', my_list=true) }}{% endfor %}
+          </ul>
+        </section>
+      {% elif section.plugin %}
+        {#- A plugin's row (Ratings' For you and Because you liked): a title, and what it's about linked after it. -#}
+        {% set row_id = 'row-' ~ section.kind ~ ('-' ~ section.anchor.id if section.anchor else '') %}
+        <section class="shelf" aria-labelledby="{{ row_id }}">
+          <h2 id="{{ row_id }}">{{ section.title }}{% if section.anchor %} <a href="{{ url_for('browse.watch', video_id=section.anchor.id) if section.anchor.kind == 'video' else url_for('browse.series_page', series_id=section.anchor.id, **{'from': 'home'}) }}">{{ section.anchor.title }}</a>{% endif %}</h2>
+          <ul class="grid">
+            {% for entry in section.entries %}
+              {% if entry.kind == 'video' %}{{ video_card(entry.card) }}{% elif entry.kind == 'collection' %}{{ collection_card(entry.card) }}{% else %}{{ series_card(entry.card, origin='home') }}{% endif %}
+            {% endfor %}
+          </ul>
+        </section>
+      {% elif section.kind == 'collection' %}
+        {% set collection = section.collection %}
+        <section class="shelf" aria-labelledby="shelf-{{ collection.id }}">
+          <h2 id="shelf-{{ collection.id }}"><a href="{{ url_for('browse.collection_page', collection_id=collection.id, **{'from': 'home'}) }}">{{ collection.title }}</a>{{ row_tools(collection, 'home') }}</h2>
+          {{ video_grid(section.cards, context='collection:' ~ collection.id, remove_from=collection.remove_from) }}
+        </section>
+      {% elif section.kind == 'movies' %}
+        <section class="shelf" aria-labelledby="movies-title">
+          <h2 id="movies-title"><a href="{{ url_for('browse.movies') }}">Movies</a></h2>
+          {{ video_grid(section.cards, what='Movies') }}
+        </section>
+      {% elif section.kind == 'videos' %}
+        {#- Everything that isn't a movie or an episode. -#}
+        <section class="shelf" aria-labelledby="videos-title">
+          <h2 id="videos-title"><a href="{{ url_for('browse.everything', kind='video') }}">Videos</a></h2>
+          {% if section.sets %}
+            {#- The visible sets first, one sideways line, each as wide as a video below (movies.js). -#}
+            <div class="scroller sets-strip home-sets" data-scroller>
+              <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous sets">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <ul class="shelf-row collection-cards" data-row aria-label="Sets">
+                {% for card in section.sets %}{{ collection_card(card) }}{% endfor %}
+              </ul>
+              <button type="button" class="scroller-btn next" data-next hidden aria-label="Next sets">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          {% endif %}
+          {% if section.cards %}{{ video_grid(section.cards) }}{% endif %}
+        </section>
+      {% elif section.kind == 'series' %}
+        <section class="shelf" aria-labelledby="series-title">
+          <h2 id="series-title"><a href="{{ url_for('browse.series_list') }}">Series</a></h2>
+          {{ series_grid(section.cards, origin='home', what='Series') }}
+        </section>
+      {% endif %}
+    {% endfor %}
+  </main>
+  {% if continuing or sections | selectattr('kind', 'equalto', 'videos') | selectattr('sets') | list %}
+    <script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>
+  {% endif %}
+{% endblock %}

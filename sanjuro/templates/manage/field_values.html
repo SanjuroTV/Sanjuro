@@ -1,0 +1,87 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, pager %}
+{% from "manage/_field_value_form.html" import value_form %}
+
+{% block title %}{{ field.label }} values{% endblock %}
+
+{% block main %}
+  <main class="library md narrow-wide">
+    <p class="md-crumbs"><a href="{{ url_for('manage.fields') }}">Fields</a></p>
+    <div class="md-head">
+      <div><h1>{{ field.label }}</h1><p class="md-sub">{{ '{:,}'.format(total) }} value{{ '' if total == 1 else 's' }} · {{ 'several per video' if field.multi else 'one per video' }}</p></div>
+      <div class="md-actions">
+        {% if not field.multi %}
+          <form method="post">{{ csrf() }}<button type="submit" class="md-btn" name="action" value="several">Allow several values</button></form>
+        {% endif %}
+        <a class="md-btn" href="{{ url_for('manage.metadata_list') }}">Metadata</a>
+      </div>
+    </div>
+
+    {% if lookalikes %}
+      <section class="md-change" aria-labelledby="fv-alike">
+        <h2 id="fv-alike">Look alike <small>{{ lookalikes | length }} group{{ '' if lookalikes | length == 1 else 's' }}: the same name with different spelling, spaces or punctuation</small></h2>
+        <table class="md-diff"><tbody>
+          {% for group in lookalikes %}
+            {% set keep = group[0] %}
+            <tr>
+              <td><b>{{ keep.value }}</b> <span class="md-muted">· {{ keep.video_count }}</span></td>
+              <td>
+                {% for row in group[1:] %}
+                  <span class="fv-pair">
+                    <span>{{ row.value }} <span class="md-muted">· {{ row.video_count }}</span></span>
+                    {{ value_form(row.id, 'rename', 'Merge into “' ~ keep.value ~ '”', name=keep.value) }}
+                    {{ value_form(keep.id, 'rename', 'Use “' ~ row.value ~ '” for both', name=row.value) }}
+                  </span>
+                {% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody></table>
+      </section>
+    {% endif %}
+
+    {% if combined %}
+      <section class="md-change" aria-labelledby="fv-split">
+        <h2 id="fv-split">Several names in one <small>split each into separate values; edit the parts first if needed</small></h2>
+        <table class="md-diff"><tbody>
+          {% for value_id, value, count, parts in combined %}
+            <tr>
+              <td>{{ value }} <span class="md-muted">· {{ count }}</span></td>
+              <td>
+                <form method="post" class="fv-split">
+                  {{ csrf() }}<input type="hidden" name="value_id" value="{{ value_id }}">
+                  <input class="inp" name="parts" value="{{ parts | join('; ') }}" aria-label="Parts of {{ value }}, separated by ;">
+                  <button type="submit" class="md-btn small" name="action" value="split">Split</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody></table>
+      </section>
+    {% elif not field.multi %}
+      <p class="md-notice">{{ field.label }} holds one value per video. To split combined names like “A &amp; B”, allow several values first.</p>
+    {% endif %}
+
+    <section aria-labelledby="fv-all">
+      <div class="md-head" style="margin-bottom: 10px">
+        <h2 id="fv-all" style="margin:0">All values</h2>
+        <form method="get" role="search" style="flex: 0 1 320px">
+          <input type="search" class="inp" name="q" value="{{ q }}" placeholder="Starts with…" aria-label="Values starting with">
+        </form>
+      </div>
+      {% if rows %}
+        <table class="md-table">
+          <thead><tr><th>Value</th><th class="num">Videos</th><th>Rename, or merge into another value</th><th></th></tr></thead>
+          <tbody data-page-grid>
+            {% include "manage/_field_value_rows.html" %}
+          </tbody>
+        </table>
+        {{ pager(page) }}
+      {% else %}
+        <p class="md-empty">No values{% if q %} starting with “{{ q }}”{% endif %}.</p>
+      {% endif %}
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='js/metadata.js') }}" defer></script>
+{% endblock %}

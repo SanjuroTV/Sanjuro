@@ -1,0 +1,42 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}{{ 'Edit' if rule else 'New' }} import rule{% endblock %}
+
+{% macro value(name, fallback) -%}{{ form[name] if form and name in form else (fallback if fallback is not none else '') }}{%- endmacro %}
+{% macro joined(val) -%}{{ val | join('; ') if val is iterable and val is not string else (val if val is not none else '') }}{%- endmacro %}
+
+{% block main %}
+  <main class="library narrow">
+    <p class="crumbs"><a href="{{ url_for('manage.import_rules') }}">Import rules</a></p>
+    <h1>{{ 'Edit' if rule else 'New' }} import rule</h1>
+    {% if errors %}<div class="errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    {% set sets = rule.sets if rule else {} %}
+    <form method="post" class="stack">
+      {{ csrf() }}
+      <div class="field">
+        <label for="glob">Path pattern</label>
+        <input id="glob" name="glob" required value="{{ value('glob', rule.glob if rule else '') }}">
+        <p class="hint">Starts with a folder: <code>Anime/**</code>, <code>Shows/*/Season*/**</code>. <code>*</code> matches within a folder name, <code>**</code> any depth.</p>
+      </div>
+      <div class="field"><label for="priority">Priority</label><input id="priority" name="priority" type="number" class="short" value="{{ value('priority', rule.priority if rule else 0) }}"></div>
+      <h2>Set</h2>
+      <div class="field"><label for="kind">Kind</label>
+        <select id="kind" name="kind"><option value="">(leave as guessed)</option>{% for k in kinds %}<option{% if value('kind', sets.get('kind')) == k %} selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+      </div>
+      <div class="field"><label for="series">Series</label><input id="series" name="series" value="{{ value('series', sets.get('series')) }}"></div>
+      <div class="field-pair">
+        <div class="field"><label for="year">Year</label><input id="year" name="year" inputmode="numeric" value="{{ value('year', sets.get('year')) }}"></div>
+        <div class="field"><label for="season_no">Season</label><input id="season_no" name="season_no" inputmode="numeric" value="{{ value('season_no', sets.get('season_no')) }}"></div>
+      </div>
+      {% for f in fields %}
+        <div class="field">
+          <label for="field_{{ f.key }}">{{ f.label }}</label>
+          <input id="field_{{ f.key }}" name="field_{{ f.key }}" value="{{ value('field_' ~ f.key, joined(sets.get(f.key))) }}">
+        </div>
+      {% endfor %}
+      <div class="form-actions"><button type="submit">Save and preview</button></div>
+    </form>
+  </main>
+{% endblock %}

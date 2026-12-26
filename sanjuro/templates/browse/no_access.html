@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+
+{% block title %}Home{% endblock %}
+
+{% block main %}
+  <main class="home">
+    <section class="details">
+      <h1>No library access yet</h1>
+      <p class="empty">Your account can’t watch videos yet. Ask an admin to give your role the <code>video.view</code> permission. <a href="{{ url_for('browse.account') }}">See your account</a>.</p>
+    </section>
+  </main>
+{% endblock %}

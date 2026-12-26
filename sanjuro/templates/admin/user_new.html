@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Add user{% endblock %}
+
+{% macro kept(name) -%}{{ form.get(name, '') if form else '' }}{%- endmacro %}
+
+{% block main %}
+  <main class="md us" style="max-width:760px;margin:0 auto">
+    <p class="md-crumbs"><a href="{{ url_for('admin.users') }}">Users</a></p>
+    <div class="md-head"><div><h1>Add user</h1><p class="md-sub">For someone who won’t sign up themselves, or when sign-up is off.</p></div></div>
+    {% if errors %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    {#- The profile name is optional: empty, it's the email's user part (name-preview.js shows it and checks it). -#}
+    <form method="post" class="us-card" data-name-preview="{{ url_for('auth.signup_name') }}">
+      {{ csrf() }}
+      <div class="fld-row">
+        <div class="fld"><div class="fld-head"><label for="ne">Email</label><span class="state">how they sign in</span></div><input id="ne" class="inp" name="email" type="email" required value="{{ kept('email') }}" autocomplete="off" data-np-email></div>
+        {% with name_value=kept('name'), np_class='fld', np_input_class='inp' %}{% include "_name_field.html" %}{% endwith %}
+      </div>
+      <div class="fld">
+        <div class="fld-head"><span class="lbl">Role</span></div>
+        <div class="us-cards">
+          {% set picked = kept('role') %}
+          {% for r in roles %}<label class="us-pick"><b><input type="radio" name="role" value="{{ r.id }}"{% if (picked and picked | int == r.id) or (not picked and r.name == default) %} checked{% endif %}> {{ r.name | capitalize }}</b><span>{{ 'Everything.' if r.is_superuser else 'What the ' ~ (r.name | capitalize) ~ ' role allows.' }}</span></label>{% endfor %}
+        </div>
+      </div>
+      <div class="fld">
+        <div class="fld-head"><label for="np">Password</label><span class="state">you’ll see it once more after adding; they can change it later</span></div>
+        <div class="us-secret"><input id="np" name="password" value="{{ made_up }}" required minlength="10" autocomplete="off" spellcheck="false"></div>
+        <p class="hint">Made up for you; type over it to choose your own.</p>
+      </div>
+      <div class="us-end"><a class="md-btn ghost" href="{{ url_for('admin.users') }}">Cancel</a><button type="submit" class="md-btn primary">Add user</button></div>
+    </form>
+    <script src="{{ url_for('static', filename='js/name-preview.js') }}" defer></script>
+  </main>
+{% endblock %}

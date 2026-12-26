@@ -1,0 +1,42 @@
+{#- The resume card of a series or set page: the video watched last, at its place, or the next one from the start.
+    `context` is the watch page's `in` (`series:<id>` or `collection:<id>`); a `call` block adds buttons after
+    Resume and Start over. -#}
+{% macro resume_card(resume, context) -%}
+  {% set video = resume.card %}
+  {% set href = url_for('browse.watch', video_id=video.id, **{'in': context}) %}
+  {% set code = 'S%02dE%02d' | format(video.episode.season or 0, video.episode.number or 0) if video.episode and (video.episode.season or video.episode.number) else '' %}
+  <section class="resume" aria-label="{{ 'Play' if resume.play else 'Resume' }}">
+    <a class="thumb-link" href="{{ href }}">
+      <span class="thumb"><img src="{{ video.image.still }}" alt="">
+        {% if not resume.play and resume.position_s and video.duration_s %}<span class="watched" style="--watched: {{ (100 * resume.position_s / video.duration_s) | round(1) }}%"></span>{% endif %}
+      </span>
+    </a>
+    <div class="resume-copy">
+      <a class="resume-title" href="{{ href }}">{{ video.title }}</a>
+      <p class="resume-meta">
+        {%- if code -%}{{ code }}{%- endif -%}
+        {%- if not resume.play and resume.position_s -%}
+          {%- if code %} · {% endif -%}
+          {{ resume.position_s | duration }}{% if video.duration_s %} of {{ video.duration_s | duration }}{% endif %}
+        {%- elif resume.play and video.duration_s -%}
+          {%- if code %} · {% endif -%}
+          {{ video.duration_s | duration }}
+        {%- endif -%}
+      </p>
+      {% if video.description %}<p class="resume-blurb">{{ video.description }}</p>{% endif %}
+    </div>
+    <div class="resume-buttons">
+      <a class="button resume-go" href="{{ href }}">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        {{ 'Play' if resume.play else 'Resume' }}
+      </a>
+      {% if not resume.play and resume.position_s %}
+        <a class="button resume-again" href="{{ url_for('browse.watch', video_id=video.id, **{'in': context, 'from': 'start'}) }}">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.35-5.65L4 8.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 4v4.7h4.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Start over
+        </a>
+      {% endif %}
+      {% if caller is defined %}{{ caller() }}{% endif %}
+    </div>
+  </section>
+{%- endmacro %}

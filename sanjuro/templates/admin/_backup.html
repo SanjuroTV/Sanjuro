@@ -1,0 +1,31 @@
+{# Shared pieces of the Backup & restore pages. #}
+
+{% macro steps(run) -%}
+  <ol class="bk-steps">
+    {% for step in run.steps %}
+      <li class="is-{{ step.state }}"><span class="bk-dot">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}</span><span>{{ step.detail }}</span></li>
+    {% endfor %}
+  </ol>
+{%- endmacro %}
+
+{% macro chips(outcome) -%}
+  <div class="bk-chips">
+    {% for kind, count, text in outcome.chips %}<span class="bk-chip {{ kind }}">{% if count is not none %}<b>{{ '{:,}'.format(count) }}</b> {% endif %}{{ text }}</span>{% else %}<span class="bk-chip">Nothing to do</span>{% endfor %}
+  </div>
+  {% if outcome.notes %}
+    <details><summary>{{ outcome.notes | length }} detail{{ '' if outcome.notes | length == 1 else 's' }}</summary><ul>{% for note in outcome.notes %}<li>{{ note }}</li>{% endfor %}</ul></details>
+  {% endif %}
+{%- endmacro %}
+
+{% macro file_card(name, manifest, size=none) -%}
+  <section class="adm-panel bk-file" aria-label="Backup file">
+    <div>
+      <p class="adm-big">{{ name }}</p>
+      <ul class="bk-meta">
+        {% if manifest.created_at %}<li>Made {{ manifest.created_at | local }}</li>{% endif %}
+        {% if manifest.source and manifest.source.host %}<li>on {{ manifest.source.host }}</li>{% endif %}
+        {% if manifest.app and manifest.app.version %}<li>by Sanjuro {{ manifest.app.version }}</li>{% endif %}        {% if size %}<li>{{ size | filesizeformat }}</li>{% endif %}
+      </ul>
+    </div>
+  </section>
+{%- endmacro %}

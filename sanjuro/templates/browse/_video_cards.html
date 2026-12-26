@@ -1,0 +1,3 @@
+{# Video cards alone, for a scroll request (a row's next six, a list's next page). #}
+{% from "browse/_cards.html" import video_cards %}
+{{ video_cards(cards, context=context|default(none), remove_from=remove_from|default(none)) }}

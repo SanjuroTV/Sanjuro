@@ -1,0 +1,22 @@
+{% extends "auth/_layout.html" %}
+{% from "_macros.html" import field %}
+
+{% set active_tab = 'login' %}
+
+{% block title %}Sign in{% endblock %}
+
+{% block panel %}
+  {# The tab names the page when there are tabs; without them, the heading does. #}
+  <h1{% if signup_open %} class="sr-only"{% endif %}>Sign in</h1>
+  <p class="lede">Use your email and password.</p>
+  {% for error in form.form_errors %}
+    <p class="alert" role="alert">{{ error }}</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+    {{ form.hidden_tag() }}
+    {{ field(form.identifier, autocomplete='username', autocapitalize='none', autocorrect='off', spellcheck='false', type='email') }}
+    {{ field(form.password, autocomplete='current-password', enterkeyhint='go') }}
+    <button type="submit">Sign in</button>
+  </form>
+  {% if not signup_open %}<p class="switch">New here? Ask an admin to add you.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{#- The end of setting up a new library: the first scan and three tips, or what's wrong with the media folder. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import check_box, go_home, head, look_again, scanning, trouble_line, trouble_title %}
+{% block title %}Ready{% endblock %}
+{% block styles %}{{ super() }}{% if files.state == 'scanning' %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
+
+{% block card %}
+  {% if files.state in ('scanning', 'done') %}
+    <div>
+      <h1>You’re all set{% if profile %}, {{ profile.name }}{% endif %}</h1>
+      <p>{% if files.state == 'scanning' %}Sanjuro is going through your media folder now. Videos appear as they’re found.{% else %}Sanjuro has gone through your media folder, and your videos are ready.{% endif %}</p>
+    </div>
+    {% if files.state == 'scanning' %}
+      {{ scanning(files, 'Finding your videos', 'You don’t have to wait here.') }}
+      <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+    {% endif %}
+    <ul class="welcome-tips">
+      <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span><b>Titles come from file names</b><span>Sanjuro works out movies, series and episodes. Fix any it got wrong in <b>Library → Needs review</b>.</span></span></li>
+      <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3.5 19c.9-2.8 3-4.2 5.5-4.2s4.6 1.4 5.5 4.2M16 5.4a3 3 0 0 1 0 5.6M18 15c1.2.7 2 2 2.5 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span><b>A profile for everyone</b><span>Each has its own history, <b>My List</b> and playlists. Add them from the account menu, in <b>Manage profiles</b>.</span></span></li>
+      <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h16v11H4zM4 8l2-3h12l2 3M10 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span><b>Keep a backup</b><span><b>Library → Backup &amp; restore</b> saves your library’s details, accounts and history. It doesn’t include video files, or things Sanjuro can make again, such as {{ remade }}.</span></span></li>
+    </ul>
+    {{ go_home() }}
+  {% else %}
+    {% call head('warn', trouble_title(files.state)) %}{{ trouble_line(files) }}{% endcall %}
+    {{ check_box(files.state) }}
+    <p>Everything else is ready. Sanjuro also keeps looking by itself.</p>
+    {{ look_again() }}
+    {{ go_home('Go to Home anyway', link=true) }}
+  {% endif %}
+{% endblock %}

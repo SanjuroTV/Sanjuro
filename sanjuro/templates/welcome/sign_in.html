@@ -1,0 +1,25 @@
+{#- Signing in to finish setting up: after a restore (`restored`), or signed out on the way. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import field %}
+{% from "welcome/_parts.html" import head %}
+{% block title %}Sign in{% endblock %}
+
+{% block card %}
+  {% if failed %}
+    {% call head('warn', 'The restore didn’t finish') %}Sign in with an admin account from the backup to see what happened.{% endcall %}
+  {% elif restored %}
+    {% call head('ok', 'Your backup is restored') %}Sign in with an admin account from it to see how it went.{% endcall %}
+  {% else %}
+    <div>
+      <h1>Finish setting up</h1>
+      <p>This server isn’t ready yet. Sign in with its admin account to go on.</p>
+    </div>
+  {% endif %}
+  {% for error in form.form_errors %}<p class="welcome-error" role="alert">{{ error }}</p>{% endfor %}
+  <form method="post" action="{{ url_for('welcome.sign_in') }}">
+    {{ form.hidden_tag() }}
+    {{ field(form.identifier, autocomplete='username', autocapitalize='none', autocorrect='off', spellcheck='false', type='email') }}
+    {{ field(form.password, hint='The password you used on the other server.' if restored else '', autocomplete='current-password', enterkeyhint='go') }}
+    <button type="submit">Sign in</button>
+  </form>
+{% endblock %}

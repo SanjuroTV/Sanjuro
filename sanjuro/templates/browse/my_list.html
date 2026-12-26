@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager %}
+{% from "browse/_macros.html" import my_list_icon, select_button %}
+
+{% block title %}My List{% endblock %}
+
+{# This person's My List: movies, episodes and series they saved with +. New saves go first;
+   Edit is the collection editor, for dragging and removing. A + on this page adds or takes out
+   cards here straight away (collection-menu.js). #}
+{% block main %}
+  <main class="library">
+    {% set started = collection and (entries or page.prev_cursor or page.next_cursor or show != 'all') %}
+    <div class="list-head">
+      <div>
+        <div class="page-name"><h1>My List</h1></div>
+        <p class="count">Yours alone. New saves go first.</p>
+      </div>
+      {% if started %}
+        <span class="head-actions">
+          {{ select_button() }}
+          <a class="button" href="{{ url_for('browse.collection_page', collection_id=collection, edit=1) }}">Edit</a>
+        </span>
+      {% endif %}
+    </div>
+    {% if started %}
+      <nav class="tabs my-list-tabs" aria-label="Show">
+        {% for name, label in (('all', 'All'), ('movies', 'Movies'), ('series', 'Series')) %}
+          <a href="{{ url_for('browse.my_list', show=name) if name != 'all' else url_for('browse.my_list') }}"{% if show == name %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      {#- Only a list opened at its first page takes new saves; one opened further in waits for a reload. -#}
+      <ul class="grid" data-page-grid{% if not page.prev_cursor %} data-my-list-row data-show="{{ show }}"{% endif %}>
+        {% include "browse/_my_list_items.html" %}
+      </ul>
+      <p class="empty" data-my-list-empty{% if entries %} hidden{% endif %}>{{ {'movies': 'No movies', 'series': 'No series or episodes'}.get(show, 'Nothing') }} in <b>My List</b>.</p>
+      {{ pager(page) }}
+    {% else %}
+      <div class="my-list-empty">
+        <span class="my-list-empty-icon">{{ my_list_icon(34) }}</span>
+        <h2>Nothing saved yet</h2>
+        <p>Press <b>+</b> on any movie, series or episode to keep it here. Nobody else sees your list.</p>
+        <p><a class="button" href="{{ url_for('browse.movies') }}">Browse movies</a> <a class="button" href="{{ url_for('browse.series_list') }}">Browse series</a></p>
+      </div>
+    {% endif %}
+  </main>
+{% endblock %}

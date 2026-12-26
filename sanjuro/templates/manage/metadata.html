@@ -1,0 +1,219 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Metadata{% endblock %}
+
+{# Hidden inputs that carry the list's filters through a form, minus `skip`. #}
+{% macro hidden_args(args, skip=()) -%}
+  {%- for key, value in args.items() if key not in skip -%}
+    {%- if value is string %}<input type="hidden" name="{{ key }}" value="{{ value }}">
+    {%- else %}{% for item in value %}<input type="hidden" name="{{ key }}" value="{{ item }}">{% endfor %}{% endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro list_url(args) -%}{{ url_for('manage.metadata_list', **args) }}{%- endmacro %}
+
+{% set search_icon %}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>{% endset %}
+
+{% block main %}
+  <main class="library md">
+    <div class="md-head">
+      <div><h1>Metadata</h1><p class="md-sub">Find what to fix, tick it, and edit it together. Click a title to edit just that one.</p></div>
+    </div>
+
+    {% if last_edit %}
+      <form method="post" action="{{ url_for('manage.metadata_undo', run_id=last_edit.id) }}" class="md-lastedit">
+        {{ csrf() }}
+        <span><b>Your last edit</b> · {{ last_edit.summary }} · {{ '{:,}'.format(last_edit.changed) }} changed</span>
+        <span class="md-actions"><a class="md-link" href="{{ url_for('manage.metadata_run', run_id=last_edit.id) }}">Details</a><button type="submit" class="md-btn small" onclick="return confirm('Put back what this edit changed? Later changes to the same fields of those videos are replaced too.')">Undo</button></span>
+      </form>
+    {% endif %}
+    <ul class="md-views">
+      {% for name, (label, _kind) in views.items() %}
+        <li><a href="{{ list_url(filters.args(view=name)) }}"{% if filters.view == name %} aria-current="page"{% endif %}>{{ label }} <span>{{ '{:,}'.format(rail.totals[name]) }}</span></a></li>
+      {% endfor %}
+    </ul>
+
+    {% if review_note %}
+      {% set g = review_note.group %}
+      <section class="md-review-note" aria-label="Needs review: {{ review_note.title }}">
+        <div>
+          <p class="k">Needs review · {{ review_note.kind }}</p>
+          <h2>{{ review_note.title }} <span class="md-muted">· {{ '{:,}'.format(g.videos) }} video{{ '' if g.videos == 1 else 's' }}</span></h2>
+          <p>{{ review_note.hint }}</p>
+        </div>
+        <div class="md-actions">
+          <a class="md-btn ghost" href="{{ url_for('manage.review') }}">Back to Needs review</a>
+          {% if g.series_id %}<a class="md-btn" href="{{ url_for('manage.series_edit', series_id=g.series_id) }}">Edit this series</a>{% endif %}
+          <form method="post" action="{{ url_for('manage.review_done', group_id=g.id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="next" value="{{ url_for('manage.review') }}">
+            <button type="submit" class="md-btn primary">Mark {{ 'it' if g.videos == 1 else 'these ' ~ '{:,}'.format(g.videos) }} reviewed</button>
+          </form>
+        </div>
+      </section>
+    {% endif %}
+
+    <div class="md-layout">
+      <aside class="md-rail" aria-label="Filters">
+        {% if rail.genre %}
+          <section>
+            <h2>{{ rail.genre.label }}</h2>
+            <ul>
+              {% for value, n in rail.genres %}
+                <li><a href="{{ list_url(filters.with_value('genre', value)) }}"{% if ('genre', value) in filters.values %} aria-current="true"{% endif %}>{{ value }}<span class="n">{{ '{:,}'.format(n) }}</span></a></li>
+              {% endfor %}
+            </ul>
+            {% if rail.genres_next or rail.genres_paged %}<p class="more">{% if rail.genres_paged %}<a class="md-link" href="{{ list_url(filters.args()) }}">The most used</a> {% endif %}{% if rail.genres_next %}<a class="md-link" href="{{ list_url(dict(filters.args(), genres_after=rail.genres_next)) }}">More genres</a>{% endif %}</p>{% endif %}
+          </section>
+        {% endif %}
+        <section>
+          <h2>Series</h2>
+          <form method="get" action="{{ url_for('manage.metadata_list') }}" role="search">
+            {{ hidden_args(filters.args(), skip=('series', 'season')) }}
+            <input type="search" name="series_title" placeholder="Find a series" aria-label="Filter by series" data-suggest="series" autocomplete="off">
+          </form>
+        </section>
+        {% for f in rail.searchable %}
+          <section>
+            <h2>{{ f.label }}</h2>
+            <form method="get" action="{{ url_for('manage.metadata_list') }}" role="search">
+              {{ hidden_args(filters.args()) }}
+              <input type="hidden" name="field" value="{{ f.key }}">
+              <input type="search" name="value" placeholder="Find {{ f.label | lower }}" aria-label="Filter by {{ f.label | lower }}" data-suggest="{{ f.key }}" autocomplete="off">
+            </form>
+          </section>
+        {% endfor %}
+        <section>
+          <h2>Year</h2>
+          <form method="get" action="{{ url_for('manage.metadata_list') }}" class="years">
+            {{ hidden_args(filters.args(), skip=('year',)) }}
+            <input name="year_from" inputmode="numeric" placeholder="From" aria-label="From year" value="{{ filters.year[0] if filters.year else '' }}">
+            <span>–</span>
+            <input name="year_to" inputmode="numeric" placeholder="To" aria-label="To year" value="{{ filters.year[1] if filters.year else '' }}">
+            <button type="submit" class="sr-only">Filter by year</button>
+          </form>
+        </section>
+        <section>
+          <h2>Needs attention</h2>
+          <ul>
+            <li><a href="{{ list_url(filters.args(noyear='' if filters.no_year else '1')) }}"{% if filters.no_year %} aria-current="true"{% endif %}>No year</a></li>
+          </ul>
+        </section>
+        <section>
+          <h2>Folder</h2>
+          <form method="get" action="{{ url_for('manage.metadata_list') }}">
+            {{ hidden_args(filters.args(), skip=('folder',)) }}
+            <input type="search" name="folder" placeholder="Movies/Kurosawa/" aria-label="Folder" value="{{ filters.folder }}" data-suggest="folder" data-suggest-empty autocomplete="off">
+          </form>
+        </section>
+      </aside>
+
+      <section aria-label="Results">
+        <form class="md-toolbar" method="get" action="{{ url_for('manage.metadata_list') }}" role="search">
+          {{ hidden_args(filters.args(), skip=('q', 'sort')) }}
+          <label class="md-search">{{ search_icon }}<input type="search" name="q" value="{{ filters.text }}" placeholder="Search titles and descriptions" aria-label="Search titles and descriptions"></label>
+          {% if fixed_order %}
+            <span class="md-muted" title="A {{ {'series': 'series', 'folder': 'folder', 'scan': 'scan’s new videos', 'review': 'Needs review group'}.get(fixed_order, 'filtered') }} list keeps its own order">Order: {{ sort_label }}</span>
+            <input type="hidden" name="sort" value="{{ filters.sort }}">
+          {% else %}
+            <select class="md-select" name="sort" aria-label="Order" onchange="this.form.requestSubmit()">
+              {% for name, label in sorts %}<option value="{{ name }}"{% if name == filters.sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          {% endif %}
+          <button type="submit" class="md-btn">Search</button>
+        </form>
+
+        <div class="md-active">
+          {% for label, args in chips %}
+            <span class="md-chip">{{ label }}<a href="{{ list_url(args) }}" aria-label="Remove {{ label }}">✕</a></span>
+          {% endfor %}
+          {% if chips %}<a class="md-link" href="{{ list_url({'view': filters.view} if filters.view != 'all' else {}) }}">Clear all</a>{% endif %}
+          {% if filters.series_id %}<a class="md-btn small" href="{{ url_for('manage.series_edit', series_id=filters.series_id) }}">Edit this series</a>{% endif %}
+          <span class="md-count">{{ '{:,}'.format(total) }} video{{ '' if total == 1 else 's' }}</span>
+        </div>
+        {% for f, typed, matches in near %}
+          <p class="md-near">No {{ f.label | lower }} is “{{ typed }}”. With that word:
+            {% for v, args in matches %}<a class="md-chip md-chip-link" href="{{ list_url(args) }}">{{ v.value }}<span class="n">{{ '{:,}'.format(v.video_count) }}</span></a>{% endfor %}
+          </p>
+        {% endfor %}
+
+        <form method="post" action="{{ url_for('manage.metadata_edit') }}" data-md-select data-list="{{ list_query }}">
+          {{ csrf() }}
+          <input type="hidden" name="next" value="{{ request.full_path }}">
+          {{ hidden_args(filters.args()) }}
+          {% if videos %}
+            {#- A wide table scrolls inside this box, not the page. -#}
+            <div class="md-scroll"><table class="md-table">
+              <thead><tr>
+                <th class="cb"><input type="checkbox" data-md-page aria-label="Tick every video on this page"></th>
+                <th>Title</th><th>Year</th>{% for f in rail.columns %}<th{% if not loop.first %} class="hide-sm"{% endif %}>{{ f.label }}</th>{% endfor %}<th class="hide-sm">Length</th><th></th>
+              </tr></thead>
+              <tbody>
+                {% for video in videos %}
+                  {% set vals = values[video.id] %}
+                  <tr class="{{ 'is-hidden' if not video.visible }}">
+                    <td class="cb"><input type="checkbox" class="md-tick" name="video_id" value="{{ video.id | public_id('video') }}" aria-label="Tick {{ video.title }}"></td>
+                    <td>
+                      <span class="md-item">
+                        <img src="{{ url_for('browse.thumb', video_id=video.id, **art_v(video.art_still)) }}" alt="" loading="lazy">
+                        <span>
+                          <a href="{{ url_for('manage.video_edit', video_id=video.id, **({'list': list_query} if list_query else {})) }}"><b>{{ video.title }}</b></a>
+                          {% if video.series %}<small>{{ video.series.title }} {{ video | episode_code }}</small>{% endif %}
+                          <small class="md-mono" title="{{ video.file.path }}">{{ video.file.path }}</small>
+                        </span>
+                      </span>
+                    </td>
+                    <td class="num">{{ video.year or '' }}{% if not video.year %}<span class="md-none">—</span>{% endif %}</td>
+                    {% for f in rail.columns %}
+                      {% set these = vals.get(f.key, []) %}
+                      <td{% if not loop.first %} class="hide-sm"{% endif %}>{% if these %}<span class="md-vals">{% for v in these[:3] %}<span class="md-val">{{ v }}</span>{% endfor %}{% if these | length > 3 %}<span class="md-val">+{{ these | length - 3 }}</span>{% endif %}</span>{% else %}<span class="md-none">—</span>{% endif %}</td>
+                    {% endfor %}
+                    <td class="num hide-sm">{{ video.duration_s | duration }}</td>
+                    <td><span class="md-flags">
+                      {% if video.id in needing %}<span class="md-flag">Review</span>{% endif %}
+                      {% if not video.visible %}<span class="md-flag">{{ video.file.status | capitalize }}</span>{% endif %}
+                    </span></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table></div>
+          {% else %}
+            <p class="md-empty">No videos match. {% if chips %}<a class="md-link" href="{{ list_url({}) }}">Clear the filters</a>{% endif %}</p>
+          {% endif %}
+
+          {% if page.prev_cursor or page.next_cursor %}
+            <div class="md-pager">
+              <span>{{ '{:,}'.format(total) }} in all</span>
+              <span>
+                {% if page.prev_cursor %}<a class="md-btn small" href="{{ list_url(dict(filters.args(), before=page.prev_cursor)) }}">‹ Previous</a>{% endif %}
+                {% if page.next_cursor %}<a class="md-btn small" href="{{ list_url(dict(filters.args(), after=page.next_cursor)) }}">Next ›</a>{% endif %}
+              </span>
+            </div>
+          {% endif %}
+
+          {% if videos %}
+            <div class="md-selbar" role="region" aria-label="Ticked videos">
+              <span data-md-count>Tick videos to edit them together</span>
+              <label><input type="checkbox" name="all" value="1" data-md-all> All {{ '{:,}'.format(total) }} matching</label>
+              <button type="button" class="md-link" data-md-clear hidden>Clear</button>
+              <span class="sep"></span>
+              <button type="submit" class="md-btn primary" data-md-edit>Edit…</button>
+              <details class="md-more">
+                <summary class="md-btn">More ▾</summary>
+                <div class="md-more-menu">
+                  <button type="submit" formaction="{{ url_for('manage.manage_apply') }}" name="action" value="reviewed">Mark reviewed</button>
+                  <button type="submit" formaction="{{ url_for('manage.manage_apply') }}" name="action" value="resuggest">Fill in from file names again…</button>
+                  <button type="submit" formaction="{{ url_for('manage.manage_apply') }}" name="action" value="link">Use another video’s details…</button>
+                  {% for a in plugin_actions('metadata_bulk') %}<button type="submit" formaction="{{ a.url }}">{{ a.label }}</button>{% endfor %}
+                </div>
+              </details>
+            </div>
+          {% endif %}
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/metadata.js') }}" defer></script>
+{% endblock %}

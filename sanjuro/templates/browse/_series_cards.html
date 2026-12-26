@@ -1,0 +1,3 @@
+{# Series cards alone, for a scroll request (a row's next six, All series' next page). #}
+{% from "browse/_cards.html" import series_cards %}
+{{ series_cards(cards, origin|default(none), remove_from=remove_from|default(none)) }}

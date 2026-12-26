@@ -1,0 +1,39 @@
+{#- Each installed plugin's license, and what it says it uses (web/browse/about.py): a card for each, its own row
+    first. -#}
+{% extends "layout.html" %}
+{% from "browse/_licenses.html" import back, fetched, icon, out, software as row %}
+
+{% block title %}Plugin licenses{% endblock %}
+
+{% block main %}
+  <main class="library ab-page">
+    {{ back() }}
+    <h1>Plugin licenses</h1>
+    <p class="ab-sub">Installed plugins, and what they use.</p>
+    <div class="ab-cards">
+      {% for p in plugins %}
+        <section class="ab-card" aria-labelledby="ab-{{ p.name }}">
+          <details class="ab-item ab-plugin">
+            <summary>
+              <span class="ab-name"><h2 id="ab-{{ p.name }}">{{ p.label }}</h2><span>Version {{ p.version }}</span></span>
+              <span class="ab-license">{{ p.license or 'Not stated' }}</span>{{ icon('M6 9l6 6 6-6', 18) }}
+            </summary>
+            <div class="ab-text">
+              {% if not p.license %}<p>{{ p.label }} doesn’t say what its license is.</p>
+              {% elif p.with_sanjuro %}<p>{{ p.label }} is licensed under the Apache License 2.0, as Sanjuro is.</p><p><a href="{{ url_for('browse.own_license') }}">Read the full license</a></p>
+              {% else %}
+                <p>{{ p.label }}’s license is {{ p.license }}.</p>
+                {% if p.license_url %}<p>{{ out(p.license_url) }}</p>{% endif %}
+                {{ fetched(url_for('browse.license_text', owner=p.name)) }}
+              {% endif %}
+            </div>
+          </details>
+          {% for item in p.uses %}{{ row(item) }}{% endfor %}
+        </section>
+      {% else %}
+        <p class="ab-sub">No plugins are installed.</p>
+      {% endfor %}
+    </div>
+  </main>
+  <script src="{{ url_for('static', filename='js/licenses.js') }}" defer></script>
+{% endblock %}

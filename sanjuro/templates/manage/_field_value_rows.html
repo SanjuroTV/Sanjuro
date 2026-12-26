@@ -1,0 +1,17 @@
+{# One page of a field's values, as rows; also the fragment the next page brings on scroll (pager.js). #}
+{% from "_macros.html" import csrf %}
+{% from "manage/_field_value_form.html" import value_form %}
+{% for value_id, value, count, links in rows %}
+  <tr>
+    <td><a href="{{ url_for('manage.metadata_list', f=field.key ~ ':' ~ value) }}">{{ value }}</a></td>
+    <td class="num">{{ '{:,}'.format(count) }}</td>
+    <td>
+      <form method="post" class="fv-split">
+        {{ csrf() }}<input type="hidden" name="value_id" value="{{ value_id }}">
+        <input class="inp" name="name" value="{{ value }}" aria-label="New name for {{ value }}" data-suggest="{{ field.key }}" autocomplete="off">
+        <button type="submit" class="md-btn small" name="action" value="rename">Save</button>
+      </form>
+    </td>
+    <td>{{ value_form(value_id, 'remove', 'Remove', confirm='Remove ' ~ value ~ ' from every video?') }}</td>
+  </tr>
+{% endfor %}

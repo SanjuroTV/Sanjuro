@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+{% block title %}Example{% endblock %}
+{% block main %}
+  <main class="library adm pl">
+    {{ page_head("Example", "Its settings.") }}
+    <form method="post" class="adm-panel">{{ csrf() }}<label>Greeting <input name="greeting" value="{{ greeting }}"></label><button type="submit" class="md-btn primary">Save</button></form>
+  </main>
+{% endblock %}

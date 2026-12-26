@@ -1,0 +1,43 @@
+{#- One row's panel on Library → Fields → Genres: `panel` from `web/manage/genres._panel`. -#}
+{% from "_macros.html" import csrf %}
+{% from "_genre_chips.html" import picker %}
+{% set more_href = url_for('manage.genres_page', open=opened, chips_after=panel.chips.next_cursor) if panel.chips is defined else '' %}
+{% if panel.kind == 'unmapped' %}
+  <form method="post" action="{{ url_for('manage.genres_page') }}" class="gn-form">
+    {{ csrf() }}
+    <input type="hidden" name="fold" value="{{ panel.key }}">
+    <p class="gn-label" id="gn-for-{{ panel.key }}">“{{ panel.term }}” becomes</p>
+    {{ picker('genre', 'id', panel.chips, panel.chosen, 'gn-for-' ~ panel.key, more_href) }}
+    <div class="gn-actions"><button type="submit" class="md-btn primary" name="action" value="map">Map</button></div>
+  </form>
+{% elif panel.kind == 'mapping' %}
+  <form method="post" action="{{ url_for('manage.genres_page') }}" class="gn-form">
+    {{ csrf() }}
+    {% if panel.key %}
+      <input type="hidden" name="fold" value="{{ panel.key }}">
+      <input type="hidden" name="term" value="{{ panel.term }}">
+    {% else %}
+      <div class="gn-field"><label for="gn-term">Term, as a provider or a backup says it</label><input id="gn-term" class="inp" name="term" required maxlength="255" autocomplete="off"></div>
+    {% endif %}
+    <p class="gn-label" id="gn-map-{{ panel.key or 'new' }}">{% if panel.key %}“{{ panel.term }}” becomes{% else %}Becomes{% endif %} <span class="cap-muted">· none ticked: left out</span></p>
+    {{ picker('genre', 'id', panel.chips, panel.chosen, 'gn-map-' ~ (panel.key or 'new'), more_href) }}
+    <div class="gn-actions">
+      <button type="submit" class="md-btn primary" name="action" value="mapping">Save</button>
+      {% if panel.key %}<button type="submit" class="md-btn ghost" name="action" value="delete_mapping">Delete the mapping</button>{% endif %}
+    </div>
+  </form>
+{% elif panel.kind == 'genre' %}
+  {% set row = panel.row %}
+  <form method="post" action="{{ url_for('manage.genres_page') }}" class="gn-form">
+    {{ csrf() }}
+    <input type="hidden" name="value_id" value="{{ row.id }}">
+    <div class="gn-field">
+      <label for="gn-name-{{ row.id }}">Rename</label>
+      <div class="gn-inline"><input id="gn-name-{{ row.id }}" class="inp" name="name" value="{{ row.value }}" required maxlength="255" aria-describedby="gn-name-d-{{ row.id }}"><button type="submit" class="md-btn primary" name="action" value="rename">Rename</button></div>
+      <p class="cap-muted" id="gn-name-d-{{ row.id }}">The old name maps to the new one. Another genre’s name merges the two.</p>
+    </div>
+    <div class="gn-actions">
+      <button type="submit" class="md-btn danger" name="action" value="remove" data-confirm="Remove “{{ row.value }}” from {{ '{:,}'.format(row.link_count) }} record{{ '' if row.link_count == 1 else 's' }}? Mappings to it go too.">Remove{% if row.link_count %} from {{ '{:,}'.format(row.link_count) }} record{{ '' if row.link_count == 1 else 's' }}{% endif %}</button>
+    </div>
+  </form>
+{% endif %}

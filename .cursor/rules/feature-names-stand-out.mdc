@@ -1,0 +1,28 @@
+---
+description: In running text on a page, the names of features, rows, settings, buttons and pages are bold, so they don't read as part of the sentence
+alwaysApply: true
+---
+
+# Feature names stand out
+
+Many of Sanjuro's names are ordinary words: For you, Because you liked, My List, Continue watching, Featured
+items, Background tasks, Not for me. In a sentence, nothing tells them apart from the words around them: "For
+you and Because you liked on Home are built from what each person rates" reads as a muddle. So wherever running
+text on a page names one, the name is bold.
+
+- **What counts:** the name of a feature, a row or shelf, a setting or switch, a button or menu item, a page or
+  tab, and a path to one (`<b>Library → Rows</b>`, `<b>Plugins › Manage</b>`, `<b>⋮ → Add to playlist</b>`). Bold
+  the whole path as one.
+- **Where:** sentences a person reads on a page (hints, panel descriptions, notices, empty states, dialogs), in
+  every template, the core's and plugins'.
+- **Not where the name already stands apart:** a heading, a button, a link's text, a label, a menu item, a tab, a
+  table cell that is only the name, `aria-label` and `title` (not shown as text), and template comments.
+- **Only names, as they're shown:** "Your **My List** and playlists stay": My List is the feature, playlists is
+  an ordinary word. "Its watch history" in lower case is a description, not the name; Watch history as the page
+  is **Watch history**.
+- **Use `<b>`.** In a string passed to a macro (`page_head`'s line), mark it `| safe`, and only for a literal
+  written in the template, never for anything built from data.
+- Text made in Python (flash messages, a plugin's `status` or `description`) is shown escaped, as plain text.
+  Phrase it so a name can't be misread, or move the sentence into the template. Don't add markup to those
+  strings: a plugin's text must stay plain.
+- New text follows this; a page's existing text is brought in line when that page is next changed.

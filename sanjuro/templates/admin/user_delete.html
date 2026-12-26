@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Delete {{ name }}{% endblock %}
+
+{% block main %}
+  <main class="md us" style="max-width:640px;margin:0 auto">
+    <p class="md-crumbs"><a href="{{ url_for('admin.users') }}">Users</a> · <a href="{{ url_for('admin.user_edit', user_id=user.id) }}">{{ name }}</a></p>
+    <div class="md-head"><div><h1>Delete {{ name }}?</h1><p class="md-sub">This can’t be undone.</p></div></div>
+    {% if error %}<div class="md-errors" role="alert"><p>{{ error }}</p></div>{% endif %}
+    <form method="post" class="us-card us-danger">
+      {{ csrf() }}
+      <p style="margin-top:0">Deleting removes the account and everything that belongs only to it:</p>
+      <ul>
+        <li>{{ owned }} playlist{{ '' if owned == 1 else 's' }}, including <b>My List</b></li>
+        <li>watch history for {{ watched }} video{{ '' if watched == 1 else 's' }}</li>
+      </ul>
+      <p>To keep these, leave the account disabled instead.</p>
+      <div class="fld"><div class="fld-head"><label for="confirm">Type <b>{{ name }}</b> to delete the account</label></div><input id="confirm" class="inp" name="confirm" autocomplete="off" required></div>
+      <div class="us-end"><a class="md-btn ghost" href="{{ url_for('admin.user_edit', user_id=user.id) }}">Keep it</a><button type="submit" class="md-btn danger solid">Delete {{ name }}</button></div>
+    </form>
+  </main>
+{% endblock %}

@@ -1,0 +1,37 @@
+---
+description: Every date and time shown is in the viewer's own time zone; UTC only when it's theirs, when theirs is unknown, or when explicitly specified
+alwaysApply: true
+---
+
+# Dates and times in the viewer's zone
+
+Anywhere a date or a time is shown to someone (a page, a fragment, a flash
+message, a status line, an email, an API client), it's in the viewer's own
+time zone. Never show UTC unless:
+
+- UTC is the viewer's zone, or
+- the viewer's zone is unknown (then the time says "UTC"), or
+- the design explicitly calls for another zone, and the text names it (the
+  captions settings' "Server time (PST)", the lookup budget "counted per day
+  (UTC)").
+
+How, on the web:
+
+- Times are stored as naive UTC (`utcnow()`). Show them through the `local`
+  template filter (`web/times.py`), never `strftime` on a stored value:
+  `{{ user.created_at | local('date') }}`, `{{ run.started_at | local }}`,
+  `{{ job.finished_at | local('when') }}`. Styles: `date`, `time`, `seconds`,
+  `datetime`, `datetime_seconds`, `short` ("Dec 5 14:05"), `when` ("Today
+  14:05"). In Python, `times.format_local(moment, style)`.
+- The viewer's zone comes from the `tz` cookie that `site.js` sets on every
+  page. Without it (a browser's first page) times are shown in UTC with a
+  "UTC" label, and `layout.html` reloads the page once the cookie is set.
+- A time of day set in the server's zone (the nightly captions window, the
+  featured rebuild) is shown converted: `times.server_clock(time)`, followed by
+  `times.zone_suffix()`.
+- "Today", "Yesterday" and day headings are decided in the viewer's zone too
+  (`times.now()`), not the server's.
+- The JSON API returns times as UTC ISO 8601 with a `Z`; the client shows them
+  in the device's zone.
+- Work that runs on the server (the nightly window, the featured day, daily
+  budgets) keeps the server's zone or UTC. This rule is about what's shown.

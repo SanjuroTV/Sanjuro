@@ -1,0 +1,4 @@
+{# One video in a table row of Use metadata from…: title, what it is, and its file. #}
+<td>{{ source.title }}</td>
+<td>{{ source.kind }}{% if source.year %} · {{ source.year }}{% endif %}{% if source.series_id %} · {{ series.get(source.series_id, '') }}{% if source.season_no or source.episode_no %} S{{ '%02d' % source.season_no }}E{{ '%02d' % source.episode_no }}{% endif %}{% endif %}</td>
+<td class="path">{{ source.file.path }}</td>

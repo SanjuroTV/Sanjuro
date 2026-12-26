@@ -1,0 +1,45 @@
+{% from "_macros.html" import csrf %}
+{# Query arguments take public ids (paths convert ids themselves). #}
+{% set target = {'video': video.id | public_id('video')} if video else {'series': series.id | public_id('series')} %}
+{% set name = video.title if video else series.title %}
+<form method="post" action="{{ url_for('browse.collection_pick') }}" class="picker" data-picker
+      data-url="{{ url_for('browse.collection_pick', side=side, **target) }}">
+  {{ csrf() }}
+  {% if video %}<input type="hidden" name="video" value="{{ video.id | public_id('video') }}">{% endif %}
+  {% if series %}<input type="hidden" name="series" value="{{ series.id | public_id('series') }}">{% endif %}
+  <input type="hidden" name="side" value="{{ side }}">
+  <header class="picker-head">
+    <h2>{{ 'Add to shelf' if side == 'library' else 'Add to playlist' }}</h2>
+    <p>{{ name }}</p>
+  </header>
+  {% if can_personal and can_library %}
+    <nav class="picker-sides" aria-label="Playlists or shelves" data-picker-sides>
+      <a href="{{ url_for('browse.collection_pick', side='personal', q=q, **target) }}" data-picker-side{% if side == 'personal' %} aria-current="page"{% endif %}>Playlists</a>
+      <a href="{{ url_for('browse.collection_pick', side='library', q=q, **target) }}" data-picker-side{% if side == 'library' %} aria-current="page"{% endif %}>Shelves</a>
+    </nav>
+  {% endif %}
+  <input name="q" type="search" value="{{ q }}" maxlength="255" autocomplete="off" placeholder="Weekend" aria-label="{{ 'Shelf' if side == 'library' else 'Playlist' }} name">
+  <p class="picker-status" data-picker-error role="alert"{% if not error %} hidden{% endif %}>{{ error or '' }}</p>
+  <div data-picker-results data-exact="{{ '1' if exact else '0' }}">
+    {% if choices %}
+      <div class="picker-list" role="listbox" aria-label="{{ 'Shelves' if side == 'library' else 'Playlists' }}">
+        {% for choice in choices %}
+          <label class="picker-choice{% if choice.added %} is-added{% endif %}">
+            <input type="radio" name="collection_id" value="{{ choice.collection.id | public_id('collection') }}"{% if choice.added %} disabled{% endif %}>
+            <span>{{ choice.collection.title }}</span>
+            {% if choice.added %}<span class="picker-note">Already added</span>{% endif %}
+          </label>
+        {% endfor %}
+      </div>
+    {% elif q %}
+      <p class="picker-hint">No matching {{ 'shelves' if side == 'library' else 'playlists' }}.</p>
+    {% endif %}
+    <p class="picker-hint" data-picker-hint{% if q and not exact %} hidden{% endif %}>
+      {%- if exact %}Select {{ q }}.{% else %}Select a {{ 'shelf' if side == 'library' else 'playlist' }}.{% endif -%}
+    </p>
+    <div class="picker-actions">
+      <a class="picker-cancel" href="{{ url_for('browse.watch', video_id=video.id) if video else url_for('browse.series_page', series_id=series.id) }}" data-picker-cancel>Cancel</a>
+      <button type="submit" data-picker-submit>{{ button }}</button>
+    </div>
+  </div>
+</form>

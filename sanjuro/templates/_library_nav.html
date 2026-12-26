@@ -1,0 +1,30 @@
+{#- The Library area's sidebar (`web/library_nav.py`), from `nav`. Beside the page from 1021 px. At 1020 px and
+    below it folds into a menu above the page that names the page you're on; on phones (760 px and below) that menu
+    lists the tablet-and-up pages last, under "Best on a larger screen". A <details>, so it opens without script. -#}
+{% macro nav_links(nav, phone=false) -%}
+  {% for label, items in nav.groups %}
+    {% set shown = items | rejectattr('wide') | list if phone else items %}
+    {% if shown %}
+      <p class="lib-group">{{ label }}</p>
+      {% for item in shown %}
+        <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+      {% endfor %}
+    {% endif %}
+  {% endfor %}
+  {% if phone and nav.wide %}
+    <p class="lib-group">Best on a larger screen</p>
+    {% for item in nav.wide %}
+      <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+  {% endif %}
+{%- endmacro %}
+
+<nav class="lib-side" aria-label="Library">
+  <p class="lib-title">Library</p>
+  {{ nav_links(nav) }}
+</nav>
+<details class="lib-menu" data-lib-menu>
+  <summary><span class="lib-menu-area">Library</span><span class="lib-menu-sep" aria-hidden="true">›</span><span class="lib-menu-here">{{ nav.current_label }}</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+  <nav class="lib-menu-list lib-menu-tablet" aria-label="Library">{{ nav_links(nav) }}</nav>
+  <nav class="lib-menu-list lib-menu-phone" aria-label="Library">{{ nav_links(nav, phone=true) }}</nav>
+</details>

@@ -1,0 +1,3 @@
+{# One page of your collections' cards; also the fragment the next page brings on scroll (pager.js). #}
+{% from "browse/_cards.html" import collection_card %}
+{% for card in cards %}{{ collection_card(card) }}{% endfor %}

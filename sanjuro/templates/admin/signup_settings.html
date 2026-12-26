@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "admin/_users.html" import blind_warning %}
+
+{% block title %}Sign-up{% endblock %}
+
+{% block main %}
+  <main class="adm">
+    <header class="adm-head"><div><h1>Sign-up</h1><p class="adm-sub">Whether people can create their own accounts on this server.</p></div></header>
+    {{ blind_warning(blind) }}
+
+    <form method="post" class="adm-panel">
+      {{ csrf() }}
+      <fieldset class="admin-choices">
+        <legend>New accounts</legend>
+        <label class="admin-choice"><input type="radio" name="mode" value="closed"{% if not signup %} checked{% endif %}><span><b>Closed</b><span>Nobody can create an account. You add people in Users and give them a password.</span></span></label>
+        <label class="admin-choice"><input type="radio" name="mode" value="open"{% if signup %} checked{% endif %}><span><b>Open</b><span>Anyone who can reach this server can create an account from the sign-in page.</span></span></label>
+      </fieldset>
+      <div class="admin-row">
+        <label for="signup-role">New accounts get the role</label>
+        <select class="md-select" id="signup-role" name="role">
+          {% for r in roles %}<option value="{{ r.name }}"{% if r.name == signup_role %} selected{% endif %}>{{ r.name | capitalize }}</option>{% endfor %}
+        </select>
+        <a class="md-link" href="{{ url_for('admin.roles_page') }}">What each role can do</a>
+      </div>
+      <p class="admin-note">While it’s closed, the sign-in page has no Create account tab, and going to the sign-up page says to ask an admin.</p>
+      <div class="admin-end"><button type="submit" class="md-btn primary">Save</button></div>
+    </form>
+
+    <section class="adm-panel" aria-labelledby="add">
+      <header><h2 id="add">Adding someone yourself</h2><a class="md-btn" href="{{ url_for('admin.user_new') }}">Add user</a></header>
+      <p class="adm-sub">Works whether sign-up is open or closed.</p>
+    </section>
+  </main>
+{% endblock %}

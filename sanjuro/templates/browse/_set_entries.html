@@ -1,0 +1,16 @@
+{#- A set's entries on its page (`pages/collection.set_entries`): items of the list on the right, as the watch
+    page's Up next. `start` is how many the list already shows, so the numbers run on; `highlight` is the public
+    id of the video the page's Play opens. A series entry opens its series page. -#}
+{% from "browse/_cards.html" import episode_code %}
+{% from "browse/_watch_bar.html" import playlist_item %}
+{% for entry in entries %}
+  {% set n = (start or 0) + loop.index %}
+  {% if entry.kind == 'video' %}
+    {% set card = entry.card %}
+    {{ playlist_item(card, url_for('browse.watch', video_id=card.id, **{'in': context}), n, episode_code(card) or card.year or '', current=card.id == highlight) }}
+  {% elif entry.kind == 'series' %}
+    {% set card = entry.card %}
+    {% set episodes = card.episodes ~ ' episode' ~ ('' if card.episodes == 1 else 's') %}
+    <li><a href="{{ url_for('browse.series_page', series_id=card.id, **({'from': series_origin} if series_origin else {})) }}"><span class="pos">{{ n }}</span><span class="thumb">{% if card.image.still %}<img src="{{ card.image.still }}" alt="" loading="lazy">{% endif %}</span><span class="item-text"><span class="item-title">{{ card.title }}</span><span class="item-sub">Series · {{ episodes }}</span></span></a></li>
+  {% endif %}
+{% endfor %}

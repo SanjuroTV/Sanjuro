@@ -1,0 +1,163 @@
+{#- Library → Plugins → Manage. Installed plugins in one panel, a row each, divided by lines; then Not installed in
+    another. A row: the switch, the name and its lines, then Settings, Uninstall… or Install… (never both) and the
+    chevron that opens its details, all 44 px. The details open by animating their height (`data-disclosure`,
+    site.js); without script the chevron opens the page with `?about=<name>`.
+    Desktops and tablets: as above. Phones (760 px and below): a row keeps the switch, the name, its status and the
+    chevron; the description and the actions move into its details, as buttons with words. The dialogs are sheets
+    from the bottom on phones (`.form-dialog`). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+{% from "_plugins.html" import install_dialog, kind_icon, uninstall_dialog %}
+
+{% block title %}Plugins{% endblock %}
+
+{% macro gear() -%}
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+{%- endmacro %}
+{% macro trash() -%}
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+{%- endmacro %}
+{% macro install_icon() -%}
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></svg>
+{%- endmacro %}
+{% macro chevron() -%}
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+{%- endmacro %}
+
+{#- One plugin: its row and its details. `open`: its details are shown (`?about=<name>`). -#}
+{% macro row(p, open) -%}
+  {% set on = p.state == 'enabled' %}
+  {% set installed = p.state != 'available' %}
+  {% set again = p.state == 'reapprove' %}
+  <li class="pl-row{% if installed and not on %} is-off{% endif %}">
+    <div class="pl-head">
+      {% if installed and not again %}
+        <form method="post" action="{{ url_for('admin.plugin_change', name=p.name) }}" class="pl-toggle">
+          {{ csrf() }}
+          <input type="hidden" name="action" value="{{ 'disable' if on else 'enable' }}">
+          <input type="checkbox" class="cap-switch" role="switch" aria-label="{{ p.label }}"{% if on %} checked{% endif %} onchange="this.form.requestSubmit()">
+          <noscript><button type="submit" class="md-btn small">{{ 'Turn off' if on else 'Turn on' }}</button></noscript>
+        </form>
+      {% else %}
+        <span class="pl-toggle" aria-hidden="true"></span>
+      {% endif %}
+      <div class="pl-text">
+        <h3 id="pl-{{ p.name }}">{% if on and p.home_url %}<a href="{{ p.home_url }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}</h3>
+        <p class="pl-desc">{{ p.description }}</p>
+        {% if installed %}
+          <p class="pl-status">
+            {%- if again %}<span class="pl-warn">Off: a new version needs more than was approved.</span>
+            {%- elif not on %}Off{% if p.status %} · {{ p.status }}{% endif %}
+            {%- else %}{{ p.status or 'On' }}{% if p.warning %} · <span class="pl-warn">{{ p.warning }}</span>{% endif %}{% endif -%}
+            {%- if p.problem %} · <span class="pl-warn">{{ p.problem.what | capitalize }} {{ p.problem.at | local('when') }}{% if p.problem.detail %}: {{ p.problem.detail }}{% endif %}</span>{% endif -%}
+            {%- for s in p.stuck %} · <span class="pl-warn"><b>{{ s.label }}</b> may be stuck: no progress since {{ s.since | local('when') }}. Restarting the server starts it again.</span>{% endfor -%}
+          </p>
+        {% endif %}
+      </div>
+      <div class="pl-icons">
+        {% if not installed or not p.has_settings %}
+          <span class="pl-gap" aria-hidden="true"></span>
+        {% elif p.settings_url %}
+          <a class="pl-icon" href="{{ p.settings_url }}" aria-label="{{ p.label }} settings" title="Settings">{{ gear() }}</a>
+        {% else %}
+          <button type="button" class="pl-icon" disabled aria-label="{{ p.label }} settings, once it’s on" title="Settings, once it’s on">{{ gear() }}</button>
+        {% endif %}
+        {% if again %}
+          <a class="pl-icon is-install" href="{{ url_for('admin.plugins_page', install=p.name) }}" data-open-dialog="install-{{ p.name }}" aria-label="Review {{ p.label }}…" title="Review…">{{ install_icon() }}</a>
+        {% elif installed %}
+          <a class="pl-icon is-danger" href="{{ url_for('admin.plugins_page', uninstall=p.name) }}" data-open-dialog="uninstall-{{ p.name }}" aria-label="Uninstall {{ p.label }}…" title="Uninstall…">{{ trash() }}</a>
+        {% else %}
+          <a class="pl-icon is-install" href="{{ url_for('admin.plugins_page', install=p.name) }}" data-open-dialog="install-{{ p.name }}" aria-label="Install {{ p.label }}…" title="Install…">{{ install_icon() }}</a>
+        {% endif %}
+        <a class="pl-icon pl-more" href="{{ url_for('admin.plugins_page', about=None if open else p.name) }}" data-disclosure="about-{{ p.name }}" role="button" aria-controls="about-{{ p.name }}" aria-expanded="{{ 'true' if open else 'false' }}" aria-label="Details for {{ p.label }}" title="Details">{{ chevron() }}</a>
+      </div>
+    </div>
+    <div class="pl-about" id="about-{{ p.name }}" data-open="{{ 'true' if open else 'false' }}"{% if not open %} inert{% endif %}>
+      <div class="pl-about-in">
+        <div class="pl-about-body">
+          <p class="pl-about-desc">{{ p.description }}</p>
+          <p class="pl-meta">Version {{ p.version }}{% if p.bundled %}, bundled with Sanjuro{% endif %} · {% if p.license %}{{ p.license }} license{% else %}<span class="pl-warn">Doesn’t say what its license is</span>{% endif %}
+            {%- if p.installed and p.installed[0] %} · Installed {{ p.installed[0] | local('date') }}{% if p.installed[1] %} by {{ p.installed[1] }}{% endif %}{% endif %}</p>
+          <ul class="pl-sum" aria-label="What it uses">
+            {%- for group, text in p.summary %}<li>{{ kind_icon(group) }}<span>{{ text }}</span></li>{% endfor -%}
+          </ul>
+          <div class="pl-about-actions">
+            {% if installed and p.has_settings %}
+              {% if p.settings_url %}<a class="md-btn" href="{{ p.settings_url }}">{{ gear() }}Settings</a>
+              {% else %}<button type="button" class="md-btn" disabled>{{ gear() }}Settings</button>{% endif %}
+            {% endif %}
+            {% if again %}
+              <a class="md-btn" href="{{ url_for('admin.plugins_page', install=p.name) }}" data-open-dialog="install-{{ p.name }}">{{ install_icon() }}Review…</a>
+            {% elif installed %}
+              <a class="md-btn pl-danger" href="{{ url_for('admin.plugins_page', uninstall=p.name) }}" data-open-dialog="uninstall-{{ p.name }}">{{ trash() }}Uninstall…</a>
+            {% else %}
+              <a class="md-btn" href="{{ url_for('admin.plugins_page', install=p.name) }}" data-open-dialog="install-{{ p.name }}">{{ install_icon() }}Install…</a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </li>
+{%- endmacro %}
+
+{% block main %}
+  <main class="library adm pl">
+    {{ page_head("Plugins", "Features that run beside the library. Turning one off hides its pages and stops its work; what it found stays until it’s uninstalled.") }}
+
+    {% if installed %}
+      <section class="adm-panel pl-panel" aria-labelledby="pl-installed-h">
+        <h2 id="pl-installed-h" class="sr-only">Installed</h2>
+        <ul class="pl-list">
+          {% for p in installed %}{{ row(p, about == p.name) }}{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    {% if available %}
+      <h2 class="pl-sub" id="pl-available-h">Not installed</h2>
+      <section class="adm-panel pl-panel" aria-labelledby="pl-available-h">
+        <ul class="pl-list">
+          {% for p in available %}{{ row(p, about == p.name) }}{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('admin.plugins_schedule') }}" class="adm-panel pl-schedule" id="schedule" aria-labelledby="schedule-h" data-autosave>
+      {{ csrf() }}
+      <header><div>
+        <h2 id="schedule-h">Background tasks</h2>
+        <p class="adm-sub">Background work will be performed in this time window, server time ({{ tz }}), at low priority. Heavy tasks, such as those that read whole videos, take turns.</p>
+        {% if not background_answers %}<p class="pl-status"><span class="pl-warn">Background work isn’t running right now. It’s started again by itself, usually within a minute.</span></p>{% endif %}
+        {% for s in stuck %}<p class="pl-status"><span class="pl-warn"><b>{{ s.label }}</b> may be stuck: no progress since {{ s.since | local('when') }}. Restarting the server starts it again.</span></p>{% endfor %}
+      </div></header>
+      <div class="cap-window">
+        <div class="cap-field"><label for="pl-start">Every night from</label><input class="inp" type="time" id="pl-start" name="start" value="{{ '%02d:%02d' % (schedule.window[0].hour, schedule.window[0].minute) }}" required></div>
+        <div class="cap-field"><label for="pl-end">until</label><input class="inp" type="time" id="pl-end" name="end" value="{{ '%02d:%02d' % (schedule.window[1].hour, schedule.window[1].minute) }}" required></div>
+      </div>
+      <div class="cap-field cap-switch-sub">
+        <label for="pl-heavy">Heavy tasks at once</label>
+        <select class="inp" id="pl-heavy" name="heavy" aria-describedby="pl-heavy-d">
+          {% for n in heavy_choices %}<option value="{{ n }}"{% if n == heavy %} selected{% endif %}>{{ n }}</option>{% endfor %}
+        </select>
+        <p class="adm-sub" id="pl-heavy-d">With 1, one heavy task runs at a time and the others wait their turn. 2 finishes sooner on a server with cores to spare.</p>
+      </div>
+      <div class="cap-switch-row cap-switch-sub">
+        <div>
+          <p class="cap-switch-label" id="pl-idle-h">Also during the day while nobody is watching</p>
+          <p class="adm-sub" id="pl-idle-d">Work stops within seconds when someone presses play, and starts again once nothing has played for 10 minutes.</p>
+        </div>
+        <input type="checkbox" class="cap-switch" role="switch" name="idle" value="1"{% if schedule.idle %} checked{% endif %} aria-labelledby="pl-idle-h" aria-describedby="pl-idle-d">
+      </div>
+      <noscript><div class="bk-actions"><button type="submit" class="md-btn primary">Save</button></div></noscript>
+    </form>
+
+    {% if not installed and not available %}
+      <section class="adm-panel"><p class="adm-sub">No plugins are on this server.</p></section>
+    {% endif %}
+
+    {% for p in available + installed %}
+      {% if p.state in ('available', 'reapprove') %}{{ install_dialog(p, open=request.args.get('install') == p.name) }}{% endif %}
+      {% if p.state != 'available' %}{{ uninstall_dialog(p, open=request.args.get('uninstall') == p.name) }}{% endif %}
+    {% endfor %}
+  </main>
+{% endblock %}

@@ -1,0 +1,17 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Delete {{ field.label }}{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    <h1>Delete {{ field.label }}?</h1>
+    <p>{{ usage }} video{{ '' if usage == 1 else 's' }} have a {{ field.label }} value. Deleting the field removes those values. Smart playlists, smart shelves and import rules that use it will stop matching on it.</p>
+    <form method="post" class="inline">
+      {{ csrf() }}
+      <button type="submit" class="danger-button">Delete {{ field.label }}</button>
+      <a href="{{ url_for('manage.fields') }}">Cancel</a>
+    </form>
+  </main>
+{% endblock %}

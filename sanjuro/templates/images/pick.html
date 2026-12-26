@@ -1,0 +1,86 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{# Choose a frame: scrub, step or zoom through the video, crop to the shape, save.
+   Frames come from the server (`library.frame`), so every file works, whatever the browser can play,
+   and the saved image is grabbed from the same time. #}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Choose a frame · {{ target }}{% endblock %}
+
+{% block main %}
+  {% set code = video | episode_code %}
+  <main class="library frame-picker" data-picker
+        data-frame-url="{{ url_for('browse.frame', video_id=video.id, **({'s': frame_shape} if frame_shape else {})) }}"
+        data-info-url="{{ url_for('browse.frame_info', video_id=video.id) }}"
+        data-duration="{{ duration }}" data-start="{{ start }}">
+    <p class="crumbs"><a href="{{ back }}">{{ target }}</a> · Image</p>
+    <h1>Choose a frame</h1>
+    <p class="hint">From <strong>{{ video.title }}</strong>{% if code %} · {{ code }}{% endif %}{% if again %} · <a href="{{ again }}">Another video</a>{% endif %}</p>
+    <noscript><div class="errors"><p>Choosing a frame needs JavaScript.</p></div></noscript>
+    <form method="post" action="{{ action }}" class="picker-form" data-picker-form>
+      {{ csrf() }}
+      <input type="hidden" name="video" value="{{ video.id | public_id('video') }}">
+      <input type="hidden" name="t" value="{{ start }}" data-field="t">
+      {% for key in ('x', 'y', 'w', 'h') %}<input type="hidden" name="{{ key }}" data-field="{{ key }}">{% endfor %}
+      {% if shapes | length > 1 %}
+        <div class="shape-switch" role="radiogroup" aria-label="Shape">
+          {% for s in shapes %}
+            <label><input type="radio" name="shape" value="{{ s }}" data-shape{% if s == shape %} checked{% endif %}> {{ 'Still · 16:9' if s == 'still' else 'Poster · 2:3' }}</label>
+          {% endfor %}
+        </div>
+      {% else %}
+        <input type="hidden" name="shape" value="{{ shape }}" data-shape checked>
+      {% endif %}
+
+      <div class="picker-cols">
+        <div class="picker-main">
+          <div class="picker-stage" data-stage>
+            <img alt="The frame at the chosen time" data-frame>
+            <div class="picker-window" data-window tabindex="0" aria-label="Crop. The arrow keys move it."></div>
+            <span class="picker-loading" data-loading hidden>Loading…</span>
+          </div>
+          <div class="picker-under">
+            <label data-trim-row hidden><input type="checkbox" data-trim checked> Trim black bars</label>
+            <span data-drag-hint hidden>Drag the box, or click where it should go.</span>
+          </div>
+          <div class="picker-scrub">
+            <input type="range" min="0" max="{{ duration }}" step="0.1" value="{{ start }}" data-scrub aria-label="Position in the video">
+            <input class="picker-time" data-time aria-label="Time, as hours:minutes:seconds" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="picker-steps" role="group" aria-label="Step">
+            <button type="button" data-seconds="-10">−10 s</button>
+            <button type="button" data-seconds="-1">−1 s</button>
+            <button type="button" data-frames="-1" title="Comma">−1 frame</button>
+            <span class="gap"></span>
+            <button type="button" data-frames="1" title="Full stop">+1 frame</button>
+            <button type="button" data-seconds="1">+1 s</button>
+            <button type="button" data-seconds="10">+10 s</button>
+          </div>
+          <div class="picker-strip-head">
+            <span data-range></span>
+            <span class="picker-zoom">
+              <button type="button" class="link" data-zoom="out">Zoom out</button>
+              <button type="button" class="link" data-zoom="in">Zoom in around this frame</button>
+            </span>
+          </div>
+          <ol class="picker-strip" data-strip aria-label="Frames across this stretch of the video"></ol>
+        </div>
+
+        <aside class="picker-side" aria-label="Preview">
+          <h2>Preview</h2>
+          <div class="picker-preview shape-still" data-preview="still" data-for="still"></div>
+          <p class="picker-label" data-for="still">Card</p>
+          <div class="picker-preview shape-wide" data-preview="wide" data-for="still"></div>
+          <p class="picker-label" data-for="still">Featured header</p>
+          <div class="picker-preview shape-poster" data-preview="poster" data-for="poster" hidden></div>
+          <p class="picker-label" data-for="poster" hidden>Poster card</p>
+          <div class="picker-save">
+            <button type="submit" data-save>Use this frame</button>
+            <a href="{{ back }}">Cancel</a>
+          </div>
+        </aside>
+      </div>
+    </form>
+  </main>
+  <script src="{{ url_for('static', filename='js/frame-picker.js') }}" defer></script>
+{% endblock %}

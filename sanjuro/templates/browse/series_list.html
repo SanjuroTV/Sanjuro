@@ -1,0 +1,54 @@
+{# Series: the day's featured series, then the rows library editors arranged (Recently added, library
+   collections, genres and Everything else). A row starts with six series and loads the next six at its end;
+   further genre rows load where Every other genre ends. The whole catalog is /series/all. #}
+{% extends "layout.html" %}
+{% from "browse/_macros.html" import nothing_yet, showcase_head %}
+
+{% block title %}Series{% endblock %}
+
+{% block main %}
+  <main class="library">
+    {{ showcase_head('Series', 'series', cards=showcase) }}
+    {% if showcase %}
+      {#- The day's picks this person hasn't started; none when they've started them all. -#}
+      {% if showcase.featured %}
+        <section class="feature" data-feature aria-roledescription="carousel" aria-label="Series">
+          {% for show in showcase.featured %}
+            <a class="feature-slide" data-slide href="{{ url_for('browse.series_page', series_id=show.id) }}"{% if not loop.first %} hidden{% endif %}>
+              <span class="feature-frame">{% if show.image.wide %}<img src="{{ show.image.wide }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}">{% endif %}</span>
+              <span class="feature-copy">
+                {% set size = show.title | title_size %}
+                <span class="feature-title{% if size %} is-{{ size }}{% endif %}">{{ show.title }}</span>
+                <span class="feature-meta">{{ show.episodes }} episode{{ '' if show.episodes == 1 else 's' }}</span>
+                {% if show.description %}<span class="feature-desc">{{ show.description }}</span>{% endif %}
+              </span>
+            </a>
+          {% endfor %}
+          {% if showcase.featured | length > 1 %}
+            {#- Breadcrumbs: a dash per slide, the current one longer and filling until the next (movies.js). -#}
+            <div class="feature-nav" role="tablist" data-trail hidden aria-label="Series">
+              {% for show in showcase.featured %}
+                <button type="button" role="tab" data-crumb aria-label="{{ show.title }}" title="{{ show.title }}" aria-selected="{{ 'true' if loop.first else 'false' }}"><span><i></i></span></button>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </section>
+        <noscript><style>.feature-slide[hidden] { display: block; margin-top: 16px; }</style></noscript>
+      {% endif %}
+      {% with shelves=showcase.rows[:showcase.more_at] %}
+        {% include "browse/_series_rows.html" %}
+      {% endwith %}
+      {% if showcase.more %}
+        <div data-shelf-more data-url="{{ url_for('browse.series_shelves') }}" data-cursor="{{ showcase.more }}"></div>
+      {% endif %}
+      {% with shelves=showcase.rows[showcase.more_at:] %}
+        {% include "browse/_series_rows.html" %}
+      {% endwith %}
+    {% else %}
+      {{ nothing_yet('No series yet.', 'Series') }}
+    {% endif %}
+  </main>
+  {% if showcase %}
+    <script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{#- What everyone but admins sees while an admin has switched an outage on (`sanjuro._outage`): the admin's message,
+    if any, and for someone not signed in, the way in for admins. Its picture follows the page's theme: by day in Light,
+    by night in Dark, and on System whichever the device is in. -#}
+{% extends "base.html" %}
+
+{% block theme_color %}#f3eee5{% endblock %}
+
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/outage.css') }}">
+{% endblock %}
+
+{% block title %}Resting{% endblock %}
+
+{% block body %}
+  {% set theme = page_theme() %}
+  {% set day = url_for('static', filename='images/outage/resting-day.jpg') %}
+  {% set night = url_for('static', filename='images/outage/resting-night.jpg') %}
+  <main class="outage">
+    <section class="outage-card" aria-labelledby="outage-h">
+      <picture class="outage-picture">
+        {%- if theme == 'system' %}<source media="(prefers-color-scheme: dark)" srcset="{{ night }}">{% endif -%}
+        <img src="{{ night if theme == 'dark' else day }}" width="1240" height="560" alt="A samurai asleep against a go board, his sword resting on his shoulder">
+      </picture>
+      <div class="outage-text">
+        <h1 id="outage-h"><span class="outage-brand">Sanjuro</span> is resting.</h1>
+        <p class="outage-lede">An admin has taken the server offline for a while. Come back later: everything you were watching is where you left it.</p>
+        {% if message %}
+          <div class="outage-message">
+            <span>From your admin</span>
+            <p>{{ message }}</p>
+          </div>
+        {% endif %}
+        {% if admins_sign_in %}<a class="outage-sign-in" href="{{ url_for('auth.login') }}">Admins: sign in</a>{% endif %}
+      </div>
+    </section>
+  </main>
+{% endblock %}

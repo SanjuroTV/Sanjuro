@@ -1,0 +1,58 @@
+{# Shared pieces of the welcome pages. #}
+{% from "_macros.html" import csrf %}
+
+{% macro head(kind, title) -%}
+  <div class="welcome-head"><span class="welcome-dot is-{{ kind }}" aria-hidden="true">{{ '✓' if kind == 'ok' else '!' }}</span><div><h1>{{ title }}</h1>{% if caller %}<p>{{ caller() }}</p>{% endif %}</div></div>
+{%- endmacro %}
+
+{% macro error(message) -%}
+  {% if message %}<p class="welcome-error" role="alert">{{ message }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro rows(items, label) -%}
+  <ul class="welcome-rows" aria-label="{{ label }}">
+    {% for name, value in items %}<li><b>{{ name }}</b><span>{{ value }}</span></li>{% endfor %}
+  </ul>
+{%- endmacro %}
+
+{# A button that posts, looking like a link: Choose another file, Go to Home anyway. #}
+{% macro link_button(url, text) -%}
+  <form method="post" action="{{ url }}" class="welcome-link">{{ csrf() }}<button type="submit" class="is-link">{{ text }}</button></form>
+{%- endmacro %}
+
+{% macro go_home(text="Go to Home", link=false) -%}
+  {% if link %}{{ link_button(url_for('welcome.done'), text) }}{% else %}<form method="post" action="{{ url_for('welcome.done') }}">{{ csrf() }}<button type="submit">{{ text }}</button></form>{% endif %}
+{%- endmacro %}
+
+{% macro look_again() -%}
+  <form method="post" action="{{ url_for('welcome.look_again') }}">{{ csrf() }}<button type="submit">Look again</button></form>
+{%- endmacro %}
+
+{# The first scan, followed by welcome.js while it runs (without script, the page reloads itself). #}
+{% macro scanning(files, title, note) -%}
+  <div class="welcome-box" role="status" data-welcome-live="{{ files.state }}">
+    <p class="welcome-scan"><b>{{ title }}</b><span>{% if files.seen %}{{ '{:,}'.format(files.seen) }} file{{ '' if files.seen == 1 else 's' }} so far{% endif %}</span></p>
+    <div class="welcome-bar is-busy" aria-hidden="true"><i></i></div>
+    <p class="hint">{{ note }}</p>
+  </div>
+{%- endmacro %}
+
+{# What's wrong with the media folder or its scan: `(title, line, what to check)`. #}
+{% macro trouble_title(state) -%}
+  {{ {'missing': 'Sanjuro can’t find your media folder', 'unreadable': 'Sanjuro can’t open your media folder', 'empty': 'No videos in your media folder'}.get(state, 'Sanjuro didn’t finish looking for your videos') }}
+{%- endmacro %}
+
+{% macro trouble_line(files) -%}
+  {{ {'missing': 'It isn’t there.', 'unreadable': 'The server isn’t allowed to read it.', 'empty': 'Sanjuro looked, and there’s nothing there it can play.'}.get(files.state, files.error or 'The scan stopped before the end.') }}
+{%- endmacro %}
+
+{% macro trouble_check(state) -%}
+  {% if state == 'missing' %}Is the folder with your videos connected to this server? If it’s on another drive or a network share, is that connected?
+  {%- elif state == 'unreadable' %}Can the user Sanjuro runs as read the folder and what’s in it? In the container that’s user 1000.
+  {%- elif state == 'empty' %}Is the folder with your videos the one connected to this server? If it’s on another drive or a network share, is that connected?{% endif %}
+{%- endmacro %}
+
+{% macro check_box(state) -%}
+  {% set text = trouble_check(state) | trim %}
+  {% if text %}<div class="welcome-box is-warn"><b>What to check</b><p>{{ text }}</p></div>{% endif %}
+{%- endmacro %}

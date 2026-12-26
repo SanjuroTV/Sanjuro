@@ -1,0 +1,2 @@
+{# One page of Unplayable files' rows; also the fragment the next page brings on scroll (pager.js). #}
+{% for f in files %}<tr><td class="path">{{ f.path }}</td><td>{{ f.reason }}</td></tr>{% endfor %}

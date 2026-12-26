@@ -1,0 +1,10 @@
+{#- Needs review's guessed series: a page of rows, then Show more. Served alone by Show more (`?part=series`). -#}
+{% from "_macros.html" import csrf %}
+{% from "manage/_review_more.html" import more, mark_reviewed %}
+{% for g in section.groups %}
+  <li><div class="rv-row">
+    <span><a href="{{ url_for('manage.metadata_list', review=g.id) }}"><b>{{ titles.get(g.series_id) or 'A guessed series' }}</b></a> · {{ '{:,}'.format(g.videos) }} video{{ '' if g.videos == 1 else 's' }}</span>
+    {{ mark_reviewed(g) }}
+  </div><p class="rv-error" data-rv-error role="status"></p></li>
+{% endfor %}
+{{ more(section, cap) }}

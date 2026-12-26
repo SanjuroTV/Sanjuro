@@ -1,0 +1,3 @@
+{# One page of My List's cards; also the fragment the next page brings on scroll (pager.js). #}
+{% from "browse/_cards.html" import entry_card %}
+{% for entry in entries %}{{ entry_card(entry, collection, origin='c' ~ collection, my_list=true) }}{% endfor %}

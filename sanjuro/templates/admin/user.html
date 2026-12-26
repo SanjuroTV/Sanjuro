@@ -1,0 +1,148 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_macros.html" import av, role_chip, when %}
+{% from "browse/_profiles.html" import crop_dialog, delete_dialog, profile_avatar, profile_dialog %}
+
+{% block title %}{{ name }}{% endblock %}
+
+{% macro kept(name, fallback) -%}{{ form[name] if form and name in form else (fallback if fallback is not none else '') }}{%- endmacro %}
+
+{% block main %}
+  {% set chosen = (form.get('role') | int) if form and form.get('role') else user.role_id %}
+  {% set role = (roles | selectattr('id', 'equalto', chosen) | first) or user.role %}
+  <main class="md us">
+    <p class="md-crumbs"><a href="{{ url_for('admin.users') }}">Users</a></p>
+    <div class="md-head">
+      <div class="us-who">{{ av(name, true) }}<span><h1 style="margin:0">{{ name }}</h1><p class="md-sub" style="margin:2px 0 0">{{ role_chip(user.role) }} · joined {{ user.created_at | local('date') }} · {{ 'last signed in ' ~ when(user.last_login_at) if user.last_login_at else 'never signed in' }}{% if not user.is_active %} · <span class="us-state off">Disabled</span>{% endif %}</p></span></div>
+    </div>
+    {% if errors %}<div class="md-errors" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if made_up %}
+      <div class="md-notice" role="status"><b>New password for {{ name }}:</b> <span class="md-mono" style="font-size:1rem">{{ made_up }}</span><br>It won’t be shown again. Tell them, and they can change it from their account.</div>
+    {% endif %}
+
+    <div class="us-grid">
+      <div>
+        <form method="post" id="user-form">
+          {{ csrf() }}
+          <section class="us-card" aria-labelledby="u-details">
+            <h2 id="u-details">Details</h2>
+            <div class="fld-row">
+              <div class="fld"><div class="fld-head"><label for="em">Email</label><span class="state">how they sign in</span></div><input id="em" class="inp" name="email" type="email" required value="{{ kept('email', user.email) }}"></div>
+            </div>
+          </section>
+          <section class="us-card" aria-labelledby="u-role">
+            <h2 id="u-role">Role</h2>
+            <p class="md-sub">The role sets what they can do. Admins can do everything in Library, including users and backups.{% if me %} You can’t take away your own admin role.{% endif %}</p>
+            <div class="us-cards">
+              {% for r in roles %}
+                {% set n = role_has[r.id] | length %}
+                <label class="us-pick"><b><input type="radio" name="role" value="{{ r.id }}"{% if r.id == chosen %} checked{% endif %}{% if me and not r.is_superuser %} disabled{% endif %}> {{ r.name | capitalize }}</b>
+                  <span>{% if r.is_superuser %}Everything.{% elif n %}What the {{ r.name | capitalize }} role allows: {{ n }} permission{{ '' if n == 1 else 's' }}.{% else %}What the {{ r.name | capitalize }} role allows: <a class="md-link" href="{{ url_for('admin.roles_page') }}">nothing yet</a>.{% endif %}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </section>
+          <section class="us-card" aria-labelledby="u-perms">
+            <h2 id="u-perms">Permissions</h2>
+            {% if role.is_superuser %}
+              <p class="md-sub">Admins can do everything, so there’s nothing to add here.</p>
+            {% else %}
+              <p class="md-sub">What the role gives, plus anything you give {{ name }} on top. Use this for one-off exceptions; for everyone, <a class="md-link" href="{{ url_for('admin.roles_page') }}">change the role</a>.</p>
+              {% set wanted = form.getlist('extra') if form else extra %}
+              <table class="us-perm">
+                <thead><tr><th>Permission</th><th class="c">From the {{ role.name | capitalize }} role</th><th class="c">Just for {{ name }}</th></tr></thead>
+                <tbody>
+                  {% for group, rows in groups %}
+                    <tr class="group"><td colspan="3">{{ group }}</td></tr>
+                    {% for code, label, hint in rows %}
+                      <tr>
+                        <td><b>{{ label }}</b>{% if hint %}<small>{{ hint }}</small>{% endif %}</td>
+                        <td class="c"><input type="checkbox" disabled{% if code in role_has[role.id] %} checked{% endif %} aria-label="From the role: {{ label }}"></td>
+                        <td class="c"><input type="checkbox" name="extra" value="{{ code }}"{% if code in wanted %} checked{% endif %} aria-label="Give {{ name }}: {{ label }}"></td>
+                      </tr>
+                    {% endfor %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            {% endif %}
+          </section>
+          <div class="md-savebar"><span class="md-muted">Role and permission changes apply on their next page.</span><span class="md-actions"><a class="md-btn ghost" href="{{ url_for('admin.users') }}">Cancel</a><button type="submit" class="md-btn primary" name="action" value="save">Save</button></span></div>
+        </form>
+      </div>
+      <aside>
+        <form method="post" class="us-card" aria-labelledby="u-pw">
+          {{ csrf() }}
+          <h2 id="u-pw">Password</h2>
+          <p class="md-sub">Set a new one and tell them. They can change it from their account.</p>
+          <div class="fld" style="padding-top:0"><div class="fld-head"><label for="pw">New password</label></div><input id="pw" class="inp" name="password" type="password" autocomplete="new-password" placeholder="At least 10 characters"></div>
+          <label class="md-check"><input type="checkbox" name="sign_out" value="1" checked> Sign them out everywhere</label>
+          <div class="us-end"><button class="md-btn small" type="submit" name="make_up" value="1" formnovalidate>Make one up</button><button class="md-btn small primary" type="submit">Set password</button></div>
+          <input type="hidden" name="action" value="password">
+        </form>
+        {#- Their profiles: admins add, edit and delete them here whatever the permission says, in the dialogs Manage
+            profiles uses (the links open this page with one shown, without script). -#}
+        {% set here = url_for('admin.user_edit', user_id=user.id) %}
+        {% set names = {} %}{% for p in profiles %}{% set _ = names.update({p.id: p}) %}{% endfor %}
+        <section class="us-card" aria-labelledby="u-prof">
+          <h2 id="u-prof">Profiles</h2>
+          <p class="md-sub">{{ profiles | length }} of {{ profile_max }}. Deleting one deletes its watch history, <b>My List</b> and playlists.</p>
+          <ul class="pf-list">
+            {% for p in profiles %}
+              <li>{{ profile_avatar(p) }}<b>{{ p.name }}</b><a class="md-btn small ghost" href="{{ here }}?edit_profile={{ p.id }}" data-open-dialog="profile-{{ p.id }}">Edit</a></li>
+            {% endfor %}
+          </ul>
+          {% if user.role.is_superuser and profiles | length > 1 %}
+            <div class="pf-warn" role="note"><b>{{ name }} is an admin account.</b> Every profile on it can do everything in Library, including users and backups.</div>
+          {% endif %}
+          {% if profiles | length < profile_max %}
+            <div class="us-end" style="justify-content:flex-start"><a class="md-btn small" href="{{ here }}?add_profile=1" data-open-dialog="profile-new">Add profile</a></div>
+          {% endif %}
+        </section>
+        <form method="post" class="us-card" aria-labelledby="u-sess">
+          {{ csrf() }}
+          <h2 id="u-sess">Signed in</h2>
+          {% if devices %}
+            <ul class="us-sessions">
+              {% for s in devices %}{% set on = names.get(s.profile_id) %}<li><span><b>{{ device_name(s.user_agent) }}</b><small>{{ s.ip or 'Unknown address' }} · {{ when(s.last_seen_at) }}</small>{% if on and profiles | length > 1 %}<small class="pf-dev">{{ profile_avatar(on, 'avatar pf-mini') }}Watching as {{ on.name }}</small>{% endif %}</span></li>{% endfor %}
+            </ul>
+          {% else %}
+            <p class="md-sub">Not signed in anywhere.</p>
+          {% endif %}
+          <div class="us-end"><button class="md-btn small" type="submit" name="action" value="sign_out"{% if not devices %} disabled{% endif %}>Sign out everywhere</button></div>
+        </form>
+        {% if not me %}
+          {% if user.is_active %}
+            <form method="post" class="us-card us-danger" aria-labelledby="u-off" onsubmit="return confirm('Disable {{ name }}? They’ll be signed out.')">
+              {{ csrf() }}
+              <h2 id="u-off">Disable account</h2>
+              <p class="md-sub">They can’t sign in, and are signed out now. Their playlists and watch history stay, and you can turn it back on.</p>
+              <button class="md-btn small danger" type="submit" name="action" value="disable">Disable {{ name }}</button>
+            </form>
+          {% else %}
+            <form method="post" class="us-card" aria-labelledby="u-on">
+              {{ csrf() }}
+              <h2 id="u-on">Disabled</h2>
+              <p class="md-sub">{{ name }} can’t sign in.</p>
+              <button class="md-btn small primary" type="submit" name="action" value="enable">Enable {{ name }}</button>
+            </form>
+            <section class="us-card us-danger" aria-labelledby="u-del">
+              <h2 id="u-del">Delete account</h2>
+              <p class="md-sub">For good: their playlists, <b>My List</b> and watch history go too.</p>
+              <a class="md-btn small danger" href="{{ url_for('admin.user_delete', user_id=user.id) }}">Delete {{ name }}…</a>
+            </section>
+          {% endif %}
+        {% endif %}
+      </aside>
+    </div>
+    {% set wanted = request.args.get('edit_profile', '') %}
+    {% set dropping = request.args.get('delete_profile', '') %}
+    {% if profiles | length < profile_max %}{{ profile_dialog(none, palette, next_color, here, open=request.args.get('add_profile') == '1', account=user.id) }}{% endif %}
+    {% for p in profiles %}
+      {{ profile_dialog(p, palette, p.color, here, open=wanted == p.id | string, account=user.id,
+                        delete_href=here ~ '?delete_profile=' ~ p.id if profiles | length > 1 else none) }}
+      {% if profiles | length > 1 %}{{ delete_dialog(p, owned.get(p.id, 0), here, open=dropping == p.id | string) }}{% endif %}
+    {% endfor %}
+    {{ crop_dialog() }}
+    <script src="{{ url_for('static', filename='js/profiles.js') }}" defer></script>
+  </main>
+{% endblock %}

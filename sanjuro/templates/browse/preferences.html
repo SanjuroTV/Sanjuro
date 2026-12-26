@@ -1,0 +1,78 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "browse/_profiles.html" import profile_avatar %}
+
+{% block title %}Preferences{% endblock %}
+
+{# The watching profile's preferences (web/browse/preferences.py): those declared with `page` (`sanjuro.prefs`),
+   the core's in Languages and Browsing, a card per plugin that has any, then Appearance. Saved as they change (`data-autosave`; the
+   status sits in the head), or with Save without script. Subtitles on or off, Autoplay next and Skip intros are
+   set on the watch page, not here. One column, at most 720 px; on phones (760 px and below) each control drops
+   under its label. #}
+{% macro field(pref) -%}
+  {%- set id = 'pref-' ~ pref.key | replace('.', '-') -%}
+  {%- set segments = pref.kind == 'choice' and pref.choices | length <= 3 -%}
+  <div class="pref-row">
+    <div class="pref-text">
+      {% if segments %}<b id="{{ id }}">{{ pref.label }}</b>{% else %}<label for="{{ id }}">{{ pref.label }}</label>{% endif %}
+      {%- if pref.key == 'core.subtitle_language' %}
+        <p>The track that comes on when subtitles are on. Turn them on or off with <b>CC</b> while watching.</p>
+      {%- elif pref.hint %}
+        <p>{{ pref.hint }}</p>
+      {%- endif %}
+    </div>
+    {% if pref.kind == 'switch' %}
+      <input type="hidden" name="{{ pref.key }}" value="0">
+      <input id="{{ id }}" class="pref-switch" type="checkbox" role="switch" name="{{ pref.key }}" value="1"{% if values[pref.key] %} checked{% endif %}>
+    {% elif segments %}
+      <div class="pref-seg" role="radiogroup" aria-labelledby="{{ id }}">
+        {% for value, label in pref.options() %}
+          <label><input type="radio" name="{{ pref.key }}" value="{{ value }}"{% if values[pref.key] == value %} checked{% endif %}>{{ label }}</label>
+        {% endfor %}
+      </div>
+    {% else %}
+      <select id="{{ id }}" class="pref-select" name="{{ pref.key }}">
+        {% for value, label in pref.options() %}
+          <option value="{{ value }}"{% if values[pref.key] == value %} selected{% endif %}>{{ label }}{% if value == DEVICE and device_language %} ({{ device_language }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    {% endif %}
+  </div>
+{%- endmacro %}
+
+{% block main %}
+  <main class="library prefs">
+    <div class="lib-head pref-head">
+      <div class="pref-who">
+        {{ profile_avatar(g.profile, 'pref-avatar') }}
+        <div>
+          <h1>Preferences</h1>
+          <p>{{ g.profile.name }}’s, on every device. Other profiles on this account have their own.</p>
+        </div>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('browse.save_preferences') }}" data-autosave>
+      {{ csrf() }}
+      <section class="pref-card" aria-labelledby="pref-lang">
+        <h2 id="pref-lang">Languages</h2>
+        {% for pref in core if pref.kind == 'language' %}{{ field(pref) }}{% endfor %}
+      </section>
+      <section class="pref-card" aria-labelledby="pref-browse">
+        <h2 id="pref-browse">Browsing</h2>
+        {% for pref in core if pref.kind != 'language' %}{{ field(pref) }}{% endfor %}
+      </section>
+      {% for owner, group in plugins | groupby('owner') %}
+        <section class="pref-card" aria-labelledby="pref-{{ owner }}">
+          <h2 id="pref-{{ owner }}">{{ group[0].owner_label }}</h2>
+          {% for pref in group %}{{ field(pref) }}{% endfor %}
+        </section>
+      {% endfor %}
+      <section class="pref-card" aria-labelledby="pref-appearance">
+        <h2 id="pref-appearance">Appearance</h2>
+        {% for pref in appearance %}{{ field(pref) }}{% endfor %}
+      </section>
+      <p class="pref-foot">Changes save as you make them.</p>
+      <noscript><p><button type="submit" class="button">Save</button></p></noscript>
+    </form>
+  </main>
+{% endblock %}

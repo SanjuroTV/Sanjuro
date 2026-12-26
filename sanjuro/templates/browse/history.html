@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, csrf %}
+{% from "browse/_macros.html" import select_button %}
+
+{% block title %}Watch history{% endblock %}
+
+{# Everything this person has started or watched, newest first, by day in their time zone.
+   Cards, like the other lists, a grid per day; older ones load as the end comes into view. Remove from history
+   (a card's ⋮) forgets one; Clear all forgets everything. #}
+{% block main %}
+  <main class="library hist">
+    <div class="list-head">
+      <div>
+        <div class="page-name"><h1>Watch history</h1></div>
+        <p class="count">What you’ve watched, newest first. Only you see it.</p>
+      </div>
+      {% if days or page.prev_cursor or show != 'all' %}
+        <span class="head-actions">{% if days %}{{ select_button() }}{% endif %}<button type="button" class="button ghost" commandfor="clear-history" command="show-modal">Clear all history</button></span>
+      {% endif %}
+    </div>
+    {% if days or page.prev_cursor or show != 'all' %}
+      <nav class="tabs hist-tabs" aria-label="Show">
+        {% for name, label in shows %}
+          <a href="{{ url_for('browse.history_page', show=name) if name != 'all' else url_for('browse.history_page') }}"{% if show == name %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <div data-page-days>
+        {% include "browse/_history_days.html" %}
+      </div>
+      {% if not days %}<p class="empty">{{ 'Nothing in progress.' if show == 'progress' else 'Nothing watched to the end yet.' }}</p>{% endif %}
+      {{ pager(page) }}
+    {% else %}
+      <div class="hist-empty">
+        <span class="hist-empty-icon"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4.5l3 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <h2>Nothing here yet</h2>
+        <p>What you watch shows up here, newest first. Only you see it.</p>
+      </div>
+    {% endif %}
+    <dialog id="clear-history" class="hist-confirm" aria-labelledby="clear-title">
+      <form method="post" action="{{ url_for('browse.history_clear') }}">
+        {{ csrf() }}
+        <h2 id="clear-title">Clear all history?</h2>
+        <p>Everything you’ve watched goes from <b>Watch history</b> and <b>Continue watching</b>, and the places you stopped are forgotten: episodes and movies start from the beginning again. Your <b>My List</b> and playlists stay.</p>
+        <div class="hist-confirm-actions">
+          <button type="button" class="button ghost" commandfor="clear-history" command="close">Cancel</button>
+          <button type="submit" class="button destructive">Clear history</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+{% endblock %}

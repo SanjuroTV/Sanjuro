@@ -1,0 +1,21 @@
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_parts.html" import error as say, link_button %}
+{% block title %}Backup password{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>This backup has a password</h1>
+    <p>Type the one chosen when {{ name }} was made.</p>
+  </div>
+  {{ say(error) }}
+  <form method="post" action="{{ url_for('welcome.unlock') }}">
+    {{ csrf() }}
+    <div class="field">
+      <label for="unlock">Backup password</label>
+      <input id="unlock" type="password" name="password" autocomplete="off" maxlength="1024" required autofocus>
+    </div>
+    <button type="submit">Open the backup</button>
+  </form>
+  {{ link_button(url_for('welcome.discard'), 'Choose another file') }}
+{% endblock %}

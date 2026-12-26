@@ -1,0 +1,35 @@
+{# The Image panel: each shape's current image, with a way to choose a frame and,
+   for a chosen one, a way back to the automatic image.
+   Needs `slots` (see `images.*_slots`) and `action` (where Use automatic posts). #}
+{% from "_macros.html" import csrf %}
+<section class="image-panel" aria-labelledby="image-panel-title">
+  <h2 id="image-panel-title">Image</h2>
+  {% if intro %}<p class="hint">{{ intro }}</p>{% endif %}
+  <div class="image-slots">
+    {% for slot in slots %}
+      <div class="image-slot shape-{{ slot.shape }}">
+        <span class="slot-image">
+          {% if slot.image %}<img src="{{ slot.image }}" alt="">{% else %}<span class="slot-none">No {{ 'poster' if slot.shape == 'poster' else 'image' }}</span>{% endif %}
+        </span>
+        <div class="slot-text">
+          <p class="slot-name">
+            {{ 'Poster' if slot.shape == 'poster' else 'Still' }}
+            <span class="tag">{{ '2:3' if slot.shape == 'poster' else '16:9' }}</span>
+            <span class="slot-state{% if slot.custom %} chosen{% endif %}">{{ 'Chosen' if slot.custom else 'Automatic' }}</span>
+          </p>
+          <p class="hint">{{ slot.detail }}</p>
+          <div class="slot-actions">
+            <a class="button" href="{{ slot.choose }}">{{ 'Change…' if slot.custom else 'Choose a frame…' }}</a>
+            {% if slot.custom %}
+              <form method="post" action="{{ action }}">
+                {{ csrf() }}
+                <input type="hidden" name="shape" value="{{ slot.shape }}">
+                <button type="submit" name="action" value="reset" class="link">Use automatic</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>

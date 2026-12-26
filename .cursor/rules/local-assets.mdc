@@ -1,0 +1,25 @@
+---
+description: Fonts, stylesheets, scripts, icons and other page assets are served by Sanjuro, never loaded from the internet; when unsure, ask first
+alwaysApply: true
+---
+
+# Serve page assets ourselves
+
+Sanjuro runs on a LAN and must work there with no internet. A page that loads anything from another site waits
+on it, and without internet that wait is several seconds on every page (a stylesheet in `<head>` blocks
+rendering until its lookup fails). It also tells that site about every page view.
+
+- Fonts, stylesheets, scripts, icons, vectors and images that a page loads come from `sanjuro/static/` (or
+  Sanjuro's own routes), never from a CDN, Google Fonts, unpkg or similar. That includes `<link rel="preconnect">`
+  and `dns-prefetch` to other sites, `@import` and `url()` in CSS, and `fetch` or `import` in scripts.
+- To use a font or library, add its files to `sanjuro/static/` (fonts in `static/fonts/`, with their licence
+  beside them) and reference them with `url_for('static', …)`. Fonts are declared in `templates/base.html`.
+  Check the licence allows redistribution (OFL, MIT, Apache and similar do).
+- Plain links someone clicks (`<a href="https://www.imdb.com/…">`) are fine: nothing is fetched until they
+  click.
+- The server's own calls to outside services (OMDb, TVmaze, caption models) are features someone turns on;
+  they run in the background or on request and never hold up a page. A page doesn't wait on them.
+- `tests/test_local_assets.py` fails on an external address in a template, stylesheet or script.
+- **When in doubt, ask the maintainer before adding it**: anything a page or an API client would fetch from
+  outside the server, a new outside service the server calls, or a case the test doesn't cover (an address
+  built at runtime, an embed, a third-party player or analytics).

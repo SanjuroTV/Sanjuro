@@ -1,0 +1,107 @@
+{#- A set's page, laid out like a series' (docs/plans/2026-12-07-10-00-00-set-page.md): where the player goes, the
+    set's picture with what Play opens; under it the title, a line of facts, one row of actions and the about box;
+    on the right, where Up next goes, the set's entries in its order. Below 1020 px it's one column, as the watch
+    page. Editing it (`?edit=1`) is the shelf editor, `collection.html`. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import back_link %}
+{% from "browse/_macros.html" import collection_status %}
+{% from "browse/_cards.html" import my_list_form %}
+{% from "browse/_watch_bar.html" import save_icon, more_icon, frame_icon, edit_icon, start_over_icon, play_icon %}
+
+{% block title %}{{ data.title }}{% endblock %}
+
+{% block main %}
+  {% set editor = editable %}
+  {% set lists_ok = info.saved is not none %}
+  {% if resume %}
+    {% set card = resume.card %}
+    {% set play_href = url_for('browse.watch', video_id=card.id, **{'in': context}) %}
+    {% set kicker = {'resume': 'Resume', 'next': 'Up next', 'start': 'Start watching', 'again': 'Watch again'}[resume.state] %}
+  {% endif %}
+  <main class="watch series-page set-page">
+    <div class="stage">
+      {% set picture = data.image.wide or (resume.card.image.wide if resume else none) %}
+      {% if resume %}
+        <a class="series-hero" href="{{ play_href }}">
+          {% if picture %}<img src="{{ picture }}" alt="">{% endif %}
+          {% if resume.state == 'resume' and resume.position_s and card.duration_s %}<span class="watched" style="--watched: {{ (100 * resume.position_s / card.duration_s) | round(1) }}%"></span>{% endif %}
+          <span class="sh-shade">
+            <span class="sh-play" aria-hidden="true">{{ play_icon(28) }}</span>
+            <span class="sh-copy">
+              <span class="sh-kicker">{{ kicker }}</span>
+              <span class="sh-title">{{ card.title }}</span>
+              {% if resume.state == 'resume' and resume.position_s %}
+                <span class="sh-sub">{{ resume.position_s | duration }}{% if card.duration_s %} of {{ card.duration_s | duration }}{% endif %}</span>
+              {% elif card.duration_s %}
+                <span class="sh-sub">{{ card.duration_s | duration }}</span>
+              {% endif %}
+            </span>
+          </span>
+        </a>
+      {% else %}
+        <div class="series-hero empty">{% if picture %}<img src="{{ picture }}" alt="">{% endif %}</div>
+      {% endif %}
+    </div>
+
+    <section class="details">
+      <div class="page-name">
+        {{ back_link(back[0], back[1]) }}
+        <h1>{{ data.title }}</h1>
+      </div>
+      <p class="meta">
+        {%- if info.count %}<span>{{ info.count }} video{{ '' if info.count == 1 else 's' }}</span>{% endif -%}
+        {%- if info.seconds | running_time %}<span>{{ info.seconds | running_time }}</span>{% endif -%}
+        {%- if editor %}<span>{{ collection_status(collection, places) }}</span>{% endif -%}
+      </p>
+      {#- One row, as the series page's: My List, and ⋯ for the rest. Play is the picture above. Left out when
+          it would be empty. -#}
+      {% set start_over = resume and resume.state in ('resume', 'next') %}
+      {% if lists_ok or start_over or editor %}
+      <div class="watch-actions watch-bar">
+        {% if lists_ok %}{{ my_list_form('collection', data.id, saved=info.saved, wide=true) }}{% endif %}
+        {% if start_over or editor %}
+          <details class="frame-menu wb-more" data-frame-menu>
+            <summary aria-label="More">{{ more_icon() }}</summary>
+            <div class="frame-menu-list wb-menu">
+              {% if start_over and entries %}
+                {#- From its first entry: the same as Play for someone who hasn't started. -#}
+                {% set first = entries[0] %}
+                {% if first.kind == 'video' %}
+                  <a href="{{ url_for('browse.watch', video_id=first.card.id, **{'in': context, 'from': 'start'}) }}">{{ start_over_icon() }}Play from the start</a>
+                {% endif %}
+              {% endif %}
+              {% if editor %}
+                <span class="wb-head{% if start_over and entries and entries[0].kind == 'video' %} wb-after{% endif %}">Library</span>
+                <a href="{{ url_for('browse.collection_page', collection_id=data.id, edit=1) }}">{{ edit_icon() }}Edit set</a>
+                <a href="{{ url_for('browse.collection_image', collection_id=data.id) }}">{{ frame_icon() }}Change image…</a>
+              {% endif %}
+            </div>
+          </details>
+        {% endif %}
+      </div>
+      {% endif %}
+      {% if data.description %}
+        <div class="about"><p class="description">{{ data.description }}</p></div>
+      {% endif %}
+    </section>
+
+    <aside class="playlist series-episodes" aria-labelledby="entries-title">
+      <div class="playlist-head">
+        <div>
+          <h2 id="entries-title">Videos</h2>
+          <p>In the set’s order</p>
+        </div>
+      </div>
+      {% if entries %}
+        <ol class="playlist-items" data-episodes data-more="{{ url_for('browse.set_entries_more', collection_id=data.id) }}" data-cursor="{{ more or '' }}">
+          {% with highlight=resume.card.id if resume else none, start=0 %}
+            {% include "browse/_set_entries.html" %}
+          {% endwith %}
+        </ol>
+      {% else %}
+        <p class="empty playlist-end">Nothing here yet.</p>
+      {% endif %}
+    </aside>
+  </main>
+  <script src="{{ url_for('static', filename='js/series.js') }}" defer></script>
+{% endblock %}

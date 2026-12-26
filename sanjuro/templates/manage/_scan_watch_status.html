@@ -1,0 +1,13 @@
+{#
+  The line under the Scan panel's Look for new files: whether and when the watcher last looked. The Overview
+  includes it, and saving the settings from scan.js gets it back alone. Takes `w` (scans.watch_vals).
+#}
+<p class="adm-sub" data-scan-watch-status aria-live="polite">
+  {%- if not w.running %}This server runs no background jobs (<code>SANJURO_NIGHTLY</code> is off, as under <code>bin/dev</code>), so the folder isn’t watched. <code>flask library watch-once</code> looks once.
+  {%- elif w.config.interval is none %}{% if w.config.nightly %}New files show up after the nightly scan, or when someone scans.{% else %}New files show up when someone scans.{% endif %}
+  {%- elif w.config.full_at is none %}Watching starts once a full scan has recorded the folders. The server starts one shortly.
+  {%- elif w.looked_at %}Last looked {{ w.looked_at | local('when') }}:
+    {%- if w.note %} {{ w.note }}
+    {%- elif w.changed %} {{ '{:,}'.format(w.changed) }} changed folder{{ '' if w.changed == 1 else 's' }}.
+    {%- else %} nothing new.{% endif %}
+  {%- else %}Watching: the first look is a minute or two after the server starts.{% endif %}</p>

@@ -1,0 +1,7 @@
+{#- Rows' head, the same on every tab: the title, what Rows is for, New shelf, and the tabs (`current` is
+    home, movies, series or shelves). -#}
+{% from "_macros.html" import page_head, page_tabs %}
+{% call page_head('Rows', 'The rows everyone sees on Home, Movies and Series, in order, and the shelves they can show.') %}
+  <a class="md-btn primary" href="{{ url_for('browse.collection_create', owner='library') }}">New shelf</a>
+{% endcall %}
+{{ page_tabs([(url_for('manage.arrange', page='home'), 'Home', current == 'home'), (url_for('manage.arrange', page='movies'), 'Movies', current == 'movies'), (url_for('manage.arrange', page='series'), 'Series', current == 'series'), (url_for('manage.library_collections'), 'Shelves', current == 'shelves')], 'Rows') }}

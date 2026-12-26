@@ -1,0 +1,9 @@
+{# A one-button form acting on one of a field's values (Field values). #}
+{% from "_macros.html" import csrf %}
+
+{% macro value_form(value_id, action, label, name=none, confirm='') -%}
+  <form method="post" class="fv-inline"{% if confirm %} onsubmit="return confirm({{ confirm | tojson | forceescape }})"{% endif %}>
+    {{ csrf() }}<input type="hidden" name="value_id" value="{{ value_id }}">{% if name is not none %}<input type="hidden" name="name" value="{{ name }}">{% endif %}
+    <button type="submit" class="md-btn small" name="action" value="{{ action }}">{{ label }}</button>
+  </form>
+{%- endmacro %}

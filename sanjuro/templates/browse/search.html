@@ -1,0 +1,77 @@
+{% extends "layout.html" %}
+{% from "browse/_search_items.html" import value_chip %}
+{% from "browse/_macros.html" import select_button %}
+
+{% block title %}{{ q }} · Search{% endblock %}
+
+{# Search results in sections, in this order: collections, series, movies, episodes, videos, then each field's
+   values (chips), in the fields' order. Each shows its count and its best few, with See all; `kind` (or `field`)
+   shows one, paged as you scroll. #}
+{% block main %}
+  <main class="library rs">
+    {% set unit = {'collection': ('playlist or shelf', 'playlists and shelves'), 'series': ('series', 'series'), 'movie': ('movie', 'movies'), 'episode': ('episode', 'episodes'), 'video': ('video', 'videos')} %}
+    <div class="list-head">
+      <div>
+        <div class="page-name">
+          <h1>{% if field %}{{ field.label }} matching “{{ q }}”{% elif kind %}{{ labels[kind] }} matching “{{ q }}”{% else %}Results for “{{ q }}”{% endif %}</h1>
+        </div>
+        {% set counted = [] %}
+        {% for k in kinds if totals.get(k) and (not kind or k == kind) %}{% set _ = counted.append('{:,} {}'.format(totals[k], unit[k][0] if totals[k] == 1 else unit[k][1])) %}{% endfor %}
+        {% for f in fields if totals.get('field:' ~ f.id) and (not kind or kind == 'field:' ~ f.id) %}{% set n = totals['field:' ~ f.id] %}{% set _ = counted.append('{:,} {} {}'.format(n, f.label | lower, 'match' if n == 1 else 'matches')) %}{% endfor %}
+        <p class="count">{{ counted | join(' · ') if counted else 'Nothing starts with that.' }}</p>
+      </div>
+      {#- Select where the page shows video or series cards (collections and field chips can't be ticked). -#}
+      {% set tickable = kind in ('series', 'movie', 'episode', 'video') if kind else (totals.get('series') or totals.get('movie') or totals.get('episode') or totals.get('video')) %}
+      {% set saveable = can_create_collections() and (totals.get('movie') or totals.get('episode') or totals.get('video')) %}
+      {% if (tickable and can_create_collections()) or saveable %}
+        <span class="head-actions">
+          {%- if tickable %}{{ select_button() }}{% endif -%}
+          {%- if saveable %}<a class="button ghost" href="{{ url_for('browse.collection_create', copy_q=q) }}">Save as playlist</a>{% endif -%}
+        </span>
+      {% endif %}
+    </div>
+    {% if kind %}
+      <nav class="tabs browse-kinds" aria-label="Kind">
+        <a href="{{ url_for('browse.search', q=q) }}">All results</a>
+        {% for k in kinds if totals.get(k) %}
+          <a href="{{ url_for('browse.search', q=q, kind=k) }}"{% if k == kind %} aria-current="page"{% endif %}>{{ labels[k] }}</a>
+        {% endfor %}
+        {% for f in fields if totals.get('field:' ~ f.id) %}
+          <a href="{{ url_for('browse.search', q=q, field=f.key) }}"{% if field and f.id == field.id %} aria-current="page"{% endif %}>{{ f.label }}</a>
+        {% endfor %}
+      </nav>
+      {% if field %}
+        <ul class="rs-chips" data-page-grid>{% include "browse/_search_cards.html" %}</ul>
+      {% else %}
+        <ul class="grid{{ ' collection-cards' if kind == 'collection' }}" data-page-grid>{% include "browse/_search_cards.html" %}</ul>
+      {% endif %}
+      {% if next_cursor %}
+        <nav class="pager" aria-label="Pages" data-auto-page><span></span><a href="{{ url_for('browse.search', q=q, kind=kind, after=next_cursor) }}" data-next>More →</a></nav>
+        <script src="{{ url_for('static', filename='js/pager.js') }}" defer></script>
+      {% endif %}
+    {% else %}
+      {% for k in ('collection', 'series', 'movie', 'episode', 'video') if shown[k] %}
+        <section class="rs-sec" aria-labelledby="rs-{{ k }}">
+          <h2 id="rs-{{ k }}">{{ labels[k] }} <span class="rs-n">{{ '{:,}'.format(totals.get(k, shown[k] | length)) }}</span>
+            {%- if totals.get(k, 0) > see_all_after %}<a class="rs-more" href="{{ url_for('browse.search', q=q, kind=k) }}">See all {{ '{:,}'.format(totals[k]) }} {{ unit[k][1] }} ›</a>{% endif -%}
+          </h2>
+          <ul class="grid{{ ' collection-cards' if k == 'collection' }}">
+            {% with kind=k, items=shown[k] %}{% include "browse/_search_cards.html" %}{% endwith %}
+          </ul>
+        </section>
+      {% endfor %}
+      {% for f, values in shown.fields %}
+        {% set n = totals.get('field:' ~ f.id, values | length) %}
+        <section class="rs-sec" aria-labelledby="rs-field-{{ f.key }}">
+          <h2 id="rs-field-{{ f.key }}">{{ f.label }} <span class="rs-n">{{ '{:,}'.format(n) }}</span>
+            {%- if n > field_chips %}<a class="rs-more" href="{{ url_for('browse.search', q=q, field=f.key) }}">See all {{ '{:,}'.format(n) }} ›</a>{% endif -%}
+          </h2>
+          <ul class="rs-chips">{% for v in values %}<li>{{ value_chip(v, q) }}</li>{% endfor %}</ul>
+        </section>
+      {% endfor %}
+      {% if not totals %}
+        <p class="empty">Nothing in the library starts with “{{ q }}”. Search matches the start of words in names: try fewer letters, or <a href="{{ url_for('browse.everything') }}">browse everything</a>.</p>
+      {% endif %}
+    {% endif %}
+  </main>
+{% endblock %}

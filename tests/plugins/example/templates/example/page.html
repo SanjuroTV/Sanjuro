@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import page_head %}
+{% from "_plugins.html" import script %}
+{% block title %}Example{% endblock %}
+{% block main %}
+  <main class="library adm">
+    {{ page_head("Example", "Notes about videos.") }}
+    <section class="adm-panel"><ul>{% for n in notes %}<li>{{ n.text }}</li>{% else %}<li>No notes.</li>{% endfor %}</ul></section>
+  </main>
+  {{ script('example', 'js/example.js') }}
+{% endblock %}

@@ -1,0 +1,24 @@
+---
+description: Every page a plugin adds to Library is reachable from its own item in the sidebar's Plugins group; a settings page is never reachable only through the gear
+alwaysApply: true
+---
+
+# A plugin's pages are in the sidebar
+
+An admin looks for a plugin in Library's sidebar, under Plugins. A plugin that has a page there but no item can
+only be found through the gear on Plugins › Manage, so it looks as if it isn't installed.
+
+- **A plugin with any Library page declares a sidebar item**: `nav=(NavItem(...),)` in its manifest. That
+  includes a plugin whose only page is its settings.
+- **Every Library page of the plugin belongs to that item**: the item's `endpoint` or one of its `views`. That
+  includes `settings_page`, which the gear on Manage also opens.
+- **The item opens the plugin's main page.** With a queue or another work page, that page, with Settings as a tab
+  beside it (as Captions, Lookups and Intros & credits do). With only settings, the settings page itself,
+  showing the plugin's status (what `status` says on Manage) above its settings.
+- **`who` matches who can open the page**: `admin` for a page behind `superuser_required`, `scan` or `edit` for
+  `scanner_required` or `editor_required`.
+- **Don't attach a plugin's page to Manage, or to a core item**, to give it a highlighted sidebar item.
+- `tests/test_plugins.py` (`test_every_plugin_page_is_in_the_sidebar`) checks every available plugin's
+  `settings_page`. A page the test can't see (another endpoint of the plugin's blueprint) still needs its place
+  in the item's `views`.
+- When a plugin gains its first Library page, add its item in the same change.

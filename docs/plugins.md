@@ -1,0 +1,161 @@
+# Writing a plugin
+
+A plugin adds a feature to Sanjuro without the core knowing about it: its own tables, its work, its pages in
+Library, and its part of a backup. An admin installs it in Library → Plugins → Manage, approving everything it
+says it uses, and can turn it off or uninstall it there. The design and its decisions are in
+`docs/plans/2026-12-08-19-25-00-plugins.md`; `tests/plugins/example/` is a small plugin that uses every part.
+`dev/plugins/sample/` is the smallest one, found only under `bin/dev` (`SANJURO_DEV`), for trying Manage.
+
+## The package
+
+```
+sanjuro/plugins/<name>/        (or any package with a `sanjuro.plugins` entry point)
+  __init__.py                  PLUGIN = Plugin(...)
+  models.py                    its tables, on `plugin_api.models.Base`
+  migrations/<name>_0001_*.py  an Alembic branch labelled <name>
+  templates/<name>/...         its pages, extending the core's `layout.html`
+  static/js/...                 its own scripts, named in the manifest's `scripts`
+```
+
+- **Import only `sanjuro.plugin_api`** from Sanjuro, never another plugin. Not `sqlite3`, `subprocess`,
+  `threading`, `socket`, `urllib`, `requests`, nor Flask's `render_template`: the API has what a plugin needs.
+- `Plugin.api` is the `API_VERSION` it was written for. A plugin for another version isn't loaded.
+
+## The manifest (`plugin_api.Plugin`)
+
+Everything a plugin does is in its manifest. The install dialog lists it, grouped by kind, and the server holds the
+plugin to it.
+
+| Field | What it is |
+|---|---|
+| `tables` | Its own tables. Its migrations make them; it reads and writes them. |
+| `reads` | `Read(table, why, columns=())`: core tables (or columns) it reads. Never passwords, sessions, API tokens, `settings` or `plugins`. |
+| `scans` | `Scan(id, table, why, approved)`: a table scan the maintainer approved, in background work only. |
+| `events` | `Event(name, handler, why)`: `videos.added`, `videos.copied` (`video_id`, `source_id`: the video was given a copy of the other's metadata, so copy what the plugin keeps about it), `progress.saved`, `my_list.added`, `featured.built`, `videos.picture_changed` (`video_ids`: how their pictures are shown changed, `picture_changed` below). `handler(ctx, db, **data)` runs inside the core's write, in a SAVEPOINT. |
+| `changes` | `Change(before, after, why)`: when the core changes videos' details (edit pages, lookups, restores). `before(ctx, db, videos)` runs first; `after(ctx, db, videos, before, form)` once the change is made, with the edit page's form when there is one. |
+| `queues` | `Queue(...)`: its background queues, which the core keeps and runs (below, "Background work"). |
+| `services` | `Service(name, step, ...)`: background loops that aren't a queue of jobs; `step(app)` returns seconds to wait. Skipped while the plugin is off. Work done job by job is a queue. |
+| `nightly` | In words, that a service follows the nightly schedule (a queue says so itself, `Queue.when`). |
+| `dropped` | Tables an earlier version kept, which its migrations may still read and drop. |
+| `programs`, `children`, `media` | Programs it runs (through `run_tool` or `run_child`); its own modules run as programs (`python -m <package>.<module>`, through `run_child`; they may use `subprocess` and the like, being separate processes); that it reads the video files (`ctx.media`). |
+| `hosts` | `(host, why)` for each outside host it calls. |
+| `license`, `license_url` | Its own license, by SPDX name (`Apache-2.0`), and where to read it. A `LICENSE` file in its package is shown in full. An admin sees in the install dialog and on Manage when a plugin doesn't say. |
+| `components` | `Component(name, what, license, url, license_url, about, text, package)`: what it uses that others made: software, models, a provider's data. `about` is the credit it asks for. With `package`, a Python package's name, its version, page and license text are read from what's installed, and the packages it needs in turn are added; give `text` too when the package comes without a copy of its license. Otherwise give `url`, and `license_url` or `text`. About → **Plugin licenses** shows it all while the plugin is installed. Not access: changing it doesn't need approving again. |
+| `actions` | `Action(place, label, endpoint, who, fills, icon, description)`: a link or button in a core page: `series` (a series' ⋯ menu and edit page; `fills=("description",)` also offers it where a series has none), `metadata_bulk` (the Metadata list's More menu, posting the ticked videos to `endpoint`), `fix_up` (the Overview's Fix up list). |
+| `scripts` | Its own scripts, paths under `static/` (`"js/lookups.js"`), served at `/plugins/<name>/static/…` while it's on; nothing else there is served. A page puts one in with `{{ script('<name>', 'js/…') }}` from `_plugins.html`. |
+| `nav` | `NavItem(key, label, endpoint, who, views)`: its item in Library's Plugins group. `who`: `edit`, `scan`, `manage` or `admin`. |
+| `settings_page` | The endpoint of its settings: the gear on Manage. Installing, turning on and off and uninstalling are Manage's, so a settings page has no Uninstall of its own. It must also be its `NavItem`'s endpoint or one of its `views`: a plugin with any Library page has a sidebar item, and one whose only page is its settings opens them from there (`.cursor/rules/plugin-pages-in-the-sidebar.mdc`). |
+| `status` | `status(ctx, db)` → `(line, warning)`: Manage's line about it, from a read or two by key. |
+| `slots` | `Slot(name, template, data, why)`: a part of a core page: `video_edit`, `series_edit` (panels), `video_form` (fields inside a video's edit form, saved through `changes`), `video_file` (in a video's File card, after the file's details; its controls name the edit form, `form="video-form"`, and are saved through `changes` too), `library_overview` (a panel on Library's Overview), `watch_bar`, `series_bar` (buttons under a video's or a series' title, beside My List; they get the page's data as `page` and `series`). |
+| `rows` | `Row(page, key, label, hint, build, after)`: a row of `home`, which library editors place with the core's rows (Arrange rows); until they do, it follows the core row `after`. `build(ctx, db, profile_id)` returns its sections for the person watching, `[{"title", "anchor": (kind, id) or None, "items": [(kind, id)]}]`; the core makes the cards, drops what's since been finished or hidden, and shows a shelf. The API's Home section has `kind` (the key), `plugin`, `title`, `anchor` and `entries`. |
+| `page_data` | `{"watch": fn(ctx, db, video) -> dict, "series": fn(ctx, db, series) -> dict}`: keys it adds to the watch or series page's data (web and API). A `"video"` or `"series"` dict is merged into the page's card. |
+| `shelves` | `Shelf(page, key, title, items, why)`: a shelf under a title's details, on `watch` (a movie's or another video's page, never an episode's) or `series`. `items(ctx, db, subject, profile_id)`, with the page's `Video` or `Series`, returns what it shows, best first, `[(kind, id)]` ("video" or "series"), with what that person shouldn't see already left out; nothing for no shelf. The core reads the cards with the page's (one read per table, however many), leaves out what's hidden or unlisted, shows at most 12, and puts it in the API's `shelves` (`{"plugin", "key", "title", "entries"}`). Ratings' **More like this**. |
+| `provides` | `{"segments": fn(ctx, db, videos) -> {video_id: [{"kind", "start", "end"}]}}`: parts of a video the player skips. `{"not_wanted": fn(ctx, db, profile_id, kind, ids) -> {id}}`: what that person doesn't want offered (the featured carousels leave it out). `{"featured": fn(ctx, db, profile_id, page) -> [id] or None}`: what to put first in that person's Movies (`page` "movies", video ids) or Series ("series", series ids) carousel, best first. The core keeps those that can make a header and that the person hasn't started or turned down, and fills the rest from the day's featured picks. Plugins are asked in name order; the first answer that isn't None wins, `[]` included. `{"previews": fn(ctx, db, videos) -> {video_id: description}}`: small frames of a video for the player's bar, kept as sheets (`{"width", "height", "every", "columns", "rows", "count", "sheets"}`, docs/api.md); the watch page's and the API's `previews`, the first plugin's in name order. `{"media_header": fn(ctx, db, video) -> {"path", "start", "length", "size", "mtime", "tag"} or None}`: a replacement for part of the video's file, which `/media/<id>` sends in place of the file's bytes `start` to `start + length` while the file is still `size` bytes and last changed at `mtime` (`tag` goes in the ETag); `path` must be a file in the plugin's own folder (`ctx.files`), or the answer is ignored; the first plugin's in name order. Touch-ups' corrected header. `{"display_shape": fn(ctx, db, videos) -> {video_id: (width, height)}}`: the size a video's picture is shown at when the plugin corrects its file's own; stills, the frame picker and Seek previews are drawn at it, and the API's `display_width` and `display_height` say it. |
+| `blueprint`, `api_blueprint` | Functions returning its Blueprints. The core mounts the first at `/plugins/<name>/` (a prefix on the blueprint itself is not used); the API one sits under `/api/v1/`. Its routes answer 404 while it's off. A route that repeats one the server already has is refused. |
+| `redirects` | `(path, endpoint)`: an old address that redirects to one of its pages while it's on. Refused when that path is already a page. |
+| `backup` | `BackupSection(version, export, replace, what, remade="")`: its part of every backup. `remade` names what it leaves out because it makes it again after a restore ("seek previews"). |
+| `permissions` | Not supported yet: they're listed when an admin approves the plugin, but can't be given to a role or checked. |
+| `prefs` | `Pref(name, kind, default, label, hint, choices, page)`: its profile preferences, named without its prefix (stored as `<name>.<pref>`). `kind`: `switch`, `choice` (one of `choices`) or `language`. They're kept with the core's in `profile_prefs` (JSON, only while not the default), listed by `GET /api/v1/me/preferences`, changed through the core's one route (`POST /preferences`, `PATCH /api/v1/me/preferences`) for the profile watching, and with `page=True` shown on the Preferences page in a card of its own. While it's off they aren't offered or changed; uninstalling deletes them. |
+
+## Reaching the server: `context(name)`
+
+- `ctx.read()`, `ctx.write()`: a session, or a write transaction, in the plugin's scope. SQLite refuses anything the
+  manifest doesn't name; the refusal is shown on Manage.
+- `ctx.settings.get/set/many`: its own settings (`plugin.<name>.<key>`). `ctx.prefs.get/set`: a profile's
+  preferences, those its manifest declares (`<name>.<key>`), typed; `set` raises ValueError for a value that
+  doesn't fit. `ctx.user_id`, `ctx.profile_id`: who's asking.
+- `ctx.files`: its folder, `DATA_DIR/plugins/<name>/`. `ctx.media`: the video files, read-only.
+- `run_tool(command)`, `run_child(command, …)`: a program its manifest names, or its own module run as a program.
+- `fetch(url, timeout)`: an `https` GET to a host its manifest names (`hosts`), `(status, headers, body)`.
+- `ctx.queue(name)`: one of its queues (below).
+- `ctx.wake(service)`: cut one of its services' wait short. Inside a write transaction it's woken after the commit.
+- `plugin_api.schedule`: `load(db)`, `decide(...)`, `quiet_for()`, `restoring(db)`, so a service starts and stops
+  with the others. `restoring` comes from memory; its `db` isn't used. Services' turns and queues already wait
+  during any outage (a restore, or one an admin switched on), so a turn needn't check.
+- `plugin_api.web`: `decode_ids`, `decode_id`, `encode_id` (public ids), `editor_required`, `scanner_required`,
+  `superuser_required`, `viewer_required`, `visible_video_or_404`, `series_or_404`, `wants_fragment`,
+  `render_template`, `safe_next`, `local_next`, `format_local`, `window_text`, `span`, and the API's `api_error`,
+  `api_viewer_required`.
+- `plugin_api.library`: reads of the library in its scope (`series_by_title`, `videos_for`, `values_of`,
+  `resolve_genres`, `fold`, `fields`), the spoken languages; for its part of a backup,
+  `files_of_videos` and `file_entry` (how it names a file) and `videos_of_entries` (the videos here such entries
+  are about), and whose profiles are (`owners_of`, `local_profile`, as the
+  core's backup names people); and the core's writes:
+  `set_spoken_language`, `change_video`, `change_series`, `store_poster` (then `remove_art` once committed). The
+  writes let other plugins take part (`changing`), but not the one making them. `display_shapes` (what plugins'
+  `display_shape` say), `picture_shape` (the shape a file's probe says), and `picture_changed(db, video_ids)`, to say
+  that how videos' pictures are shown changed: their stills are drawn again and plugins hear
+  `videos.picture_changed`.
+- `plugin_api.subtitles`: a file's subtitle tracks. `add_track` stores the WebVTT and whether it is auto-generated; `remove_track` removes one; `tracks_for`, `real_languages` and `track_info` read the catalog. A plugin does not choose the file's path.
+
+## Background work: queues
+
+Services and queues run in a process of their own, beside the web server's (under `bin/dev`, and with
+`SANJURO_BACKGROUND=web`, there's only one). So do scans and edits to many videos, and with them what a plugin does
+on their events and changes (`videos.added`, `changes`); on one video's edit, or a progress save, that's in the web
+server's. So nothing kept in a module's variables is shared between a plugin's pages, its handlers and its background
+work: use its tables, settings or files, and `ctx.wake` to have a service look again.
+
+A plugin doesn't run its own queue. It declares one (`plugin_api.Queue`, in `Plugin.queues`) and the core keeps the
+jobs (`queue_jobs`, every queue's), runs a thread per queue, follows the server's schedule, hands out heavy slots,
+walks the library for backfills, and draws the queue's page, its line on Manage and its panel on the Overview
+(docs/plans/2026-12-09-21-40-27-plugin-queues.md). Captions, Intros & credits and Lookups are examples.
+
+- **What a job is about** (`subjects`): one of the library's (`video`, `series`, `season` with the season's number
+  as `part`, `work`) or its own (`"<name>:<kind>"`, an integer id it gives). A deleted video, series or work leaves
+  every queue by itself.
+- **Order**: `reasons` (`Reason(key, label, tone, fades_to, after_days)`), best first; "moved" (Move to front) comes
+  before them all, then "asked", for what follows from something moved (a series' episodes). `tiers` put some jobs after every job of the tier before (Captions' other videos). A reason's
+  band is its place in the list: a version that adds or reorders reasons moves the jobs already waiting with
+  `plugin_api.queue.reband` in a migration. A job queued again only moves up. `weight` (`Weight("seconds", "of
+  video", per_s)`) is what the totals and estimates count.
+- **When**: `when="nightly"` (the server's window, and "while nobody's watching") or `"anytime"`; `heavy=True` for
+  work that reads whole videos or runs a big model: heavy queues take turns. `can_run()` (and `unavailable`) when the
+  server lacks a program; `on(ctx, db)` (and `off_text`) for a switch of its own: true, false, or
+  `plugin_api.queue.ASKED` when only those two run, without the queue's walks.
+- **Doing one**: `process(ctx, job, run)` returns `Done(outcome, detail, result)`, `Failed(why)` (tried again after
+  `backoff_s`, up to `attempts`: by default an hour and then a day later; after that it's listed on the queue's page,
+  and queued again after `retry_failed_days`, two weeks), `Later(until, why)`, `Hold(data)` (someone decides; its page part, and
+  `ctx.queue(...).finish` or `again`), `Gone()` or `Stopped()` (back at its place). `run.should_stop()`,
+  `run.progress(done, of)`, `run.checkpoint(data)` (where a stopped job picks up), `run.still_running(db)`. An
+  exception counts as `Failed`, shown on Manage. `ready(ctx, db, jobs)` holds jobs back (`{id: until or False}`)
+  within `lookahead`.
+- **Saying it's getting on**: a job, or a service's turn, that gets no further for half an hour is logged and shown
+  on Manage as perhaps stuck. `run.progress` says it has; so does `plugin_api.still_working(where)`, for a service,
+  or a part of a job with no progress to show. Call it as each part is finished, never from a timer. Only a new
+  `where` counts (say, `("built", profile_id)`), so a loop over the same parts still shows.
+- **Showing it**: `describe(ctx, db, jobs)` → `{job id: Shown(title, image, note, link)}`, in bulk;
+  `outcome(ctx, job)` → `(text, is a problem)`; `parts` (`Part("top" | "held", template, data)`) for what only it
+  knows. Its page is `<name>.queue` (`/plugins/<name>/queue`): name it in its sidebar item.
+- **Walks**: `Walk(name, table, scan, rows, batch, per_turn, every, version, before, again)` goes through a table by
+  `id`; `rows(ctx, db, ids)` returns the `Item`s to queue. Its `scan` is an approved `Scan` of that table.
+- **Its calls** (`ctx.queue(name)`): `enqueue(db, items, again=False)`, `to_front`, `again`, `finish`, `forget`,
+  `retier`, `jobs_for`, `job`, `status`, `state`, `restart_walk`, `walking`, `wake`. Jobs and the status come back as
+  copies; every call runs in the core's scope.
+
+## Pages
+
+- Its own pages are mounted at `/plugins/<name>/`. Write the rest of the path: `/` is the main page and
+  `/settings` is its settings. A route written as `/admin/users` is served at `/plugins/<name>/admin/users`,
+  so it cannot take a core page.
+- Extend `layout.html` and use the core's macros (`page_head`, `page_tabs`, `progress`; from `_plugins.html`,
+  `script` for its own scripts and, for a queue page's live parts, `live_queue`) and classes. No
+  `<style>`, `style=`, inline `<script>` or outside addresses, in templates or scripts. A script works with the
+  page's markup (data attributes) and the plugin's own routes, sending the page's CSRF token with a POST. The page must work on phones, tablets and desktops
+  (`.cursor/rules/web-layout-all-platforms.mdc`).
+- Times shown are in the viewer's zone (`| local`, `format_local`).
+- **A settings page saves itself.** Mark its form `data-autosave` (the core's `autosave.js` does the rest) and put
+  its Save button in `<noscript>`. The form's handler saves what's valid and answers with
+  `plugin_api.web.saved(to, errors, fields, message)`: `errors` by field name, for what it refused and why;
+  `fields` for what to show in a field instead of what was typed (a key shown masked). To the page's script that's
+  JSON; to a form posted without script, flash messages and a redirect to `to`. A button that does something else
+  (Test, Add) has a `name` other than `action=save` and posts the page as before. A control inside
+  `data-autosave-ignore` doesn't save and isn't sent. A line that describes a switch can follow it as it saves:
+  `<span data-when-on>` and `<span data-when-off>` inside its `.cap-switch-row`.
+
+## Data
+
+- Read in bulk and by key (`.cursor/rules/database-efficiency.mdc`): no table scans without the maintainer's
+  approval, no query per card.
+- Write to core tables only through the core functions the API offers.
+- Its migrations change only its own tables; uninstalling runs them down to its branch's base.

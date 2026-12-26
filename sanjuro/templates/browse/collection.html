@@ -1,0 +1,169 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, csrf, back_link, eye, page_names %}
+{% from "browse/_macros.html" import collection_status, select_button %}
+{% from "browse/_resume.html" import resume_card %}
+
+{# A library collection belongs to the page it was opened from, not to Collections. #}
+{% if collection.owner_id is none %}{% set page_section = shelf if shelf in ('movies', 'series') else none %}{% endif %}
+{% if collection.is_my_list %}{% set page_section = 'my_list' %}{% endif %}
+
+{#- The editor's settings: who can see the collection and, for a library collection, where it's a row (changed in
+    Library → Rows) and whether it's a set. collection-edit.js switches the hint when Visible to changes. -#}
+{% macro edit_settings() -%}
+  {%- set library = collection.owner_id is none -%}
+  {%- set visible = collection.visibility == 'public' -%}
+  <fieldset class="edit-settings" data-edit-settings>
+    <legend class="sr-only">Settings</legend>
+    <span class="edit-settings-label" id="visible-to">Visible to</span>
+    <span class="seg" role="radiogroup" aria-labelledby="visible-to">
+      <label><input type="radio" name="visibility" value="public"{% if visible %} checked{% endif %} data-visibility>
+        {%- if library %}{{ eye(true, 16) }}{% else %}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>{% endif %} Anyone who can watch</label>
+      <label><input type="radio" name="visibility" value="private"{% if not visible %} checked{% endif %} data-visibility>
+        {%- if library %}{{ eye(false, 16) }} Library editors only{% else %}<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg> Only me{% endif %}</label>
+    </span>
+    {% if library %}
+      {#- Where it's a row is set in Library → Rows, one place for every page's rows. -#}
+      <span class="edit-settings-label">Rows</span>
+      <span class="edit-rows">{% if places %}On {{ page_names(places) }}{% else %}On no page{% endif %} · <a href="{{ url_for('manage.library_collections') }}">Change in Rows</a></span>
+      <span></span>
+      <span class="edit-settings-hints">
+        <span class="hint" data-when="visible"{% if not visible %} hidden{% endif %}>{% if not places %}On no page, people find it in search and open it by its link.{% endif %}</span>
+        <span class="hint is-hidden" data-when="hidden"{% if visible %} hidden{% endif %}>{{ eye(false, 14) }} Hidden · its rows keep their places until it’s visible to anyone again.</span>
+      </span>
+      {% if not collection.is_smart %}
+        <input type="hidden" name="set_sent" value="1">
+        <span class="edit-settings-label" id="set-kind">Kind</span>
+        <span class="seg" role="radiogroup" aria-labelledby="set-kind">
+          <label><input type="radio" name="is_set" value="0"{% if not collection.is_set %} checked{% endif %}> Shelf</label>
+          <label><input type="radio" name="is_set" value="1"{% if collection.is_set %} checked{% endif %}> Video set</label>
+        </span>
+        <span></span>
+        <span class="hint">A set’s videos leave Videos and Home’s Videos row, and are found here instead. Movies, episodes and series in it stay where they are. A video is in one set at a time: adding it here takes it out of another.</span>
+      {% endif %}
+    {% else %}
+      <span></span>
+      <span class="hint">Anyone who can watch finds it under <b>More → Playlists</b>, in <b>Public playlists</b> from others.</span>
+    {% endif %}
+  </fieldset>
+{%- endmacro %}
+
+{% block title %}{{ collection.title }}{% endblock %}
+
+{% macro owner_line() -%}
+  {% if summary %}<p class="meta"><span>Smart: {{ summary }}</span></p>{% endif %}
+{%- endmacro %}
+
+{% block main %}
+  <main class="library">
+    {% if editing %}
+      <form method="post" action="{{ url_for('browse.collection_save', collection_id=collection.id) }}" data-collection-edit>
+        {{ csrf() }}
+        {% if cursor.after %}<input type="hidden" name="after" value="{{ cursor.after }}">{% endif %}
+        {% if cursor.before %}<input type="hidden" name="before" value="{{ cursor.before }}">{% endif %}
+        {% if shelf %}<input type="hidden" name="from" value="{{ shelf }}">{% endif %}
+        <div class="edit-bar">
+          <p>Editing<span data-dirty hidden> · unsaved changes</span></p>
+          <span class="edit-bar-actions">
+            <a class="cancel" href="{{ url_for('browse.my_list') if collection.is_my_list else url_for('browse.collection_page', collection_id=collection.id, **cursor) }}">Cancel</a>
+            <button type="submit" data-save>Save</button>
+          </span>
+        </div>
+        {% if collection.is_my_list %}
+          {#- My List keeps its name and has no description: only its order and entries change here. -#}
+          <div class="page-name">
+            {{ back_link(url_for('browse.my_list'), 'My List') }}
+            <h1>My List</h1>
+          </div>
+          {#- The editor script expects these; the save ignores them for My List. -#}
+          <input type="hidden" value="My List" data-title>
+          <input type="hidden" value="" data-description>
+          <p class="hint title-error" data-title-error hidden></p>
+          <p class="hint">Drag tiles to reorder, or remove them. New saves go first. Changes apply when you save.</p>
+        {% else %}
+          <div class="page-name">
+            {{ back_link(back[0], back[1]) }}
+            <input class="inline-field title" name="title" aria-label="Title" placeholder="Title" maxlength="255" value="{{ title_value }}" data-title>
+          </div>
+          <p class="hint title-error" data-title-error role="alert"{% if not errors %} hidden{% endif %}>{{ errors[0] if errors else 'Give it a title.' }}</p>
+          <textarea class="inline-field" name="description" aria-label="Description" placeholder="Add a description" rows="2" data-description>{{ description_value }}</textarea>
+          {{ owner_line() }}
+          {{ edit_settings() }}
+          <p class="hint">Drag tiles to reorder. Changes apply when you save.</p>
+        {% endif %}
+
+        {% if entries %}
+          <ul class="grid editing" data-edit-grid data-page-grid data-first-page="{{ '1' if first_page else '0' }}" data-last-page="{{ '1' if last_page else '0' }}">
+            {% include "browse/_collection_items.html" %}
+          </ul>
+        {% else %}
+          <p class="empty">Nothing here yet.</p>
+        {% endif %}
+        <div class="removed-tray" data-removed-tray hidden>
+          <p class="hint">Removed when you save</p>
+          <div class="removed-list" data-removed></div>
+        </div>
+      </form>
+      {% if not collection.is_my_list %}
+        <form method="post" action="{{ url_for('browse.collection_delete', collection_id=collection.id) }}" class="delete-collection" onsubmit="return confirm('Delete this {{ 'shelf' if collection.owner_id is none else 'playlist' }}?')">
+          {{ csrf() }}
+          <button type="submit">Delete {{ 'shelf' if collection.owner_id is none else 'playlist' }}</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <div class="list-head">
+        <div>
+          <div class="page-name">
+            {{ back_link(back[0], back[1]) }}
+            <h1>{{ collection.title }}</h1>
+          </div>
+          {% set library_note = collection.owner_id is none and editable %}
+          {% if count is not none or library_note %}
+            <p class="count">
+              {%- if count is not none %}{{ count }} {{ unit }}{{ '' if count == 1 else 's' }}{% endif -%}
+              {%- if library_note %}{% if count is not none %} · {% endif %}<span class="lib-tag">{{ collection_kind(true, collection.is_smart, collection.is_set) }}</span> {{ collection_status(collection, places) }}{% endif -%}
+            </p>
+          {% endif %}
+        </div>
+        <span class="head-actions">
+          {{ select_button() }}
+          {% if editable %}
+            <a href="{{ url_for('browse.collection_image', collection_id=collection.id) }}">Change image</a>
+            {% if collection.is_smart %}
+              <a class="button" href="{{ url_for('browse.collection_edit', collection_id=collection.id, **({'from': shelf} if shelf else {})) }}">Edit</a>
+            {% else %}
+              <a class="button" href="{{ url_for('browse.collection_page', collection_id=collection.id, edit=1, **cursor) }}">Edit</a>
+            {% endif %}
+          {% endif %}
+        </span>
+      </div>
+      {% if collection.art_still and not page.prev_cursor %}
+        <div class="collection-banner"><img src="{{ url_for('browse.collection_thumb', collection_id=collection.id, size='wide', **art_v(collection.art_still)) }}" alt=""></div>
+      {% endif %}
+      {% if collection.description %}<p class="blurb">{{ collection.description }}</p>{% endif %}
+      {{ owner_line() }}
+      {% if resume %}{{ resume_card(resume, 'collection:' ~ data.id) }}{% endif %}
+
+      {% if entries is defined %}
+        {% if entries %}
+          <ul class="grid" data-page-grid>
+            {% include "browse/_collection_items.html" %}
+          </ul>
+        {% else %}
+          <p class="empty">Nothing here yet.</p>
+        {% endif %}
+      {% else %}
+        {% if cards %}
+          <ul class="grid" data-page-grid>
+            {% include "browse/_collection_items.html" %}
+          </ul>
+        {% else %}
+          <p class="empty">Nothing here yet.</p>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+    {{ pager(page) }}
+  </main>
+  {% if editing %}
+    <script src="{{ url_for('static', filename='js/collection-edit.js') }}" defer></script>
+  {% endif %}
+{% endblock %}

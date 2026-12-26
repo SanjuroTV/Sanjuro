@@ -1,0 +1,39 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Editing videos{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {% if run.active %}<meta http-equiv="refresh" content="2">{% endif %}
+{% endblock %}
+
+{% block main %}
+  <main class="library md narrow">
+    <p class="md-crumbs"><a href="{{ run.back or url_for('manage.metadata_list') }}">Metadata</a></p>
+    <div class="md-head">
+      <div>
+        <h1>{% if run.active %}{{ 'Undoing…' if run.undo_of else ('Deleting…' if run.verb == 'deleted' else 'Applying changes…') }}{% elif run.state == 'finished' %}{{ 'Undone' if run.undo_of else ('Deleted' if run.verb == 'deleted' else 'Changes applied') }}{% else %}Stopped{% endif %}</h1>
+        <p class="md-sub">{{ run.summary }} · started {{ run.started_at | local('time') }}</p>
+      </div>
+    </div>
+    {% set percent = (100 * run.done / run.total) | round | int if run.total else 100 %}
+    <div class="md-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ run.total }}" aria-valuenow="{{ run.done }}"><span style="width: {{ percent }}%"></span></div>
+    <p>{{ '{:,}'.format(run.done) }} of {{ '{:,}'.format(run.total) }} {{ run.unit }} checked · {{ '{:,}'.format(run.changed) }} {{ run.verb }}</p>
+    {% if run.error %}<div class="md-errors" role="alert"><p>{{ run.error }}</p></div>{% endif %}
+    {% if run.undone_by %}<p class="md-notice">This edit was undone (<a class="md-link" href="{{ url_for('manage.metadata_run', run_id=run.undone_by) }}">see the undo</a>).</p>{% endif %}
+    {% if run.active %}
+      <p class="md-muted">This page updates by itself. You can leave it; it keeps going.</p>
+    {% else %}
+      <div class="md-actions">
+        <a class="md-btn primary" href="{{ run.back or url_for('manage.metadata_list') }}">Back</a>
+        {% if run.undoable %}
+          <form method="post" action="{{ url_for('manage.metadata_undo', run_id=run.id) }}" onsubmit="return confirm('Put back what this edit changed? Later changes to the same fields of those videos are replaced too.')">
+            {{ csrf() }}<button type="submit" class="md-btn">Undo this edit</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </main>
+{% endblock %}

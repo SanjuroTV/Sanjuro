@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf %}
+
+{% block title %}Re-suggest from path{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    <h1>Re-suggest from path</h1>
+    {% if previews %}
+      <p>These changes will replace edits made since import.</p>
+      {% for video, rows in previews %}
+        <h2>{{ video.title }} <span class="path">{{ video.file.path }}</span></h2>
+        <table class="table diff">
+          <thead><tr><th>Field</th><th>Now</th><th>Suggested</th></tr></thead>
+          <tbody>{% for key, old, new in rows %}<tr><td>{{ key }}</td><td>{{ old if old is not none else '' }}</td><td>{{ new if new is not none else '' }}</td></tr>{% endfor %}</tbody>
+        </table>
+      {% endfor %}
+      <form method="post" action="{{ url_for('manage.resuggest_apply') }}">
+        {{ csrf() }}
+        <input type="hidden" name="next" value="{{ back }}">
+        {% for video, rows in previews %}<input type="hidden" name="video_id" value="{{ video.id | public_id('video') }}">{% endfor %}
+        <button type="submit">Apply to {{ previews | length }} videos</button>
+        <a href="{{ back }}">Cancel</a>
+      </form>
+    {% else %}
+      <p class="empty">The path suggests nothing different for these videos.</p>
+      <p><a href="{{ back }}">Back</a></p>
+    {% endif %}
+  </main>
+{% endblock %}

@@ -1,0 +1,37 @@
+{#- About Sanjuro (web/browse/about.py), for everyone signed in. The picture is decoration, by day or by night with the
+    page's theme; one column under it, at most 720 px, the same on phones, tablets and desktops. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import brand_mark %}
+{% from "browse/_licenses.html" import icon %}
+
+{% block title %}About{% endblock %}
+
+{% macro go(endpoint, name, line) -%}
+  <a class="ab-go" href="{{ url_for(endpoint) }}"><span><b>{{ name }}</b><span>{{ line }}</span></span>{{ icon('M9 6l6 6-6 6') }}</a>
+{%- endmacro %}
+
+{% block main %}
+  {% set theme = page_theme() %}
+  {% set day = url_for('static', filename='images/about/about-day.webp') %}
+  {% set night = url_for('static', filename='images/about/about-night.webp') %}
+  <main class="library ab">
+    <picture class="ab-picture">
+      {%- if theme == 'system' %}<source media="(prefers-color-scheme: dark)" srcset="{{ night }}">{% endif -%}
+      <img src="{{ night if theme == 'dark' else day }}" width="1600" height="675" alt="">
+    </picture>
+    <header class="ab-head">
+      {#- The name as the top bar has it (`.brand`), larger. -#}
+      <h1><span class="brand">{{ brand_mark() }}Sanjuro</span></h1>
+      <p>Version <b>{{ about.version }}</b></p>
+      <p class="ab-line">Built with AI, open source</p>
+    </header>
+    <div class="ab-cards">
+      <section class="ab-card" aria-labelledby="ab-licenses">
+        <h2 id="ab-licenses">Licenses</h2>
+        {{ go('browse.own_license', 'Sanjuro’s license', 'Apache License 2.0') }}
+        {{ go('browse.core_licenses', 'Core licenses', 'Software used by Sanjuro') }}
+        {{ go('browse.plugin_licenses', 'Plugin licenses', 'Installed plugins, and what they use') }}
+      </section>
+    </div>
+  </main>
+{% endblock %}

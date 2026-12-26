@@ -1,0 +1,23 @@
+{#- Tablet and up: on phones it works without a layout of its own (.cursor/rules/web-layout-all-platforms.mdc). -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import pager %}
+
+{% block title %}Rows · Shelves{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    {% with current = 'shelves' %}{% include "manage/_rows_head.html" %}{% endwith %}
+    <p class="hint">Shelves are lists for everyone, kept by library editors. The eye says who can see one: anyone who can watch finds a visible shelf in search and by its link, and sees its rows; a hidden one is for library editors only, and its rows wait in place until it’s visible again. Turn a page on to show the shelf there, and order the rows in that page’s tab.</p>
+    {% if collections %}
+      <table class="table lib-table">
+        <thead><tr><th class="lib-eye-col">Visible</th><th>Shelf</th><th>Shown on</th><th>Changed</th><th></th></tr></thead>
+        <tbody data-page-grid>
+          {% include "manage/_library_collection_rows.html" %}
+        </tbody>
+      </table>
+      {{ pager(page) }}
+    {% else %}
+      <p class="empty">No shelves yet.</p>
+    {% endif %}
+  </main>
+{% endblock %}

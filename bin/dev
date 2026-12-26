@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Local development tasks. Run `bin/dev help` for the list.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+VENV=.venv
+PYTHON=${PYTHON:-python3}
+STAMP=$VENV/.installed
+
+export FLASK_APP=sanjuro
+# Dev mode lets the app keep its secret key in data/secret_key instead of the environment.
+export SANJURO_DEV=1
+
+usage() {
+  cat <<'EOF'
+Usage: bin/dev <command> [args]
+
+  setup           Create .venv and install the app with dev dependencies
+  migrate         Apply database migrations
+  run [args]      Set up, migrate, then start the dev server on port 8080 (args go to `flask run`,
+                  e.g. `--port 5000`; FLASK_RUN_PORT also sets the port)
+  test [args]     Run the test suite, in parallel (args go to pytest; -n 0 runs it in one process)
+  lint [args]     Check the code with ruff: unused imports, undefined names (args go to `ruff check`)
+  flask <args>    Run any flask command, e.g. `bin/dev flask search rebuild`
+EOF
+}
+
+setup() {
+  if [[ ! -x $VENV/bin/python ]]; then
+    "$PYTHON" -m venv "$VENV"
+  fi
+  if [[ ! -f $STAMP || pyproject.toml -nt $STAMP ]]; then
+    "$VENV/bin/pip" install --quiet --upgrade pip
+    "$VENV/bin/pip" install --quiet -e '.[dev]'
+    touch "$STAMP"
+  fi
+}
+
+command=${1:-help}
+shift || true
+
+case $command in
+  setup)
+    setup
+    ;;
+  migrate)
+    setup
+    "$VENV/bin/flask" db upgrade
+    ;;
+  run)
+    setup
+    "$VENV/bin/flask" db upgrade
+    export FLASK_RUN_PORT=${FLASK_RUN_PORT:-8080}
+    exec "$VENV/bin/flask" run --debug "$@"
+    ;;
+  test)
+    setup
+    # Tests build their own apps and keys; don't let dev settings leak in.
+    unset SANJURO_DEV
+    # Across every core (pytest-xdist); `-n 0` after it runs them in one process, for `-x`, `--pdb` or a few tests.
+    exec "$VENV/bin/pytest" -n auto "$@"
+    ;;
+  lint)
+    setup
+    exec "$VENV/bin/ruff" check "$@"
+    ;;
+  flask)
+    setup
+    exec "$VENV/bin/flask" "$@"
+    ;;
+  help | -h | --help)
+    usage
+    ;;
+  *)
+    echo "Unknown command: $command" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

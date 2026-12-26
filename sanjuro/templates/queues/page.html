@@ -1,0 +1,112 @@
+{% extends "layout.html" %}
+{% from "_plugins.html" import live_queue %}
+{% from "_macros.html" import csrf, page_tabs %}
+
+{#- A queue's page (`web/queues.py`), the same for every queue: its status, what's waiting for someone (its owner's
+    part), Up next with Move to front, what failed every attempt, and Recently finished, both with Run again. -#}
+
+{% block title %}{{ o.spec.label }}{% endblock %}
+
+{% macro front_icon() -%}
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14"/><path d="M12 20V9"/><path d="M7 13l5-5 5 5"/></svg>
+{%- endmacro %}
+
+{% macro again_icon() -%}
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+{%- endmacro %}
+
+{% macro done_row(job, shown, text, bad, after) %}
+  <li>
+    <span><b>{% if shown.link %}<a href="{{ shown.link }}">{{ shown.title }}</a>{% else %}{{ shown.title }}{% endif %}</b> <span class="{{ 'cap-bad' if bad else 'cap-muted' }}">· {{ text }}</span></span>
+    <span class="cap-muted cap-when"><span>{{ job.finished_at | local('when') }}</span>{% if after %} <span>· {{ after }}</span>{% endif %}
+      <form method="post" action="{{ urls.again(job.id) }}" class="cap-again">{{ csrf() }}<button type="submit" class="cap-icon" aria-label="Run {{ shown.title }} again" title="Run again">{{ again_icon() }}</button></form>
+    </span>
+  </li>
+{% endmacro %}
+
+{% block main %}
+  <main class="library adm cap">
+    <header class="adm-head">
+      <div>
+        <h1>{{ o.spec.label }}</h1>
+        {% if o.spec.description %}<p class="adm-sub">{{ o.spec.description }}</p>{% endif %}
+      </div>
+      {% if o.enabled %}
+        <form method="post" action="{{ urls.resume if o.paused else urls.pause }}">
+          {{ csrf() }}
+          <button type="submit" class="{{ 'adm-scan-btn' if o.paused else 'adm-scan-btn cap-ghost' }}">{{ 'Resume' if o.paused else 'Pause' }}</button>
+        </form>
+      {% endif %}
+    </header>
+    {{ page_tabs(tabs, o.spec.label) }}
+
+    {% if first_page %}
+      {% include "queues/_live.html" %}
+      {% for part in parts.top %}{{ part }}{% endfor %}
+      {% for part in parts.held %}{{ part }}{% endfor %}
+    {% endif %}
+
+    <section class="adm-panel cap-list" id="next" aria-labelledby="next-h">
+      <header>
+        <h2 id="next-h">Up next</h2>
+        <span class="cap-muted">{{ o.spec.next_hint }}</span>
+      </header>
+      {% if rows %}
+        <ol class="cap-rows" data-queue-rows start="{{ start }}">
+          {% for job, shown, reason, note in rows %}
+            {% set n = start + loop.index0 %}
+            <li data-queue-row>
+              <span class="cap-n" data-queue-n>{{ n }}</span>
+              {% if shown.image %}<img src="{{ shown.image }}" alt="" loading="lazy">{% else %}<span class="cap-blank"></span>{% endif %}
+              <span class="cap-what">
+                <span class="cap-title">{{ shown.title }}</span>
+                <span class="cap-muted">{{ note }}</span>
+              </span>
+              <span class="cap-reason t-{{ o.spec.tones().get(job.reason, 'plain') }}" data-queue-reason>{{ reason }}</span>
+              {# Every row but the first; always shown, since touch has no hover. A form, so it works without JavaScript. #}
+              <form method="post" action="{{ urls.front(job.id) }}" data-queue-front{% if n == 1 %} hidden{% endif %}>
+                {{ csrf() }}
+                <button type="submit" class="cap-front" aria-label="Move {{ shown.title }} to the front" title="Move to front">{{ front_icon() }}</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="cap-empty">{{ o.spec.empty_text if first_page else 'That’s the end of the queue.' }}{% if not o.enabled and first_page and o.spec.off_text %} {{ o.spec.off_text }}{% endif %}</p>
+      {% endif %}
+      {% if more_url %}<p class="cap-more"><a href="{{ more_url }}">Show the next {{ page_size }}</a></p>{% endif %}
+      {% if not first_page %}<p class="cap-more"><a href="{{ start_url }}">Back to the start</a></p>{% endif %}
+    </section>
+
+    {% if failed %}
+      <section class="adm-panel cap-list" id="failed" aria-labelledby="failed-h">
+        <header>
+          <h2 id="failed-h">Failed</h2>
+          <span class="cap-muted">They’re queued again by themselves after {{ o.spec.retry_failed_days }} days.</span>
+        </header>
+        <ul class="cap-done">
+          {% for job, shown, text, again in failed %}
+            {{ done_row(job, shown, text, true, 'queued again ' ~ again) }}
+          {% endfor %}
+        </ul>
+        {% if o.failed > failed | length %}<p class="cap-more">and {{ '{:,}'.format(o.failed - failed | length) }}{{ '+' if o.failed >= failed_max }} more</p>{% endif %}
+      </section>
+    {% endif %}
+
+    {% if first_page %}
+      <section class="adm-panel cap-list" aria-labelledby="done-h">
+        <header><h2 id="done-h">Recently finished</h2></header>
+        {% if recent %}
+          <ul class="cap-done">
+            {% for job, shown, text, bad in recent %}
+              {{ done_row(job, shown, text, bad, 'took ' ~ span(job.took_s) if job.outcome == 'done' and job.took_s) }}
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="cap-empty">Nothing yet.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  </main>
+  {{ live_queue() }}
+{% endblock %}

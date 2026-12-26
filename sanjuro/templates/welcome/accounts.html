@@ -1,0 +1,17 @@
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Who can join{% endblock %}
+
+{% block card %}
+  <form method="post">
+    {{ csrf() }}
+    <fieldset aria-describedby="joining-line">
+      <legend><h1>Can others create accounts?</h1></legend>
+      <p id="joining-line">Your admin account is ready. This is about everyone else.</p>
+      <label class="welcome-choice"><input type="radio" name="mode" value="open"{% if open %} checked{% endif %}><span><b>Yes, anyone who can reach this server</b><span>They can make an account on the sign-in page and start watching.</span></span></label>
+      <label class="welcome-choice"><input type="radio" name="mode" value="closed"{% if not open %} checked{% endif %}><span><b>No, only accounts I add</b><span>Add people in <b>Library → Users</b> and give them a password.</span></span></label>
+    </fieldset>
+    <p>You can change this any time in <b>Library → Sign-up</b>, and what people can do in <b>Library → Roles &amp; permissions</b>.</p>
+    <button type="submit">Continue</button>
+  </form>
+{% endblock %}

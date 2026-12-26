@@ -1,0 +1,309 @@
+{% from "_macros.html" import csrf %}
+{% from "browse/_macros.html" import card_menu, my_list_icon, nothing_yet %}
+{# Cards, from card data (`web/pages/cards.py`): plain values, so drawing a card never reads the database. #}
+
+{# An episode's S01E02, or nothing. #}
+{% macro episode_code(card) -%}
+  {%- if card.kind == 'episode' and card.episode and (card.episode.season or card.episode.number) -%}
+    {{ 'S%02dE%02d' | format(card.episode.season or 0, card.episode.number or 0) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{# Year and up to two genres, for a movie card. Episodes keep the series line. #}
+{% macro card_meta(card, context=none) -%}
+  {%- if card.kind == 'episode' and card.episode -%}
+    {{ card.episode.series_title }}{% if card.episode.season or card.episode.number %} · {{ 'S%02dE%02d' | format(card.episode.season or 0, card.episode.number or 0) }}{% endif %}
+  {%- elif card.set and context != 'collection:' ~ card.set.id -%}
+    In {{ card.set.title }}{% if card.year %} · {{ card.year }}{% endif %}
+  {%- else -%}
+    {%- set names = (card.genres[:2] if card.genres else []) -%}
+    {%- if card.year and names -%}{{ card.year }} · {{ names | join(', ') }}
+    {%- elif card.year -%}{{ card.year }}
+    {%- elif names -%}{{ names | join(', ') }}
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{# Where the ⋮ goes. `next` is this page, so the forms return here without JavaScript. `started` (a card that shows
+   progress) adds Play from the beginning, opened in `context` (the card's `?in=`); on a series card, Episodes &
+   info, opening `page` (the series page, with the card's `from`). `my_list`: the card is in a My List row, so
+   ⋮ offers Remove from My List; elsewhere it only offers to add. #}
+{% macro actions_href(video=none, series=none, collection=none, history=false, started=false, context=none, page=none, my_list=false) -%}
+  {%- set args = {'next': request.full_path} -%}
+  {%- if my_list %}{% set _ = args.update({'my_list': 1}) %}{% endif -%}
+  {%- if page %}{% set _ = args.update({'page': page}) %}{% endif -%}
+  {%- if history %}{% set _ = args.update({'history': history if history in ('log', 'next') else 1}) %}{% endif -%}
+  {%- if started %}{% set _ = args.update({'started': 1}) %}{% endif -%}
+  {%- if context %}{% set _ = args.update({'in': context}) %}{% endif -%}
+  {%- if video %}{% set _ = args.update({'video': video}) %}{% endif -%}
+  {%- if series %}{% set _ = args.update({'series': series}) %}{% endif -%}
+  {%- if collection %}{% set _ = args.update({'collection': collection}) %}{% endif -%}
+  {{- url_for('browse.video_actions', **args) -}}
+{%- endmacro %}
+
+{# Adds one video or series (`target`, public id `ref`) to My List, or takes it out. A real form, so it works
+   without JavaScript. `item` names it inside a menu; `wide` makes a labelled button; otherwise a round icon. #}
+{% macro my_list_form(target, ref, saved=false, item=none, wide=false, cls='') -%}
+  <form{% if cls %} class="{{ cls }}"{% endif %} method="post" action="{{ url_for('browse.my_list_toggle') }}" data-my-list data-{{ target }}="{{ ref }}">
+    {{ csrf() }}
+    <input type="hidden" name="{{ target }}_id" value="{{ ref }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    {% if item %}
+      <button type="submit" class="my-list-item" aria-pressed="{{ 'true' if saved else 'false' }}">{{ my_list_icon() }}<span>{{ item }}</span></button>
+    {% elif wide %}
+      <button type="submit" class="my-list-wide" aria-pressed="{{ 'true' if saved else 'false' }}">{{ my_list_icon(18) }}<span>My List</span></button>
+    {% else %}
+      <button type="submit" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ 'Remove from My List' if saved else 'Add to My List' }}" title="My List">{{ my_list_icon() }}</button>
+    {% endif %}
+  </form>
+{%- endmacro %}
+
+{# An episode's + asks which: its whole series (first), or this episode; a video in a set's, its set or this video.
+   It shows ✓ while either is in My List. #}
+{% macro episode_list_menu(card) -%}
+  {% set on = card.saved or card.series_saved %}
+  <details class="my-list-menu {{ 'on-card' }}" data-my-list-menu>
+      <summary aria-label="My List" title="My List"{% if on %} data-on{% endif %}>{{ my_list_icon() }}</summary>
+    <div class="{{ 'my-list-pop' }}">
+      {{ my_list_form('series', card.episode.series, saved=card.series_saved, item=card.episode.series_title) }}
+      {{ my_list_form('video', card.id, saved=card.saved, item='This episode') }}
+    </div>
+  </details>
+{%- endmacro %}
+
+{% macro set_video_list_menu(card) -%}
+  {% set on = card.saved or card.set.saved %}
+  <details class="my-list-menu on-card" data-my-list-menu>
+    <summary aria-label="My List" title="My List"{% if on %} data-on{% endif %}>{{ my_list_icon() }}</summary>
+    <div class="my-list-pop">
+      {{ my_list_form('collection', card.set.id, saved=card.set.saved, item=card.set.title) }}
+      {{ my_list_form('video', card.id, saved=card.saved, item='This video') }}
+    </div>
+  </details>
+{%- endmacro %}
+
+{# The + on a video card: a round button, or for an episode, the menu. #}
+{% macro card_list_button(card) -%}
+  {% if can_create_collections() %}
+    {% if card.kind == 'episode' and card.episode and card.episode.series_listed %}
+      {{ episode_list_menu(card) }}
+    {% elif card.set %}
+      {{ set_video_list_menu(card) }}
+    {% else %}
+      {{ my_list_form('video', card.id, saved=card.saved, cls='clock') }}
+    {% endif %}
+  {% endif %}
+{%- endmacro %}
+
+{# Finished at least once, however far into it they are now. For a series, all of it. #}
+{% macro watched_mark(times) -%}
+  {%- if times -%}<span class="seen-mark">Watched</span>{%- endif -%}
+{%- endmacro %}
+
+{# A finished video gets a Watched mark; a started one a bar for how far in; one being watched again, both. #}
+{% macro progress_marks(card) -%}
+  {%- set seen = card.progress -%}
+  {%- if seen -%}{{ watched_mark(seen.times_finished) }}{%- endif -%}
+  {%- if seen and not seen.completed and seen.position_s and card.duration_s -%}<span class="watched" style="--watched: {{ (100 * seen.position_s / card.duration_s) | round(1) }}%"></span>
+  {%- endif -%}
+{%- endmacro %}
+
+{# One video card. `context` is the watch page's ?in= value (a series or collection) so "Up next" follows it.
+   `remove_from` (a collection's public id) adds Remove, for a hand-ordered list this person can edit.
+   `entry` names the card in a My List row (`video:<id>` or `series:<id>`), so the page can take it out.
+   `history` adds Remove to ⋮ (it forgets the video's progress): true on Continue watching, 'log' on Watch history;
+   'next' on Continue watching's next episode, whose Remove hides its series or set from the row instead.
+   `note` is a third line under the card's (Watch history's "Watched · 9:41 PM"). #}
+{% macro video_card(card, context=none, remove_from=none, entry=none, history=false, note=none, my_list=false) -%}
+  {% set link = {'video_id': card.id} %}
+  {% if context %}{% set _ = link.update({'in': context}) %}{% endif %}
+  {% set href = url_for('browse.watch', **link) %}
+  <li class="card{% if card.shape == 'poster' %} is-poster{% endif %}"{% if entry %} data-entry="{{ entry }}"{% endif %} data-select="v:{{ card.id }}">
+    <a class="thumb-link" href="{{ href }}">
+      {% if card.shape == 'poster' %}
+        <span class="thumb poster">{{ poster_art(card, card.year) }}
+      {% else %}
+        <span class="thumb"><img src="{{ card.image.still }}" alt="" loading="lazy">
+      {% endif %}
+        {% if card.duration_s %}<span class="dur">{{ card.duration_s | duration }}</span>{% endif %}
+        {{ progress_marks(card) }}
+      </span>
+    </a>
+    {{ card_list_button(card) }}
+    <span class="card-line">
+      <a class="card-title" href="{{ href }}"{% if card.shape == 'poster' %} title="{{ card.title }}"{% endif %}>{{ card.title }}</a>
+      {% set started = card.progress and not card.progress.completed and card.progress.position_s %}
+      {% if can_create_collections() or remove_from or history or started %}
+        {{ card_menu(actions_href(video=card.id, collection=remove_from, history=history, started=started, context=context, my_list=my_list), card.title) }}
+      {% endif %}
+    </span>
+    {% set sub = card_meta(card, context) %}
+    {% if sub %}<a class="card-sub" href="{{ href }}">{{ sub }}</a>{% endif %}
+    {% if note %}<span class="card-note">{{ note }}</span>{% endif %}
+  </li>
+{%- endmacro %}
+
+{% macro video_cards(cards, context=none, remove_from=none) -%}
+  {% for card in cards %}
+    {{ video_card(card, context=context, remove_from=remove_from) }}
+  {% endfor %}
+{%- endmacro %}
+
+{% macro video_grid(cards, context=none, layout='grid', remove_from=none, what=none) -%}
+  {% if cards %}
+    <ul class="{{ 'shelf-row' if layout == 'row' else 'grid' }}">
+      {{ video_cards(cards, context=context, remove_from=remove_from) }}
+    </ul>
+  {% else %}
+    {{ nothing_yet('Nothing here yet.', what) }}
+  {% endif %}
+{%- endmacro %}
+
+{# A poster card's picture: the poster, or one made on the page from the still and the title (`made-poster`):
+   the whole still over a blur of itself, the title under it. `sub` is the line under the title. #}
+{% macro poster_art(card, sub) -%}
+  {%- if card.image.poster -%}
+    <img src="{{ card.image.poster }}" alt="" loading="lazy">
+  {%- else -%}
+    <span class="made-poster">
+      {%- if card.image.still %}<img class="made-blur" src="{{ card.image.still }}" alt="" loading="lazy"><img class="made-frame" src="{{ card.image.still }}" alt="" loading="lazy">{% endif -%}
+      <span class="made-text"><span class="made-title">{{ card.title }}</span>{% if sub %}<span class="made-sub">{{ sub }}</span>{% endif %}</span>
+    </span>
+  {%- endif -%}
+{%- endmacro %}
+
+{# A series card's image: a poster card when the profile shows posters (the poster, or one made from the still);
+   otherwise the chosen still, otherwise the first episode's. #}
+{% macro series_image(card) -%}
+  {% if card.shape == 'poster' %}
+    <span class="thumb poster">{{ poster_art(card, 'Series') }}{{ watched_mark(card.times_finished) }}</span>
+  {% elif card.image.still %}
+    <span class="thumb"><img src="{{ card.image.still }}" alt="" loading="lazy">{{ watched_mark(card.times_finished) }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{# The picture of a series this person has started (`started`) opens straight on the episode to resume or play
+   next; its title and the line under it always open the series page, and so does Episodes & info in its ⋮ menu. #}
+{% macro series_card(card, origin=none, remove_from=none, entry=none, my_list=false) -%}
+  {% set extra = {'from': origin} if origin else {} %}
+  {% set page_href = url_for('browse.series_page', series_id=card.id, **extra) %}
+  {% set href = url_for('browse.series_play', series_id=card.id) if card.started else page_href %}
+  <li class="card{% if card.shape == 'poster' %} is-poster{% endif %}"{% if entry %} data-entry="{{ entry }}"{% endif %} data-select="s:{{ card.id }}">
+    <a class="thumb-link" href="{{ href }}">
+      {{ series_image(card) }}
+    </a>
+    {% if can_create_collections() %}{{ my_list_form('series', card.id, saved=card.saved, cls='clock') }}{% endif %}
+    <span class="card-line">
+      <a class="card-title" href="{{ page_href }}"{% if card.shape == 'poster' %} title="{{ card.title }}"{% endif %}>{{ card.title }}</a>
+      {% if can_create_collections() or remove_from or card.started %}
+        {{ card_menu(actions_href(series=card.id, collection=remove_from, started=card.started, page=page_href if card.started else none, my_list=my_list), card.title) }}
+      {% endif %}
+    </span>
+    {#- "3 seasons · 42 episodes", or "12 episodes" with one season. One line: on a narrow card the episodes give way
+       (an ellipsis), the seasons stay. -#}
+    {% set episodes = card.episodes ~ ' episode' ~ ('' if card.episodes == 1 else 's') %}
+    <a class="card-sub series-sub" href="{{ page_href }}">{% if card.seasons > 1 %}<span>{{ card.seasons }} seasons</span><span>&nbsp;· {{ episodes }}</span>{% else %}<span>{{ episodes }}</span>{% endif %}</a>
+  </li>
+{%- endmacro %}
+
+{# One entry of My List or a hand-ordered collection (`Cards.entries`), whose public id is `collection`.
+   `remove_from` as for `video_card`; `my_list` when the row is My List. #}
+{% macro entry_card(entry, collection, origin=none, remove_from=none, my_list=false) -%}
+  {% if entry.kind == 'video' %}
+    {{ video_card(entry.card, context='collection:' ~ collection, remove_from=remove_from, entry='video:' ~ entry.card.id, my_list=my_list) }}
+  {% elif entry.kind == 'collection' %}
+    {{ collection_card(entry.card, entry='collection:' ~ entry.card.id) }}
+  {% else %}
+    {{ series_card(entry.card, origin=origin, remove_from=remove_from, entry='series:' ~ entry.card.id, my_list=my_list) }}
+  {% endif %}
+{%- endmacro %}
+
+{% macro series_cards(cards, origin=none, remove_from=none) -%}
+  {% for card in cards %}
+    {{ series_card(card, origin, remove_from=remove_from) }}
+  {% endfor %}
+{%- endmacro %}
+
+{% macro series_grid(cards, origin=none, what=none) -%}
+  {% if cards %}
+    <ul class="grid">
+      {{ series_cards(cards, origin) }}
+    </ul>
+  {% else %}
+    {{ nothing_yet('No series yet.', what) }}
+  {% endif %}
+{%- endmacro %}
+
+{# Beside a library collection row's heading, for library editors: Edit. `collection` is the row's
+   `{"id", "smart"}`. Like the collection page's own Edit: smart collections edit their rules, others in place. #}
+{% macro row_tools(collection, page) -%}
+  {% if collection and can('library.edit') %}
+    {%- set edit_url = url_for('browse.collection_edit', collection_id=collection.id, **{'from': page}) if collection.smart
+        else url_for('browse.collection_page', collection_id=collection.id, edit=1, **{'from': page}) %}
+    <span class="row-tools"><a href="{{ edit_url }}"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Edit</a></span>
+  {% endif %}
+{%- endmacro %}
+
+{# A collection's card. The cover is its chosen still, else four pictures of its first entries, else its first
+   picture, else its name. `count` is a hand-ordered one's number of entries. `owner` names someone else's. #}
+{#- A collection's card: a stack (`.collection-card .thumb-link`'s two layers peeking out above the picture) and a
+   count badge, so a list reads as a list beside video cards whatever its cover is. -#}
+{% macro collection_card(card, entry=none) -%}
+  {% set href = url_for('browse.collection_page', collection_id=card.id) %}
+  {% set tiles = card.image.tiles %}
+  {% set n = card.count %}
+  {%- set badge -%}
+    {%- if n %}<span class="cover-count"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 3.5h12M2 7h12M2 10.5h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M11 9.5v5l3.5-2.5z" fill="currentColor"/></svg>{{ n }}</span>{% endif -%}
+  {%- endset %}
+  <li class="card collection-card"{% if entry %} data-entry="{{ entry }}"{% endif %}>
+    <a class="thumb-link" href="{{ href }}">
+      {% if card.image.still %}
+        <span class="thumb"><img src="{{ card.image.still }}" alt="" loading="lazy">{{ badge }}</span>
+      {% elif tiles | length >= 4 %}
+        <span class="thumb cover-mosaic">{% for tile in tiles[:4] %}<img src="{{ tile }}" alt="" loading="lazy">{% endfor %}{{ badge }}</span>
+      {% elif tiles %}
+        <span class="thumb"><img src="{{ tiles[0] }}" alt="" loading="lazy">{{ badge }}</span>
+      {% else %}
+        <span class="thumb"><span class="collection-name">{{ card.title }}</span>{{ badge }}</span>
+      {% endif %}
+    </a>
+    <span class="card-line"><a class="card-title" href="{{ href }}">{{ card.title }}</a></span>
+    <span class="card-sub collection-sub">
+      {%- if card.owner %}{{ card.owner }} · {% endif -%}
+      {{ collection_kind(card.library, card.smart, card.set) }}{% if n is not none %} · {{ n }} item{{ '' if n == 1 else 's' }}{% endif %}
+      {%- if not card.owner and not card.library %}
+        <span class="vis-chip">{% if card.visibility == 'public' %}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Public{% else %}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>Private{% endif %}</span>
+      {%- endif %}
+    </span>
+  </li>
+{%- endmacro %}
+
+{# Plugins' shelves on a title's page (Ratings' More like this): one sideways row each, under everything else. On a
+   phone the row scrolls by touch; on tablets and desktops it has the arrows of Home's rows (movies.js). `origin`
+   is where a series card's page goes back to. #}
+{% macro title_shelves(shelves, origin=none) -%}
+  {% if shelves %}
+    <div class="library title-shelves">
+      {% for shelf in shelves %}
+        {% set shelf_id = 'shelf-' ~ shelf.plugin ~ '-' ~ shelf.key %}
+        <section class="shelf" aria-labelledby="{{ shelf_id }}">
+          <h2 id="{{ shelf_id }}">{{ shelf.title }}</h2>
+          <div class="scroller" data-scroller>
+            <button type="button" class="scroller-btn prev" data-prev hidden aria-label="Previous {{ shelf.title }}">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <ul class="shelf-row" data-row>
+              {% for entry in shelf.entries %}
+                {% if entry.kind == 'video' %}{{ video_card(entry.card) }}{% else %}{{ series_card(entry.card, origin=origin) }}{% endif %}
+              {% endfor %}
+            </ul>
+            <button type="button" class="scroller-btn next" data-next hidden aria-label="Next {{ shelf.title }}">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+    <script src="{{ url_for('static', filename='js/movies.js') }}" defer></script>
+  {% endif %}
+{%- endmacro %}

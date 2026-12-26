@@ -1,0 +1,103 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+{% from "admin/_backup.html" import steps %}
+{% from "browse/_macros.html" import menu_chevron %}
+
+{% block title %}Backup & restore{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {% if active and active.kind == 'export' %}<meta http-equiv="refresh" content="2">{% endif %}
+{% endblock %}
+
+{% block main %}
+  <main class="adm bk">
+    {{ page_head("Backup & restore", "A backup holds this server’s data, but not the video files, or what Sanjuro can make again. Restoring one replaces this server’s data with it.") }}
+    {% if error %}<div class="errors" role="alert"><p>{{ error }}</p></div>{% endif %}
+
+    <div class="adm-cols">
+      {% if active and active.kind == 'export' %}
+        <section class="adm-panel adm-now" data-state="running" aria-live="polite">
+          <div class="adm-running">
+            <div class="adm-run-top"><p class="adm-big">Making a backup… <span class="adm-pct">started {{ active.started_at | local('seconds') }}</span></p></div>
+            <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+            {{ steps(active) }}
+            <p class="adm-sub">You can leave this page; the backup keeps going.</p>
+          </div>
+        </section>
+      {% elif finished and finished.state == 'finished' %}
+        <section class="adm-panel bk-ready" aria-labelledby="ready">
+          <div class="bk-big-ok"><span class="bk-dot">✓</span><div><p class="adm-big" id="ready">Backup ready</p><p class="adm-sub">Your download should start by itself.</p></div></div>
+          {% if latest %}<ul class="bk-meta"><li>{{ latest[0].name }}</li><li>{{ latest[1] | filesizeformat }}</li></ul>{% endif %}
+          <div class="bk-actions"><a class="md-btn primary" href="{{ url_for('admin.backup_download') }}">Download again</a><a class="bk-link" href="{{ url_for('admin.backup_page') }}">Make another</a></div>
+          <p class="bk-fine">Only the latest backup is kept on this server.</p>
+          <script>
+            history.replaceState(null, "", location.pathname);
+            location.href = {{ url_for('admin.backup_download') | tojson }};
+          </script>
+        </section>
+      {% else %}
+        <section class="adm-panel" aria-labelledby="backup">
+          <header><h2 id="backup">Back up</h2></header>
+          {% if finished and finished.state != 'finished' %}<div class="errors" role="alert"><p>The last backup didn’t finish: {{ finished.error }}</p></div>{% endif %}
+          <details class="bk-more">
+            <summary>What’s included{{ menu_chevron() }}</summary>
+            <ul class="bk-list">
+              {% for label, description in included %}<li><b>{{ label }}</b><span class="bk-d">{{ description }}</span></li>{% endfor %}
+              <li><b>Not included</b><span class="bk-d">Video files, and what Sanjuro makes again after a restore: {{ remade }}</span></li>
+            </ul>
+          </details>
+          <form method="post" action="{{ url_for('admin.backup_export') }}">
+            {{ csrf() }}
+            <div class="bk-field">
+              <label for="bk-password">Password <span class="adm-sub">(optional)</span></label>
+              <input id="bk-password" type="password" name="password" autocomplete="new-password" maxlength="1024">
+              <span class="bk-d">Restoring the file asks for it. It can’t be recovered if it’s forgotten.</span>
+            </div>
+            <p class="bk-warn"><strong>The file holds password hashes and API keys.</strong> Without a password, anyone who has it can read them.</p>
+            <div class="bk-actions">
+              <button type="submit" class="md-btn primary"{% if active %} disabled{% endif %}>Export</button>
+              {% if latest %}<p class="adm-sub">Last backup: {{ latest[2] | local }} · {{ latest[1] | filesizeformat }} · <a class="bk-link" href="{{ url_for('admin.backup_download') }}">Download</a></p>{% endif %}
+            </div>
+          </form>
+        </section>
+      {% endif %}
+
+      <section class="adm-panel" aria-labelledby="restore">
+        <header><h2 id="restore">Restore</h2></header>
+        {% if active %}
+          <p class="adm-sub">{% if active.kind == 'restore' %}A backup is being restored. <a class="bk-link" href="{{ url_for('admin.backup_run', run_id=active.id) }}">See its progress</a>.{% else %}You can restore once the backup has been made.{% endif %}</p>
+        {% else %}
+          {% for token, size, modified in waiting %}
+            <div class="bk-callout warn bk-waiting" role="status">
+              <p><b>Not restored yet:</b> a backup uploaded {{ modified | local }} ({{ size | filesizeformat }}). Nothing has changed.</p>
+              <a class="md-btn" href="{{ url_for('admin.backup_restore', token=token) }}">Review and restore</a>
+              <form method="post" action="{{ url_for('admin.backup_cancel', token=token) }}">
+                {{ csrf() }}
+                <button type="submit" class="bk-link">Discard</button>
+              </form>
+            </div>
+          {% endfor %}
+          <form method="post" action="{{ url_for('admin.backup_upload') }}" enctype="multipart/form-data" data-backup-upload>
+            {{ csrf() }}
+            <label class="bk-drop" data-drop>
+              <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <p><b>Drop a Sanjuro backup here</b></p>
+              <p class="adm-sub">or choose a .zip file:</p>
+              <input type="file" name="file" accept=".zip,application/zip" required>
+            </label>
+            <noscript><div class="bk-actions"><button type="submit" class="md-btn primary">Upload</button></div></noscript>
+          </form>
+          <p class="bk-fine">You’ll see what’s in it before anything changes. Restoring replaces all of this server’s data with the backup’s, and makes a backup of this server first.</p>
+          <script src="{{ url_for('static', filename='js/backup-upload.js') }}" defer></script>
+        {% endif %}
+        {% if last_restore %}
+          <p class="bk-fine">Last restore: {{ last_restore.started_at | local }} · <a class="bk-link" href="{{ url_for('admin.backup_run', run_id=last_restore.id) }}">See how it went</a></p>
+        {% endif %}
+        {% if safety %}
+          <p class="bk-fine">Before the last restore, this server was backed up: {{ safety[2] | local }} · {{ safety[1] | filesizeformat }} · <a class="bk-link" href="{{ url_for('admin.backup_download_safety') }}">Download</a>. Restoring it undoes that restore.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+{% endblock %}

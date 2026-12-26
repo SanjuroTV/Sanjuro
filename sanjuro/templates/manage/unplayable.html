@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% from "_macros.html" import pager, page_head %}
+
+{% block title %}Unplayable files{% endblock %}
+
+{% block main %}
+  <main class="library narrow">
+    {{ page_head('Unplayable files', 'Files the scan found but browsers can’t play. Convert them to MP4 (H.264 and AAC) or WebM, then scan again.') }}
+    {% if files %}
+      <table class="table">
+        <thead><tr><th>Path</th><th>Reason</th></tr></thead>
+        <tbody data-page-grid>{% include "manage/_unplayable_rows.html" %}</tbody>
+      </table>
+    {% else %}
+      <p class="empty">Every file plays.</p>
+    {% endif %}
+    {{ pager(page) }}
+  </main>
+{% endblock %}

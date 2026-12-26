@@ -1,0 +1,73 @@
+---
+description: Evaluate every data-touching design change for database efficiency; table scans need maintainer approval; read in bulk
+alwaysApply: true
+---
+
+# Database efficiency
+
+Any design consideration or change that touches data (a table, column, index,
+query, list, filter, sort, count, background job or CLI command) must be
+evaluated for database efficiency before it's implemented.
+
+- State which index each new or changed query uses, and check it with
+  `EXPLAIN QUERY PLAN`.
+- A **table scan** is reading every row of a table, or every entry of an index,
+  instead of a range bounded by the query. In SQLite's query plan that's a
+  `SCAN <table>` line, including `SCAN ... USING COVERING INDEX`. A
+  `USE TEMP B-TREE FOR ORDER BY` on a list query is also treated as a problem,
+  because it means sorting every match on each page.
+- **Never assume the library is small.** A request must not read every row of a
+  table, or every id in a kind, genre or other whole set, and then pick in
+  Python, even when the plan is an index range rather than a `SCAN`. Work that
+  has to look at everything runs in a background job that walks in bounded
+  keyset batches and stores a small result for requests to read by key (as the
+  featured picks do, `library/featured.py`).
+- **Any design that needs a table scan requires the maintainer's approval
+  before it's implemented.** Present the scan, why it's needed, and the
+  alternatives that avoid it, then stop work on that piece until he decides.
+  This also applies to scans discovered partway through implementation.
+- Record approved scans, with the reason, in the relevant plan's
+  "Table scans and approvals" section (plans live in `docs/plans/`), and in
+  the allow-list of the query-plan tests. Unapproved scans fail those tests.
+- A `LIMIT` doesn't make a walk from the start of an index acceptable: a list
+  must begin with an equality on the index's leading columns. To read the
+  newest row, use `max(id)` (a single seek), not `ORDER BY id DESC LIMIT 1`.
+
+## Read in bulk
+
+A page should spend as little time reading as it can. Count statements, not just plans.
+
+- A page reads each table a fixed number of times, however many cards or rows it
+  shows. No query inside a loop over rows, and no template helper that queries
+  once per card. One statement per row of a page (a shelf's index range) is fine;
+  one per card is not.
+- Collect the ids first, then read them in one statement: the primary key
+  `IN (...)`, or an equality on the leading key column plus `IN` on the next
+  (`user_id = ? AND video_id IN (...)`). When a page has several rows, gather the
+  ids of all of them and read once, not once per row.
+- Load what templates touch in the same read. A relationship a template follows
+  (`video.series`) is loaded and attached up front (`videos_for` does this); a
+  lazy load in a template is a query per card.
+- Don't read the same row twice in a request. Reuse rows the session already
+  holds, and keep request-wide lookups (the viewer's Watch later list, their
+  progress) on `g` or in the read session's `info["reads"]`. Never cache in a
+  write session: it must always read fresh.
+- `test_pages_read_their_cards_in_bulk` counts each page's statements before and
+  after adding cards to existing rows; the counts must match. Add new pages to it.
+- In the query-plan tests the tables are tiny, and SQLite may choose a scan for
+  an `IN` list on a primary key even though it seeks on real data. Prefer forms
+  that seek at any size (one statement whose columns are per-id `LIMIT 1`
+  subqueries). `SCAN CONSTANT ROW`, from a `SELECT` without `FROM`, reads no table.
+
+Examples:
+
+```sql
+-- ❌ Scans every video: needs approval
+SELECT id FROM videos WHERE title LIKE '%kurosawa%';
+
+-- ✅ Index range on video_values (value_id, visible, year_missing, year_desc, sort_title, video_id)
+SELECT video_id FROM video_values
+WHERE value_id = :director AND visible = 1
+ORDER BY year_missing, year_desc, sort_title, video_id
+LIMIT 49;
+```
