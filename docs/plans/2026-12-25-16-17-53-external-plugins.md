@@ -87,7 +87,7 @@ requirements.txt         only with libraries of its own: exact versions, with ha
 - An author adds `plugins/<name>.json` once, in a reviewed pull request. New releases need none.
 - **A workflow builds `index.json`** when the list changes and every hour. It looks at each repository's releases, reads each
   zip's `plugin.json`, runs `flask plugins check`, and writes, for each plugin, the newest version for each API major: address, SHA-256,
-  size, date, notes and approval list. It also carries `blocked` and `notices`, and which plugins a new server suggests.
+  size, date, notes and its `plugin.json`, with the approval list. It also carries `blocked` and `notices`, and which plugins a new server suggests.
 - Published with GitHub Pages; `SANJURO_PLUGIN_DIRECTORY` points a server elsewhere. A server makes **one conditional
   request** instead of one to GitHub per plugin, which would run into its hourly limit.
 - **When a server asks**, by itself: while it's being set up, when an admin opens **Browse** and its copy is over a day old, and once a day only if a plugin from
@@ -204,7 +204,12 @@ can't download.
       under gunicorn and the supervisor, with none of about 400 requests failing and a slow download arriving whole. A
       process that hasn't loaded the installed version yet keeps the plugin off. Reading more columns of a table now asks
       for approval again.
-- [ ] **3. The directory.** The index with releases, its workflow, and the server's copy.
+- [x] **3. The directory.** The index with releases, its workflow, and the server's copy. It's at `v1/index.json`, and changes
+      only when what it says does. A release that's bad, or a GitHub that doesn't answer, never takes away a version already
+      listed; a blocked one is replaced by the newest that isn't. `suggested.json` there names what new servers offer.
+      `flask plugins browse` shows the server's copy, and `--automatic off` is the switch until **Browse** has it. A server
+      asks once a day while a plugin from outside is installed; asking during the setup and from **Browse** come with those
+      pages. The two repositories have Sanjuro's privacy rules, and a check that they're the same.
 - [ ] **4. Installed and Browse**, after mockups; installing from the page.
 - [ ] **5. Updates**, `blocked` and `notices`.
 - [ ] **6. Restoring** a backup downloads its plugins.
@@ -217,7 +222,9 @@ About 4,300 lines of tests go with the six. The core's own tests that use them a
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.
 
 Everything is public, so a plugin's workflow checks Sanjuro out for `flask plugins pack` and `check` and to run its tests, and
-the directory's does for `check`. Each plugin's repository starts with a fresh history.
+the directory's does for `check`. Each plugin's repository starts with a fresh history, and with Sanjuro's privacy rules: the
+`.cursor/` and `AGENTS.md` of `plugin-sample`, and the step in its **Check** workflow that fails when they differ from Sanjuro's.
+Before its first push, its files and commit messages are read against them.
 
 ## Table scans and approvals
 

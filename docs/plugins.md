@@ -42,6 +42,10 @@ sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro
   `plugin.json` says isn't loaded. While another version is put in, the plugin is off; if its migrations fail, the
   one before comes back.
 
+**Being listed:** servers read which plugins there are from one published list, built by the `plugin-directory` repository from
+each plugin's GitHub releases; its README says how a plugin gets on it. `flask plugins browse` shows this server's copy of the
+list. `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
+
 A plugin can't bring Python packages of its own yet.
 
 ## The manifest (`plugin_api.Plugin`)

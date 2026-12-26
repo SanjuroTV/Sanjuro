@@ -36,3 +36,5 @@ Development stays on `bin/dev`; Docker is only for deploying. The container does
 # Rules
 
 The project's rules live in `.cursor/rules/`. Before working on a change, read every file in that directory and follow them. They apply to all agents, not only Cursor.
+
+The plugins' public repositories (`plugin-directory`, `plugin-sample`, and one for each plugin that moves out) carry copies of `commit-messages.mdc`, `no-private-links.mdc`, `no-real-hosts.mdc`, `no-named-products-in-plans.mdc` and the commit-messages skill. Change them here first, then copy them there: their **Check** workflow fails when they differ.

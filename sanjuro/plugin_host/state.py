@@ -169,6 +169,11 @@ def without_code(app=None):
     return [name for name in _known(app).rows if name not in registry.available()]
 
 
+def from_outside(app=None):
+    """The installed plugins that didn't come with Sanjuro, in name order, with or without their code."""
+    return [name for name in _known(app).rows if not registry.bundled(name)]
+
+
 def installed(name, app=None):
     return status(name, app) != AVAILABLE
 

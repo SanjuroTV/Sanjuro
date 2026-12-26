@@ -213,6 +213,60 @@ def plugins_list():
         click.echo(f"{name}\t{state.status(name)}\t{state.label(name)}\t{state.why(name)}")
 
 
+@plugins_cli.command("browse")
+@click.option("--refresh", is_flag=True, help="Ask for the newest list first.")
+@click.option("--automatic", type=click.Choice(["on", "off"]), help="Whether the server asks for it by itself, once a day.")
+def plugins_browse(refresh, automatic):
+    """The plugins that can be installed, from this server's copy of the directory. It's asked for when there's none yet."""
+    from .plugin_host import directory, state
+
+    if automatic:
+        with write_transaction() as db:
+            directory.set_automatic(db, automatic == "on")
+        if automatic == "on":
+            click.echo("The server asks for the list by itself once a day, while a plugin that didn't come with it is installed.")
+        else:
+            click.echo("The server asks for the list only when an admin does.")
+        if not refresh:
+            return
+    if refresh or directory.copy() is None:
+        wrong = directory.refresh()
+        if wrong:
+            click.echo(wrong, err=True)
+    copy = directory.copy()
+    if copy is None:
+        raise SystemExit(1)
+    state.refresh()
+    for plugin in copy.directory.plugins.values():
+        release, row = plugin.usable, state.recorded(plugin.name)
+        if row is not None:
+            what = f"{row.version} is installed"
+        elif release is None:
+            what = plugin.releases[0].why if plugin.releases else "It has no version to install."
+        else:
+            what = ""
+        by = "Sanjuro" if plugin.ours else plugin.publisher
+        click.echo("\t".join([plugin.name, release.version if release else "-", plugin.label, f"by {by}", what]).rstrip())
+    click.echo(f"Plugins: {len(copy.directory.plugins)}. The list is from {copy.checked:%Y-%m-%d %H:%M} UTC.")
+
+
+@plugins_cli.command("check-directory")
+@click.argument("path", type=click.Path(exists=True, dir_okay=False))
+def plugins_check_directory(path):
+    """Check a directory's list (index.json) before it's published, as a server reads it."""
+    from pathlib import Path
+
+    from .plugin_host import directory
+
+    try:
+        found = directory.read(Path(path).read_bytes())
+    except directory.Unreadable as error:
+        raise click.ClickException(str(error)) from None
+    if found.left_out:
+        raise click.ClickException("\n".join(["Servers would leave out:", *found.left_out]))
+    click.echo(f"Servers can read it. Plugins: {len(found.plugins)}")
+
+
 def _plugin_change(change, done, name):
     from .plugin_host import lifecycle, state
 

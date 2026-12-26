@@ -3,6 +3,8 @@ import secrets
 from pathlib import Path
 
 SECRET_KEY_FILE = "secret_key"
+# The published list of plugins (`plugin_host.directory`).
+PLUGIN_DIRECTORY = "https://sanjurotv.github.io/plugin-directory/v1/index.json"
 # The library scans this folder (or what it links to); it isn't configurable.
 MEDIA_DIR = Path(__file__).resolve().parent.parent / "media"
 
@@ -32,6 +34,8 @@ def from_env():
         "DATA_DIR": data_dir,
         # Folders with a plugin each (its checkout), for working on it; before any installed one of the same name.
         "PLUGIN_PATH": [p for p in os.environ.get("SANJURO_PLUGIN_PATH", "").split(os.pathsep) if p],
+        # Where the list of plugins that can be installed is read from.
+        "PLUGIN_DIRECTORY": os.environ.get("SANJURO_PLUGIN_DIRECTORY") or PLUGIN_DIRECTORY,
         "CONTENT_DIR": MEDIA_DIR,
         "SESSION_IDLE_DAYS": int(os.environ.get("SANJURO_SESSION_IDLE_DAYS", "30")),
         # How many reverse proxies sit in front of the app; their X-Forwarded-* headers are trusted.

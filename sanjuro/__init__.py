@@ -64,7 +64,7 @@ def create_app(overrides=None):
     channel.serve(app)
     app.before_request(_restoring)
     from . import plugin_host
-    from .plugin_host import reload  # noqa: F401  (it answers messages)
+    from .plugin_host import directory, reload  # noqa: F401  (`reload` answers messages)
 
     # Services start in the background process, or with the first request, when `NIGHTLY` is on, so `flask` commands
     # (migrations, recovery) never run them. Before the checks below, which may answer the first request themselves.
@@ -73,7 +73,7 @@ def create_app(overrides=None):
 
     from .queues import runner as queue_runner
 
-    serve(app, [featured.SERVICE, watch.SERVICE, *plugin_host.services(), *queue_runner.services()])
+    serve(app, [featured.SERVICE, watch.SERVICE, directory.SERVICE, *plugin_host.services(), *queue_runner.services()])
     app.before_request(_load_principal)
     app.before_request(_setting_up)
     app.before_request(_outage)

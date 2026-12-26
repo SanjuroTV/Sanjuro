@@ -103,7 +103,7 @@ class Transport:
     def key(url, params):
         return url + "?" + urllib.parse.urlencode(sorted((k, str(v)) for k, v in params.items() if k != "apikey"))
 
-    def __call__(self, url, timeout):
+    def __call__(self, url, timeout, headers=None):
         base, _, query = url.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
         self.sent.append((base, params))
@@ -910,7 +910,7 @@ def test_a_series_lookup_by_imdb_id(app, net, admin):
 def test_lookups_calls_only_the_hosts_it_names(app):
     from sanjuro.plugin_api import AccessDenied, context, fetch
 
-    app.config["OUTSIDE_TRANSPORT"] = lambda url, timeout: (200, {}, b"{}")
+    app.config["OUTSIDE_TRANSPORT"] = lambda url, timeout, headers: (200, {}, b"{}")
     with app.app_context(), context("lookups").scope():
         assert fetch("https://api.tvmaze.com/shows/1", 5)[0] == 200
         for refused in ("https://example.com/x", "http://api.tvmaze.com/shows/1"):

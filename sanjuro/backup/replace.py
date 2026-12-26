@@ -37,7 +37,7 @@ from ..library import meta, review, watch
 from ..library.scan import create_from_suggestion
 from ..library.suggest import suggest
 from ..models import BackupRun, LibraryStats, MediaFile, Setting, Video, utcnow
-from ..plugin_host import backups as plugin_backups, registry as plugin_registry, state as plugin_state
+from ..plugin_host import backups as plugin_backups, directory as plugin_directory, registry as plugin_registry, state as plugin_state
 from .records import assign, create
 from .restore import AFTER_FILES, BEFORE_FILES, Context, Outcome, adopt_images, remember_file, restore_subtitles
 
@@ -62,6 +62,8 @@ KEPT_SETTINGS = [
     watch.FULL_STARTED,
     # An admin's outage: this server's, and still on after a restore made during it.
     outage.KEY,
+    # Whether it may ask for the list of plugins by itself.
+    plugin_directory.AUTOMATIC,
 ]
 # Folders of the data directory a restore replaces whole, and those it replaces entry by entry.
 WHOLE = ["art", "avatars"]

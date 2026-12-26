@@ -226,7 +226,7 @@ def test_the_schedule_is_off_unless_nightly(make_app, monkeypatch):
     # The media folder's watcher, plugins' services (the tests' example, Ratings, Touch-ups) and every queue start the
     # same way (each waits for its plugin to be turned on).
     assert started == [
-        "featured-schedule", "library-watch", "example:example", "ratings:recommendations", "touchups:headers",
+        "featured-schedule", "library-watch", "plugin-directory", "example:example", "ratings:recommendations", "touchups:headers",
         "queue:captions.videos", "queue:example.notes", "queue:lookups.lookups", "queue:previews.videos",
         "queue:ratings.similar", "queue:skips.seasons", "stuck-services",
     ]
