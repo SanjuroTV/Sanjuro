@@ -245,8 +245,7 @@ def plugins_browse(refresh, automatic):
             what = plugin.releases[0].why if plugin.releases else "It has no version to install."
         else:
             what = ""
-        by = "Sanjuro" if plugin.ours else plugin.publisher
-        click.echo("\t".join([plugin.name, release.version if release else "-", plugin.label, f"by {by}", what]).rstrip())
+        click.echo("\t".join([plugin.name, release.version if release else "-", plugin.label, f"by {plugin.publisher}", what]).rstrip())
     click.echo(f"Plugins: {len(copy.directory.plugins)}. The list is from {copy.checked:%Y-%m-%d %H:%M} UTC.")
 
 

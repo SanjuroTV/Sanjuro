@@ -142,7 +142,7 @@ restore** says it's not included; a restore keeps it, with its tables emptied.
 
 A plugin is Python running in the server. The authorizer keeps honest code to what it said, and stops nothing that means
 harm. So the install dialog says, for one from outside: who publishes it, that it can do anything Sanjuro can, and that
-being listed isn't a review of every release. Ours are marked **By Sanjuro**. Only admins install, and only from the
+being listed isn't a review of every release. Ours are marked **By SanjuroTV**, the name of our GitHub organization. Only admins install, and only from the
 directory; a zip can be installed with `flask plugins install <file>`, for authors.
 
 ### New servers: a step in the welcome flow
@@ -176,11 +176,12 @@ welcome cards' look.
   those that need no new approval. **Background tasks** stays here. With nothing installed, it says so and leads to
   **Browse**.
 - **Browse** (`/admin/plugins/browse`) lists the directory: a search box, then 24 to a page with **Previous** and **Next**,
-  by name. Each has its name, publisher, description and version, and **Install…**, **Installed** or **Not compatible**.
+  in alphabetical order. Each has its name, publisher, description and version, and **Install…**, **Installed** or **Not
+  compatible**.
   Search and page are in the address, so both work without script. When the directory can't be reached and there's no copy, it
   says so and offers **Try again**.
-- **Sizes:** desktops and landscape tablets, two columns; portrait tablets and phones, one. On phones **Install…** is full
-  width and dialogs are sheets. Every target is 44 px and nothing needs hover.
+- **Sizes:** one list at every size, a row for each plugin, with its button at the row's end. On phones **Install…** is
+  under the text at full width, and dialogs are sheets. Every target is 44 px and nothing needs hover.
 - `flask plugins` gains `browse`, `update [NAME]`, `pack` and `check`.
 
 Updates are never installed by themselves: Manage and the Overview say there's one.
@@ -210,7 +211,11 @@ can't download.
       `flask plugins browse` shows the server's copy, and `--automatic off` is the switch until **Browse** has it. A server
       asks once a day while a plugin from outside is installed; asking during the setup and from **Browse** come with those
       pages. The two repositories have Sanjuro's privacy rules, and a check that they're the same.
-- [ ] **4. Installed and Browse**, after mockups; installing from the page.
+- [x] **4. Installed and Browse**, after mockups; installing from the page. The mockups had cards and one list with rows; the
+      maintainer chose the list. Installing is a run of its own (`plugin_runs`): it downloads the file, checks its SHA-256
+      and that its `plugin.json` is what the dialog showed, installs it and loads it, and **Installed** shows how far it is.
+      It and a restore wait for each other. The six in the image are listed in **Browse** too, until step 8. Tried under gunicorn
+      with the published list: `plugin-sample` was on in about three seconds, and none of about 570 requests failed.
 - [ ] **5. Updates**, `blocked` and `notices`.
 - [ ] **6. Restoring** a backup downloads its plugins.
 - [ ] **7. The welcome step**, after its mockup.
@@ -232,6 +237,7 @@ Before its first push, its files and commit messages are read against them.
   here. It's how a plugin without code is found. One row per installed plugin: a handful, never the library. The
   alternative was keeping the installed names in a setting too, which can fall out of step. **Approved by the maintainer on
   2026-12-25.**
+- **`plugin_runs`** is read by its primary key, or by the unique index on `active`; never whole.
 - **Browse** reads no table for the list: the index is a file, held in memory, and searched and paged there. It's one entry per
   listed plugin, with a limit of 5 MB. Installed versions come from memory.
 - **The migration for new servers** finds out whether there are accounts by `max(users.id)`, one seek.

@@ -1,7 +1,7 @@
 # Writing a plugin
 
 A plugin adds a feature to Sanjuro without the core knowing about it: its own tables, its work, its pages in
-Library, and its part of a backup. An admin installs it in Library → Plugins → Manage, approving everything it
+Library, and its part of a backup. An admin installs it in Library → Plugins → Manage → Browse, approving everything it
 says it uses, and can turn it off or uninstall it there. The design and its decisions are in
 `docs/plans/2026-12-08-19-25-00-plugins.md`; `tests/plugins/example/` is a small plugin that uses every part.
 `dev/plugins/sample/` is the smallest one, found only under `bin/dev` (`SANJURO_DEV`), for trying Manage.
@@ -43,8 +43,9 @@ sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro
   one before comes back.
 
 **Being listed:** servers read which plugins there are from one published list, built by the `plugin-directory` repository from
-each plugin's GitHub releases; its README says how a plugin gets on it. `flask plugins browse` shows this server's copy of the
-list. `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
+each plugin's GitHub releases; its README says how a plugin gets on it. Admins find it in **Browse** and install it
+there: the server downloads the release, and refuses it unless its SHA-256 is the list's and its `plugin.json` is what the
+dialog showed. `flask plugins browse` shows this server's copy of the list. `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
 
 A plugin can't bring Python packages of its own yet.
 

@@ -3,8 +3,8 @@ replaced by a new one.
 
 - The web server gets gunicorn's reload signal (HUP): a new worker starts, and the old one finishes what it's sending, for
   up to 30 seconds. It waits for a restore, which runs in it.
-- Background work ends, and its supervisor starts it again (docker/supervise.py). It waits for scans, edits, backups and
-  the featured picks. A queue's job is put back in its queue, as at any restart.
+- Background work ends, and its supervisor starts it again (docker/supervise.py). It waits for scans, edits, backups,
+  the featured picks and a plugin being installed. A queue's job is put back in its queue, as at any restart.
 
 Elsewhere (`bin/dev`) nothing can start them again, and the answer says so.
 """
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from .. import background, channel, runs
 from ..db import engine
-from ..models import BackupRun, EditRun, FeaturedRun, ScanRun
+from ..models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun
 
 # How often it looks whether what it waits for has ended: a seek on each table's `active` index.
 POLL_S = 3.0
@@ -30,6 +30,8 @@ def reload():
     """Have every process load the plugins again when it can. False when one couldn't be told: the server has to be
     restarted by hand, or isn't running."""
     web = _told(channel.ask_server)
+    if background.in_its_own_process():
+        return _background() and web
     apart = current_app.config.get("BACKGROUND_APART")
     return web and (not apart or _told(channel.ask))
 
@@ -86,7 +88,7 @@ def _restoring():
 def _working():
     """A run of background work's own."""
     with Session(engine()) as db:
-        if any(runs.active_id(db, model) is not None for model in (ScanRun, EditRun, FeaturedRun)):
+        if any(runs.active_id(db, model) is not None for model in (ScanRun, EditRun, FeaturedRun, PluginRun)):
             return True
         run_id = runs.active_id(db, BackupRun)
         return run_id is not None and db.get(BackupRun, run_id).kind not in runs.IN_WEB

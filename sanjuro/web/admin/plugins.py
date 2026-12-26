@@ -1,21 +1,21 @@
-"""Library → Plugins → Manage: install, turn on and off, and uninstall plugins (`sanjuro.plugin_host`). Superusers
-only. Reads `plugins` by primary key (the names whose code is here and those installed: a handful, not the library),
+"""Library → Plugins → Manage, its **Installed** tab: turn plugins on and off, approve and uninstall them
+(`sanjuro.plugin_host`). **Browse** is `browse_plugins`. Superusers only. Reads `plugins` by primary key (the names whose code is here and those installed: a handful, not the library),
 and the installers' names from `users` by primary key; each plugin's status line is its own read or two by key
 (`Plugin.status`)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import abort, current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 from werkzeug.routing import BuildError
 
-from ... import background, channel, schedule
+from ... import background, channel, runs, schedule
 from ...queues import slots
 from ...settings import set_setting
 from ...db import get_db, write_transaction
 from ...auth import profiles as profile_rules
-from ...models import Plugin as PluginRow
-from ...plugin_host import context, lifecycle, packages, problems, registry, state
+from ...models import Plugin as PluginRow, PluginRun, utcnow
+from ...plugin_host import context, directory, lifecycle, problems, registry, state
 from ...plugin_host.manifest import EVENT_TEXT, queue_text
 from ..common import admin_bp, superuser_required
 from ..util import saved
@@ -131,6 +131,7 @@ def entry(name, installed=None, stuck=()):
         "installed": installed,
         "backup_what": plugin.backup.what if plugin.backup else "",
         "why": state.why(name),
+        "publisher": directory.PUBLISHER if registry.bundled(name) else "",
     }
 
 
@@ -140,7 +141,7 @@ def entry_without_code(name, installed=None):
         "name": name, "label": state.label(name), "description": "", "version": state.recorded(name).version,
         "bundled": False, "license": None, "state": state.status(name), "status": None, "warning": None, "stuck": (),
         "home_url": None, "has_settings": False, "settings_url": None, "uses": [], "summary": [], "installed": installed,
-        "backup_what": "", "why": state.why(name),
+        "backup_what": "", "why": state.why(name), "publisher": "",
     }  # fmt: skip
 
 
@@ -158,12 +159,39 @@ def _installed(db, names):
     }
 
 
+# How long the page looks again by itself for the server to have loaded a plugin: longer when it waits for a scan or a restore.
+LOADING_FOR = timedelta(minutes=2)
+
+
+def run_shown(asked=None):
+    """The plugin being installed, or the run the page was opened for (`asked`), and how far it is: `{"id", "name", "label",
+    "version", "at", "error"}`, `at` being download, install, load, slow (still loading), restart (by hand), done or failed.
+    Two seeks: the one that's running, and by primary key."""
+    db = get_db()
+    run_id = runs.active_id(db, PluginRun) or asked
+    run = db.get(PluginRun, run_id) if run_id is not None else None
+    if run is None:
+        return None
+    if run.active:
+        at = run.step
+    elif run.state != "finished":
+        at = "failed"
+    elif state.status(run.name) != state.RELOADING:
+        # Uninstalled since, or doing something else: its row says.
+        at = "done" if state.status(run.name) == state.ENABLED else None
+    elif run.step == "restart":
+        at = "restart"
+    else:
+        at = "load" if utcnow() - run.finished_at < LOADING_FOR else "slow"
+    if at is None:
+        return None
+    return {"id": run.id, "name": run.name, "label": run.label, "version": run.version, "at": at, "error": run.error}
+
+
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
-    root = current_app.config["PLUGIN_CODE"]
-    # Not one just uninstalled, whose code this process still has until it's replaced.
-    names = [n for n in registry.available() if state.installed(n) or not registry.installed_here(n) or packages.current(root, n)]
+    names = [n for n in registry.available() if state.installed(n)]
     gone = state.without_code()
     known = _installed(get_db(), [*names, *gone])
     try:
@@ -173,12 +201,16 @@ def plugins_page():
     every = [entry(name, known.get(name), [s for s in stuck if s.owner == name]) for name in names]
     every = sorted([*every, *(entry_without_code(name, known.get(name)) for name in gone)], key=lambda p: p["name"])
     wrong = problems.every(ask=answered)  # after the entries, whose status lines can fail too
+    copy = directory.copy()
+    listed = copy.directory.plugins if copy is not None else {}
     for p in every:
         p["problem"] = wrong.get(p["name"])
+        # Its code is gone, and the directory has it.
+        p["again"] = p["state"] == state.MISSING and p["name"] in listed and listed[p["name"]].usable is not None
     return render_template(
         "admin/plugins.html",
-        installed=[p for p in every if p["state"] != state.AVAILABLE],
-        available=[p for p in every if p["state"] == state.AVAILABLE],
+        installed=every,
+        run=run_shown(request.args.get("run", type=int)),
         about=request.args.get("about"),
         stuck=[s for s in stuck if not s.owner],
         background_answers=answered,

@@ -21,20 +21,32 @@
   </ul>
 {%- endmacro %}
 
+{#- Who publishes a plugin, and its version. -#}
+{% macro by_line(p) -%}
+  <p class="pb-by">{% if p.ours %}<b><img src="{{ url_for('static', filename='favicon.svg') }}" alt="" width="15" height="15">By {{ p.publisher }}</b>{% elif p.publisher %}<span>By {{ p.publisher }}</span>{% else %}<span>From a folder on this server</span>{% endif %}<span aria-hidden="true">·</span><span>{{ p.version }}</span></p>
+{%- endmacro %}
+
 {#- Install (or approve a newer version of) a plugin. A dialog opened by `Install…` (site.js); without script, the
-    Manage page with `?install=<name>` shows it open. -#}
-{% macro install_dialog(p, open=false) -%}
-  {% set again = p.state == 'reapprove' %}
+    page with `?install=<name>` shows it open. `browse`: from the Browse tab, whose entries say who publishes them, and
+    may still have to be downloaded (`listed`: that version, by its SHA-256). -#}
+{% macro install_dialog(p, open=false, browse=false) -%}
+  {% set again = not browse and p.state == 'reapprove' %}
   <dialog id="install-{{ p.name }}" class="form-dialog" aria-labelledby="install-{{ p.name }}-title"{% if open %} open data-show{% endif %}>
-    <form method="post" action="{{ url_for('admin.plugin_change', name=p.name) }}" class="pl-dialog">
+    <form method="post" action="{{ url_for('admin.install_listed', name=p.name) if browse and p.listed else url_for('admin.plugin_change', name=p.name) }}" class="pl-dialog">
       {{ csrf() }}
-      <h2 id="install-{{ p.name }}-title">{{ 'Approve the new ' ~ p.label ~ '?' if again else 'Install ' ~ p.label ~ '?' }}</h2>
-      <p class="hint">{{ p.description }} Version {{ p.version }}{% if p.bundled %}, bundled with Sanjuro{% endif %}. {% if p.license %}Its license is {{ p.license }}.{% else %}<span class="pl-warn">It doesn’t say what its license is.</span>{% endif %}</p>
+      {#- It takes the focus, so a long dialog opens at its top and not at its buttons. #}
+      <h2 id="install-{{ p.name }}-title" tabindex="-1" autofocus>{{ 'Approve the new ' ~ p.label ~ '?' if again else 'Install ' ~ p.label ~ '?' }}</h2>
+      <p class="hint">{{ p.description }}</p>
+      <p class="hint">{% if p.publisher %}By <b>{{ p.publisher }}</b> · {% endif %}Version {{ p.version }} · {% if p.license %}{{ p.license }} license{% else %}<span class="pl-warn">It doesn’t say what its license is.</span>{% endif %}{% if browse and p.homepage %} · <a href="{{ p.homepage }}" target="_blank" rel="noopener noreferrer">Its page</a>{% endif %}</p>
       <h3 class="sr-only">It will</h3>
       {{ uses_list(p.uses) }}
+      {% if browse and p.listed and not p.ours %}
+        <p class="pb-warn"><b>Not made by SanjuroTV.</b> A plugin runs inside the server and can do anything Sanjuro can. Being listed doesn’t mean every release was reviewed, so install it only if you trust who made it.</p>
+      {% endif %}
       <p class="hint">{% if again %}This version needs more than was approved. Approving turns it on again.{% else %}Installing approves all of this. You’re asked again only if a new version needs more.{% endif %}</p>
       <div class="form-dialog-actions">
-        <a class="md-btn ghost" href="{{ url_for('admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        <a class="md-btn ghost" href="{{ url_for('admin.browse_plugins' if browse else 'admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        {% if browse and p.listed %}<input type="hidden" name="sha256" value="{{ p.sha256 }}">{% endif %}
         <button type="submit" class="md-btn primary" name="action" value="install">{{ 'Approve' if again else 'Install' }}</button>
       </div>
     </form>

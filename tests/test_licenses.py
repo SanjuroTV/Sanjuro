@@ -138,7 +138,7 @@ def test_a_plugin_without_licenses_is_left_out_but_an_admin_sees_so(app, bob, mo
     silent = replace(registry.available()["touchups"], license="", components=())
     monkeypatch.setitem(registry.available(), "touchups", silent)
     alice = new_client(app, "alice")
-    dialog = alice.get("/admin/plugins?install=touchups").data.decode()
+    dialog = alice.get("/admin/plugins/browse?install=touchups").data.decode()
     assert "It doesn’t say what its license is." in dialog
     with app.app_context():
         lifecycle.install("touchups")

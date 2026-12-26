@@ -51,6 +51,7 @@ KEPT_TABLES = {
     "edit_runs",
     "backup_runs",
     "featured_runs",
+    "plugin_runs",
 }
 KEPT_SETTINGS = [
     public_ids.KEY_SETTING,

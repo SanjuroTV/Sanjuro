@@ -743,6 +743,30 @@ class FeaturedRun(Base):
     counts: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class PluginRun(Base):
+    """One plugin being downloaded from the directory and installed (`plugin_host.fetching`).
+
+    `active` is 1 while it runs and NULL after; unique, so only one runs at a time.
+    """
+
+    __tablename__ = "plugin_runs"
+    __table_args__ = (Index("ix_plugin_runs_active", "active", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # running, finished, failed or interrupted
+    state: Mapped[str] = mapped_column(String(16), default="running")
+    active: Mapped[int | None] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime)
+    error: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(64))
+    version: Mapped[str] = mapped_column(String(32))
+    # download, install, then load (the server's processes are loading it) or restart (it has to be restarted by hand)
+    step: Mapped[str] = mapped_column(String(16), default="download")
+
+
 class FeaturedPick(Base):
     """One title in a page's featured pool for a day, in rank order. A page view reads the newest day's pool
     (`max(day)` for the page, then its ranks) and leaves out what the viewer has started. A few days are kept,

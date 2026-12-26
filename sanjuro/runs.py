@@ -1,6 +1,7 @@
-"""Background runs: library scans, edits to many videos, backup exports and restores, and featured picks.
+"""Background runs: library scans, edits to many videos, backup exports and restores, featured picks, and installing
+plugins from the directory.
 
-Each kind has its own table (`scan_runs`, `edit_runs`, `backup_runs`, `featured_runs`) with the same bookkeeping columns:
+Each kind has its own table (`scan_runs`, `edit_runs`, `backup_runs`, `featured_runs`, `plugin_runs`) with the same bookkeeping columns:
 `state`, `active` (1 while it runs, NULL after; unique, so one run of a table at a time), `started_at`,
 `finished_at`, `heartbeat_at` and `error`. This module claims the slot, keeps the heartbeat, marks a run
 whose process died as interrupted, and starts the work: each kind registers the function that does it (`work`), which
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from . import background, channel, outage
 from .db import after_commit, engine, write_transaction
-from .models import BackupRun, EditRun, FeaturedRun, ScanRun, Video, utcnow
+from .models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun, Video, utcnow
 
 # A run whose heartbeat is older than this is taken to have died with its process.
 STALE_AFTER = timedelta(minutes=5)
@@ -36,13 +37,15 @@ BLOCKED_BY = {
     "scan": {"restore": "A backup is being restored. Scan when it has finished."},
     "edit": {"restore": "A backup is being restored. Try again when it has finished."},
     "featured": {"restore": "A backup is being restored. Featured picks are built when it has finished."},
+    "plugin": {"restore": "A backup is being restored. Install it when that has finished."},
     "restore": {
         "scan": "A scan is running. Restore when it has finished.",
         "edit": "An edit to many videos is running. Restore when it’s done.",
+        "plugin": "A plugin is being installed. Restore when it’s done.",
     },
 }
 # The table each kind's runs are in.
-MODELS = {"scan": ScanRun, "edit": EditRun, "export": BackupRun, "restore": BackupRun, "featured": FeaturedRun}
+MODELS = {"scan": ScanRun, "edit": EditRun, "export": BackupRun, "restore": BackupRun, "featured": FeaturedRun, "plugin": PluginRun}
 # How the scans no one asked for start (`scan_runs.trigger`): the folder watcher's. Any scanner may stop these.
 AUTOMATIC_SCANS = ("watch", "nightly")
 # The kinds still run in the web process: a restore replaces the database under both.
@@ -70,6 +73,7 @@ INTERRUPTED = {
     ),
     EditRun: ("It stopped reporting progress; the server may have restarted. The videos done so far keep their changes.", None),
     BackupRun: ("It stopped reporting progress; the server may have restarted.", None),
+    PluginRun: ("It stopped reporting progress; the server may have restarted. Install it again.", None),
     FeaturedRun: ("It stopped reporting progress; the server may have restarted. The next one builds them.", None),
 }
 
@@ -108,7 +112,7 @@ def end_left_over():
     """As the background process starts: end what the last one left running, so it can be started again at once. Every
     run but a restore is its own. (A `flask` command's scan or featured picks build is cut off too, if one happens to
     be running: start it again.)"""
-    for model in (ScanRun, EditRun, FeaturedRun):
+    for model in (ScanRun, EditRun, FeaturedRun, PluginRun):
         reap_stale(model, whatever_its_age=True)
     reap_stale(BackupRun, whatever_its_age=True, only=lambda run: run.kind not in IN_WEB)
 
@@ -116,7 +120,7 @@ def end_left_over():
 def init_app(app):
     """With a server's first request, mark what its last process left running as interrupted. With background work in
     a process of its own that's a restore: otherwise one cut off by a restart would keep every page at 503. With one
-    process it's edits and backups too; scans and featured picks wait, as a `flask` command can be running one.
+    process it's edits, backups and plugins too; scans and featured picks wait, as a `flask` command can be running one.
     Not in tests, which add such runs themselves; `flask` commands get no requests."""
     lock = threading.Lock()
     done = []
@@ -129,7 +133,7 @@ def init_app(app):
                 if app.config.get("BACKGROUND_APART"):
                     reap_stale(BackupRun, whatever_its_age=True, only=lambda run: run.kind in IN_WEB)
                 else:
-                    for model in (EditRun, BackupRun):
+                    for model in (EditRun, BackupRun, PluginRun):
                         reap_stale(model, whatever_its_age=True)
                 done.append(True)
 
@@ -143,6 +147,8 @@ def _running(db):
         kinds.add("scan")
     if active_id(db, EditRun) is not None:
         kinds.add("edit")
+    if active_id(db, PluginRun) is not None:
+        kinds.add("plugin")
     backup = db.scalar(select(BackupRun.kind).where(BackupRun.active == 1))
     if backup is not None:
         kinds.add(backup)

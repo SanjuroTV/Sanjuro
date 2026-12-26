@@ -14,6 +14,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from http.client import HTTPException
@@ -27,6 +28,7 @@ from ..db import get_db
 from ..models import utcnow
 from ..settings import get_setting, set_setting
 from . import packages, registry, state
+from .manifest import api_of
 
 FORMAT = 1
 MAX_BYTES = 5 * 1024 * 1024
@@ -37,7 +39,7 @@ RETRY = timedelta(hours=1)
 # The setting that lets the server ask by itself: on until an admin turns it off.
 AUTOMATIC = "plugin_directory_automatic"
 # Whose plugins are Sanjuro's own.
-OURS = "sanjurotv"
+PUBLISHER = "SanjuroTV"
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -82,7 +84,15 @@ class Listed:
 
     @property
     def ours(self):
-        return self.publisher.lower() == OURS
+        return self.publisher.lower() == PUBLISHER.lower()
+
+    @property
+    def why(self):
+        """Why this server can't use any of its versions, in a few words."""
+        from ..plugin_api import API_VERSION
+
+        needs = max((api_of(r.said["api"]) or (0, 0) for r in self.releases), default=(0, 0))
+        return "Needs a newer Sanjuro" if needs > api_of(API_VERSION) else "Made for an older Sanjuro"
 
     @property
     def usable(self):
@@ -184,6 +194,13 @@ def _release(name, release):
     return Release(_https(release["url"]), release["sha256"], size, released, _text(release["notes"], 5000, lines=True), said, why)
 
 
+def search(plugins, words):
+    """Those that have every word somewhere in their name, description or publisher, in the order given. `plugins`: anything
+    with those as attributes."""
+    wanted = words.casefold().split()
+    return [p for p in plugins if all(w in f"{p.label} {p.name} {p.description} {p.publisher}".casefold() for w in wanted)]
+
+
 def number_of(version):
     """A version to compare by: 1.2 is 1.2.0."""
     parts = [int(p) for p in version.split(".")]
@@ -249,6 +266,32 @@ def refresh():
     kept = {k: v.isoformat() if isinstance(v, datetime) else v for k, v in asked.items()}
     _write(_files()[1], json.dumps(kept).encode())
     return asked["problem"]
+
+
+_asking = threading.Lock()
+
+
+def asking():
+    """Whether this process is asking now (`ask_if_old`)."""
+    return _asking.locked()
+
+
+def ask_if_old(db):
+    """What opening **Browse** does: ask for the list in the background when the copy is old enough, unless the server may
+    not ask by itself. The page never waits for it."""
+    if not automatic(db) or wait_s() > 0 or not _asking.acquire(blocking=False):
+        return
+
+    def ask():
+        try:
+            refresh()
+        finally:
+            _asking.release()
+
+    if current_app.config.get("JOB_RUNNER") == "inline":
+        ask()
+    else:
+        background.start_thread(current_app._get_current_object(), "plugin-directory", ask)
 
 
 def _fetch(url, etag):

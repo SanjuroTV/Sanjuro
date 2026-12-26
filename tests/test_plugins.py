@@ -217,27 +217,26 @@ def _row(page, name):
 def test_install_turn_off_and_uninstall(site):
     grant_to_role(site, "user", "library.edit")
     assert site.bob.get("/plugins/example").status_code == 404  # not installed: its pages answer 404
-    page = site.alice.get("/admin/plugins").get_data(as_text=True)
-    assert "Not installed" in page
-    row = _row(page, "example")
-    # Not installed: no switch and no gear (their places kept), the install icon, and its details.
-    assert 'role="switch"' not in row and "settings" not in row.lower().split("pl-about")[0]
-    assert 'data-open-dialog="install-example"' in row and "Uninstall" not in row
-    assert 'data-disclosure="about-example"' in row and 'aria-expanded="false"' in row and "inert" in row
-    # Without script, Install… opens the page with its dialog shown, and the chevron with the details open.
-    dialog = site.alice.get("/admin/plugins?install=example").get_data(as_text=True)
+    # Not installed: it's on Browse, not among the installed.
+    assert 'id="pl-example"' not in site.alice.get("/admin/plugins").get_data(as_text=True)
+    page = site.alice.get("/admin/plugins/browse").get_data(as_text=True)
+    assert 'id="plugin-example"' in page and 'data-open-dialog="install-example"' in page and "open data-show" not in page
+    # Without script, Install… opens the page with its dialog shown.
+    dialog = site.alice.get("/admin/plugins/browse?install=example").get_data(as_text=True)
     assert 'id="install-example"' in dialog and "open data-show" in dialog and "Keeps its own tables" in dialog
-    about = _row(site.alice.get("/admin/plugins?about=example").get_data(as_text=True), "example")
-    assert 'aria-expanded="true"' in about and 'data-open="true"' in about and "inert" not in about
-    assert "Version 1, bundled with Sanjuro" in about and "Keeps its own tables, and its part of every backup" in about
-    assert "Acts when a scan finds new or changed videos" in about
 
     assert site.alice.post("/admin/plugins/example", data={"action": "install"}).status_code == 302
     with site.app_context():
         assert state.enabled("example")
         assert migrate.branch_head(get_db().get_bind(), "example") == "example_0001"
     assert site.bob.get("/plugins/example").status_code == 200
+    # Without script, the chevron opens the page with the details open.
+    about = _row(site.alice.get("/admin/plugins?about=example").get_data(as_text=True), "example")
+    assert 'aria-expanded="true"' in about and 'data-open="true"' in about and "inert" not in about
+    assert "By SanjuroTV · Version 1" in about and "Keeps its own tables, and its part of every backup" in about
+    assert "Acts when a scan finds new or changed videos" in about
     row = _row(site.alice.get("/admin/plugins").get_data(as_text=True), "example")
+    assert 'data-disclosure="about-example"' in row and 'aria-expanded="false"' in row and "inert" in row
     assert 'aria-label="Example settings"' in row and "0 notes" in row and 'href="/plugins/example/"' in row
     assert 'role="switch"' in row and " checked" in row
     # Uninstall is on Manage, not the plugin's settings page.
@@ -273,7 +272,7 @@ def _uninstall_dialog(page):
 def test_the_sample_plugin_saves_what_it_can_and_uninstalls_cleanly(site):
     """`bin/dev`'s sample plugin (dev/plugins/sample): a table, a settings page that refuses a bad value and saves
     the rest, and a file in its folder, all gone when it's uninstalled."""
-    assert "Sample" in site.alice.get("/admin/plugins").get_data(as_text=True)
+    assert "Sample" in site.alice.get("/admin/plugins/browse").get_data(as_text=True)
     site.alice.post("/admin/plugins/sample", data={"action": "install"})
     page = site.alice.get("/plugins/sample/settings").get_data(as_text=True)
     assert "No greetings yet" in page

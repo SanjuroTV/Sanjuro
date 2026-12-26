@@ -64,6 +64,7 @@ def build_app(data_dir, overrides):
             "DATABASE_URL": f"sqlite:///{data_dir / 'test.db'}",
             "WTF_CSRF_ENABLED": False,
             "RATELIMIT_ENABLED": False,
+            "PLUGIN_DIRECTORY": "https://plugins.invalid/index.json",
             **overrides,
         }
     )
