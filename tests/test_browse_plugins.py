@@ -57,6 +57,10 @@ def install(web, sha=None):
     return web.alice.post("/admin/plugins/browse/install/parcel", data={"sha256": sha or web.sha}, follow_redirects=True).get_data(as_text=True)
 
 
+def item(name, label, **given):
+    return {"name": name, "label": label, "version": "1.0.0", "before": None, "error": None, **given}
+
+
 def last(web):
     with web.app.app_context():
         run = get_db().get(PluginRun, 1)
@@ -188,7 +192,7 @@ def test_one_whose_code_is_gone_is_downloaded_again(web):
 def test_one_at_a_time_and_not_during_a_restore(web):
     page(web)
     with web.app.app_context():
-        run_id = runs.claim("plugin", fetching.BUSY, {"name": "other", "label": "Other", "version": "1.0.0", "step": "install"})
+        run_id = runs.claim("plugin", fetching.BUSY, {"items": [item("other", "Other")], "step": "install"})
         with pytest.raises(runs.Busy, match="plugin is being installed"):
             runs.claim("restore", "", {"kind": "restore"})
     assert "Another plugin is being installed" in install(web)
@@ -205,8 +209,8 @@ def test_one_at_a_time_and_not_during_a_restore(web):
 def test_the_page_follows_the_server_loading_it(web):
     with web.app.app_context():
         with write_transaction() as db:
-            db.add(PluginRun(name="parcel", label="Parcel", version="1.0.0", state="finished", step="load", finished_at=utcnow()))
-            db.add(PluginRun(name="touchups", label="Touch-ups", version="1", state="finished", step="load", finished_at=utcnow()))
+            db.add(PluginRun(items=[item("parcel", "Parcel")], state="finished", step="load", finished_at=utcnow()))
+            db.add(PluginRun(items=[item("touchups", "Touch-ups")], state="finished", step="load", finished_at=utcnow()))
         lifecycle.install("touchups")
     page(web)
     install(web)  # run 3

@@ -27,11 +27,11 @@ VERSION = "plugins_version"
 # (a plugin that didn't come with Sanjuro).
 AVAILABLE, ENABLED, DISABLED, REAPPROVE = "available", "enabled", "disabled", "reapprove"
 # Installed, but it can't run: its code isn't here; it was made for another plugin API; or it, or its migrations,
-# failed. It's off and its data stays.
-MISSING, INCOMPATIBLE, FAILED = "missing", "incompatible", "failed"
+# failed; or the directory blocked its version. It's off and its data stays.
+MISSING, INCOMPATIBLE, FAILED, BLOCKED = "missing", "incompatible", "failed", "blocked"
 # This process hasn't loaded the version that's installed yet (`installer`): off here until it's replaced.
 RELOADING = "reloading"
-BROKEN = {MISSING, INCOMPATIBLE, FAILED, RELOADING}
+BROKEN = {MISSING, INCOMPATIBLE, FAILED, BLOCKED, RELOADING}
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,8 @@ class Known:
     version: str | None = None
     # {name: Row}
     rows: dict = field(default_factory=dict)
+    # {name: why} of those whose version the directory blocked (`directory.blocked`).
+    blocked: dict = field(default_factory=dict)
     policies: dict = field(default_factory=dict)
     # Changes heard of, and how many of them the last read had seen: stale while they differ. Counted, so a change
     # heard of while a read is under way leaves it stale.
@@ -68,6 +70,7 @@ def _known(app=None):
 def refresh(db=None, app=None):
     """Read what's installed again if another process changed it."""
     from ..db import engine
+    from . import directory
 
     known = _known(app)
     heard = known.heard
@@ -96,6 +99,7 @@ def refresh(db=None, app=None):
         name: Row(state, access_hash, row_version, label or name, None if tables is None else tuple(json.loads(tables)), problem)
         for name, state, access_hash, row_version, label, tables, problem in rows
     }
+    known.blocked = directory.blocked(known.rows, app)
     known.policies = {}
     known.seen = heard
     return known
@@ -120,7 +124,7 @@ def _told():
 
 
 def status(name, app=None):
-    """available, enabled, disabled, reapprove, missing, incompatible, failed or reloading."""
+    """available, enabled, disabled, reapprove, missing, incompatible, failed, blocked or reloading."""
     row = recorded(name, app)
     if row is None:
         return AVAILABLE
@@ -134,6 +138,8 @@ def status(name, app=None):
         return FAILED
     if registry.installed_here(name) and row.version != plugin.version:
         return RELOADING
+    if name in _known(app).blocked:
+        return BLOCKED
     if row.access_hash != plugin.access_hash() and not registry.bundled(name):
         return REAPPROVE
     return ENABLED if row.state == ENABLED else DISABLED
@@ -148,6 +154,8 @@ def why(name, app=None):
         return "Its code isn’t on this server."
     if found == RELOADING:
         return "The server is still loading it. If this stays, restart Sanjuro."
+    if found == BLOCKED:
+        return f"Version {recorded(name, app).version} was blocked. {_known(app).blocked[name]}"
     fault = registry.faults().get(name)
     return fault.why if fault is not None else recorded(name, app).problem
 

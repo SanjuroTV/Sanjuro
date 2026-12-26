@@ -11,6 +11,7 @@ turned off (`set_automatic`).
 """
 
 import json
+import operator
 import os
 import re
 import tempfile
@@ -24,7 +25,7 @@ from urllib.parse import urlsplit
 from flask import current_app
 
 from .. import background, outside
-from ..db import get_db
+from ..db import get_db, write_transaction
 from ..models import utcnow
 from ..settings import get_setting, set_setting
 from . import packages, registry, state
@@ -40,6 +41,7 @@ RETRY = timedelta(hours=1)
 AUTOMATIC = "plugin_directory_automatic"
 # Whose plugins are Sanjuro's own.
 PUBLISHER = "SanjuroTV"
+RANGE = re.compile(r"(<=|>=|<|>|)(\d{1,9}(?:\.\d{1,9}){0,2})")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -75,8 +77,11 @@ class Listed:
     license: str
     homepage: str
     repo: str
-    # Newest first.
+    # Newest first, none of them blocked.
     releases: tuple
+    # ((versions, why or text), …): the versions no server may run, and what's said beside others (`covers`).
+    blocked: tuple = ()
+    notices: tuple = ()
 
     @property
     def publisher(self):
@@ -93,6 +98,14 @@ class Listed:
 
         needs = max((api_of(r.said["api"]) or (0, 0) for r in self.releases), default=(0, 0))
         return "Needs a newer Sanjuro" if needs > api_of(API_VERSION) else "Made for an older Sanjuro"
+
+    def blocked_why(self, version):
+        """Why this version may not be run, as a sentence, or ""."""
+        return next((why for versions, why in self.blocked if covers(versions, version)), "")
+
+    def notices_of(self, version):
+        """What's said of this version."""
+        return [text for versions, text in self.notices if covers(versions, version)]
 
     @property
     def usable(self):
@@ -172,11 +185,20 @@ def _listed(entry, left_out):
             releases.append(_release(name, release))
         except (KeyError, TypeError, ValueError, AttributeError, packages.BadPackage) as error:
             left_out.append(f"a version of {name}: {type(error).__name__}: {error}")
-    homepage = entry.get("homepage", "")
+    homepage, about = entry.get("homepage", ""), {}
+    for field, text in (("blocked", "why"), ("notices", "text")):
+        about[field] = []
+        for item in entry.get(field, []):
+            try:
+                about[field].append((_ranges(item["versions"]), _text(item[text], 500)))
+            except (KeyError, TypeError, ValueError, AttributeError) as error:
+                left_out.append(f"{field} of {name}: {type(error).__name__}: {error}")
+    releases = [r for r in releases if not any(covers(versions, r.version) for versions, _why in about["blocked"])]
     return Listed(
         name=name, label=_text(entry["label"], 60), description=_text(entry["description"], 300),
         license=_text(entry["license"], 60), homepage=homepage and _https(homepage), repo=repo,
         releases=tuple(sorted(releases, key=lambda r: number_of(r.version), reverse=True)),
+        blocked=tuple(about["blocked"]), notices=tuple(about["notices"]),
     )  # fmt: skip
 
 
@@ -207,41 +229,74 @@ def number_of(version):
     return (*parts, *[0] * (3 - len(parts)))
 
 
+def _ranges(versions):
+    """`["1.2.0", ">=1.0.0,<1.1.0"]` as `covers` takes it: any of them, each with every one of its parts."""
+    if not isinstance(versions, list) or not versions:
+        raise ValueError("it names no versions")
+    found = []
+    for item in versions:
+        parts = [RANGE.fullmatch(part) for part in item.split(",")]
+        if None in parts:
+            raise ValueError(f"not versions: {item[:40]!r}")
+        found.append(tuple((part[1], number_of(part[2])) for part in parts))
+    return tuple(found)
+
+
+_HOLDS = {"": operator.eq, "<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge}
+
+
+def covers(versions, version):
+    """Whether a version is one of `_ranges`."""
+    number = number_of(version)
+    return any(all(_HOLDS[sign](number, other) for sign, other in parts) for parts in versions)
+
+
 # --- This server's copy -----------------------------------------------------------------------------------------
 
 
-def _files():
-    folder = Path(current_app.config["DATA_DIR"]) / "plugin-directory"
+def _files(app=None):
+    folder = Path((app or current_app).config["DATA_DIR"]) / "plugin-directory"
     return folder / "index.json", folder / "asked.json"
 
 
-def _asked():
+def _asked(app=None):
     """`{"url", "etag", "checked", "tried", "problem"}` of the last time it was asked for, or {}: also when that was at another
     address, whose list isn't this one's."""
     try:
-        found = json.loads(_files()[1].read_text(encoding="utf-8"))
+        found = json.loads(_files(app)[1].read_text(encoding="utf-8"))
         found["tried"] = datetime.fromisoformat(found["tried"])
         found["checked"] = found["checked"] and datetime.fromisoformat(found["checked"])
     except (OSError, ValueError, KeyError, TypeError):
         return {}
-    return found if found.get("url") == current_app.config["PLUGIN_DIRECTORY"] else {}
+    return found if found.get("url") == (app or current_app).config["PLUGIN_DIRECTORY"] else {}
 
 
-def copy():
+def copy(app=None):
     """This server's copy (`Copy`), or None before there's one. Read again only when the file changed, by any process."""
-    asked, path = _asked(), _files()[0]
+    app = app or current_app
+    asked, path = _asked(app), _files(app)[0]
     if not asked.get("checked"):
         return None
     try:
         now = path.stat()
         mark = (now.st_ino, now.st_mtime_ns, now.st_size)
-        held = current_app.extensions.get("sanjuro.plugin_directory")
+        held = app.extensions.get("sanjuro.plugin_directory")
         if held is None or held[0] != mark:
-            held = current_app.extensions["sanjuro.plugin_directory"] = (mark, read(path.read_bytes()))
+            held = app.extensions["sanjuro.plugin_directory"] = (mark, read(path.read_bytes()))
     except (OSError, Unreadable) as error:
-        current_app.logger.warning("The copy of the plugin directory can't be used: %s", error)
+        app.logger.warning("The copy of the plugin directory can't be used: %s", error)
         return None
     return Copy(held[1], asked["checked"])
+
+
+def blocked(rows, app=None):
+    """`{name: why}` of the installed plugins (`{name: state.Row}`) whose version the directory blocked. Only those installed
+    from a file: the others' versions aren't the directory's."""
+    ours = [name for name in rows if registry.installed_here(name)]
+    found = copy(app) if ours else None
+    listed = found.directory.plugins if found is not None else {}
+    whys = {name: listed[name].blocked_why(rows[name].version) for name in ours if name in listed}
+    return {name: why for name, why in whys.items() if why}
 
 
 def problem():
@@ -265,7 +320,17 @@ def refresh():
         asked["problem"] = str(error)
     kept = {k: v.isoformat() if isinstance(v, datetime) else v for k, v in asked.items()}
     _write(_files()[1], json.dumps(kept).encode())
+    _tell_of_blocked()
     return asked["problem"]
+
+
+def _tell_of_blocked():
+    """A version blocked, or no longer: every process turns the plugin off, or on again."""
+    known = state.refresh()
+    if blocked(known.rows) != known.blocked:
+        with write_transaction() as db:
+            state.bump(db)
+        state.refresh()
 
 
 _asking = threading.Lock()

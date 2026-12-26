@@ -1,5 +1,6 @@
-"""Installing a plugin from the directory, from its page: a run (`runs`, `PluginRun`) that downloads the file the list
-names, checks that it's that file, and installs it (`installer`). It goes on when the page is left.
+"""Installing and updating plugins from the directory: a run (`runs`, `PluginRun`) that downloads the files the list names,
+checks that they're those files, installs them (`installer`), and has the server load them all at once. It goes on when
+its page is left. One of several that fails doesn't stop the others.
 
 What was approved is what's installed: the page sends the SHA-256 of the version whose uses it showed, and the file has
 to have it, and say the same uses.
@@ -7,6 +8,7 @@ to have it, and say the same uses.
 
 import hashlib
 import tempfile
+from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
 
@@ -16,11 +18,55 @@ from sqlalchemy.orm import Session
 from .. import outside, runs
 from ..db import engine, write_transaction
 from ..models import PluginRun
-from . import directory, installer, lifecycle, state
+from . import directory, installer, lifecycle, packages, registry, reload, state
 
 DOWNLOAD_S = 600
 BUSY = "Another plugin is being installed. Try again when it’s done."
 CHANGED = "The list has changed since this page was opened. Look at what the plugin uses now, and install it again."
+CHANGED_UPDATE = "What there is to update has changed since this page was opened. Look at it again."
+
+
+@dataclass(frozen=True)
+class Update:
+    """A newer version of an installed plugin that this server can use."""
+
+    name: str
+    label: str
+    before: str
+    release: directory.Release
+    # What it uses that wasn't approved, `[(group, text)]`: with any, someone has to approve it.
+    more: tuple
+
+    @property
+    def version(self):
+        return self.release.version
+
+
+def update_of(name, copy=None):
+    """The `Update` there is for an installed plugin, or None. Only for one installed from a file: Sanjuro's own come with
+    it, and a checkout's versions are its author's. Reads its plugin.json when there is one."""
+    copy, row = copy or directory.copy(), state.recorded(name)
+    listed = copy.directory.plugins.get(name) if copy is not None else None
+    release = listed.usable if listed is not None else None
+    if row is None or release is None or directory.number_of(release.version) <= directory.number_of(row.version):
+        return None
+    folder = packages.current(current_app.config["PLUGIN_CODE"], name)
+    if folder is None or (registry.folder(name) is not None and not registry.installed_here(name)):
+        return None
+    try:
+        said = packages.said_in(folder)
+        approved = {item["key"] for item in said["access"]} if said["access_hash"] == row.access_hash else set()
+    except packages.BadPackage:
+        approved = set()
+    more = tuple((item["group"], item["text"]) for item in release.said["access"] if item["key"] not in approved)
+    return Update(name, listed.label, row.version, release, more)
+
+
+def updates():
+    """Every `Update` there is, by label."""
+    copy = directory.copy()
+    found = [update_of(name, copy) for name in state.from_outside()] if copy is not None else []
+    return sorted(filter(None, found), key=lambda u: (u.label.casefold(), u.name))
 
 
 def can_install(name):
@@ -37,35 +83,67 @@ def start(name, sha256, *, user_id=None):
         raise lifecycle.PluginError(CHANGED)
     if not can_install(name):
         raise lifecycle.PluginError(f"{state.label(name)} is already installed.")
-    run_id = runs.claim("plugin", BUSY, {"name": name, "label": listed.label, "version": release.version, "step": "download"})
-    runs.launch(
-        "plugin", run_id, url=release.url, sha256=sha256, size=release.size, access_hash=release.said["access_hash"], user_id=user_id,
-    )  # fmt: skip
+    return _start([(name, listed.label, None, release)], user_id)
+
+
+def start_updates(wanted, *, approved=False, user_id=None):
+    """Start updating plugins, `{name: the SHA-256 of the version that was shown}`. `approved`: what they use beyond what was
+    approved before was shown, and approved. Returns the run's id. Raises PluginError and `runs.Busy`."""
+    found = [(update_of(name), sha256) for name, sha256 in wanted.items()]
+    if not found or any(u is None or u.release.sha256 != sha256 or (u.more and not approved) for u, sha256 in found):
+        raise lifecycle.PluginError(CHANGED_UPDATE)
+    return _start([(u.name, u.label, u.before, u.release) for u, _sha256 in found], user_id)
+
+
+def _start(chosen, user_id):
+    items = [{"name": n, "label": label, "version": r.version, "before": before, "error": None} for n, label, before, r in chosen]
+    run_id = runs.claim("plugin", BUSY, {"items": items, "step": "download"})
+    files = [{"url": r.url, "sha256": r.sha256, "size": r.size, "access_hash": r.said["access_hash"]} for _n, _label, _before, r in chosen]
+    runs.launch("plugin", run_id, files=files, user_id=user_id)
     return run_id
 
 
 @runs.work("plugin")
-def _install(app, run_id, *, url, sha256, size, access_hash, user_id):
+def _install(app, run_id, *, files, user_id):
     with Session(engine()) as read:
-        run = read.get(PluginRun, run_id)
-        name, label, version = run.name, run.label, run.version
-    try:
-        with tempfile.TemporaryDirectory(prefix="sanjuro-plugin-") as folder:
-            path = Path(folder) / f"{name}-{version}.zip"
-            _download(url, path, sha256, size, label)
-            said, _digest, _row = installer.look(path)
-            if (said["name"], said["version"], said["access_hash"]) != (name, version, access_hash):
-                raise lifecycle.PluginError(f"{label} couldn’t be installed: its file isn’t what the list says. Nothing was changed.")
-            _step(run_id, "install")
-            _said, loading = installer.install(path, user_id=user_id)
-    except lifecycle.PluginError as error:
-        with write_transaction() as db:
-            runs.end(db.get(PluginRun, run_id), "failed", str(error))
-        return
+        items = [dict(item) for item in read.get(PluginRun, run_id).items]
+    installed = loading = False
+    with tempfile.TemporaryDirectory(prefix="sanjuro-plugin-") as folder:
+        ready = []
+        for item, file in zip(items, files, strict=True):
+            try:
+                ready.append((item, fetch(folder, item["name"], item["label"], item["version"], **file)))
+            except lifecycle.PluginError as error:
+                item["error"] = str(error)
+        try:
+            if ready:
+                _step(run_id, "install")
+            for item, path in ready:
+                try:
+                    installer.install(path, user_id=user_id, load=False)
+                    installed = True
+                except lifecycle.PluginError as error:
+                    item["error"] = str(error)
+        finally:
+            if installed:
+                loading = reload.reload()
+    errors = [item["error"] for item in items if item["error"]]
     with write_transaction() as db:
         run = db.get(PluginRun, run_id)
-        run.step = "load" if loading else "restart"
-        runs.end(run, "finished")
+        run.items = items
+        if installed:
+            run.step = "load" if loading else "restart"
+        runs.end(run, "finished" if installed else "failed", "\n".join(errors) or None)
+
+
+def fetch(folder, name, label, version, *, url, sha256, size, access_hash):
+    """Download a listed version into a folder, and check that it's what the list says. Returns its path. Raises PluginError."""
+    path = Path(folder) / f"{name}-{version}.zip"
+    _download(url, path, sha256, size, label)
+    said, _digest, _row = installer.look(path)
+    if (said["name"], said["version"], said["access_hash"]) != (name, version, access_hash):
+        raise lifecycle.PluginError(f"{label} couldn’t be installed: its file isn’t what the list says. Nothing was changed.")
+    return path
 
 
 def _download(url, path, sha256, size, label):

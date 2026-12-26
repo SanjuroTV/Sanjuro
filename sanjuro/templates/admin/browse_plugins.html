@@ -56,8 +56,10 @@
                 <h2>{{ p.label }}</h2>
                 <p>{{ p.description }}</p>
                 {{ by_line(p) }}
+                {% for text in p.notices %}<p class="pl-notice">{{ text }}</p>{% endfor %}
               </div>
-              {% if installing == p.name %}<span class="pb-state">Installing…</span>
+              {% if p.name in installing %}<span class="pb-state">{{ installing[p.name] }}</span>
+              {% elif p.newer %}<a class="md-btn" href="{{ url_for('admin.plugins_page', update=p.name) }}" aria-label="Update {{ p.label }}…">Update…</a>
               {% elif p.installed %}<a class="pb-state" href="{{ url_for('admin.plugins_page', about=p.name) }}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Installed</a>
               {% elif p.can %}<a class="md-btn" href="{{ url_for('admin.browse_plugins', q=words or none, page=page if page > 1 else none, install=p.name) }}" data-open-dialog="install-{{ p.name }}" aria-label="{{ 'Download ' ~ p.label ~ ' again…' if p.again else 'Install ' ~ p.label ~ '…' }}">{{ 'Download again…' if p.again else 'Install…' }}</a>
               {% else %}<span class="pb-state">{{ p.why }}</span>{% endif %}
@@ -99,6 +101,6 @@
       {% endif %}
     </section>
 
-    {% for p in plugins if p.can and installing != p.name %}{{ install_dialog(p, open=install == p.name, browse=true) }}{% endfor %}
+    {% for p in plugins if p.can and p.name not in installing %}{{ install_dialog(p, open=install == p.name, browse=true) }}{% endfor %}
   </main>
 {% endblock %}

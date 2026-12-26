@@ -53,6 +53,58 @@
   </dialog>
 {%- endmacro %}
 
+{#- Update a plugin (`fetching.Update`), from its row on Manage; without script, Manage with `?update=<name>` shows it open.
+    `notes`: its release notes (`notes_parts`). -#}
+{% macro update_dialog(u, notes, open=false) -%}
+  <dialog id="update-{{ u.name }}" class="form-dialog" aria-labelledby="update-{{ u.name }}-title"{% if open %} open data-show{% endif %}>
+    <form method="post" action="{{ url_for('admin.update_plugins') }}" class="pl-dialog">
+      {{ csrf() }}
+      <h2 id="update-{{ u.name }}-title" tabindex="-1" autofocus>Update {{ u.label }} to {{ u.version }}?</h2>
+      <p class="hint">Version {{ u.before }} is installed. {{ u.version }} is from {{ u.release.released | local('date') }}.</p>
+      {% if notes %}
+        <div class="pl-notes">
+          <h3>What’s new</h3>
+          {% for kind, what in notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
+        </div>
+      {% endif %}
+      {% if u.more %}
+        <h3 class="pl-also">It will also</h3>
+        {{ uses_list(u.more) }}
+        <input type="hidden" name="approved" value="1">
+      {% endif %}
+      <p class="hint">It’s off for a moment while it’s updated. To go back to {{ u.before }} you’d need a backup from before.</p>
+      <input type="hidden" name="plugin" value="{{ u.name }}">
+      <input type="hidden" name="sha256" value="{{ u.release.sha256 }}">
+      <div class="form-dialog-actions">
+        <a class="md-btn ghost" href="{{ url_for('admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        <button type="submit" class="md-btn primary">{{ 'Approve and update' if u.more else 'Update' }}</button>
+      </div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
+{#- Update several plugins at once: `updates`, which use nothing that wasn't approved. `others` do, and are updated from
+    their own dialogs. -#}
+{% macro update_all_dialog(updates, others, open=false) -%}
+  <dialog id="update-all" class="form-dialog" aria-labelledby="update-all-title"{% if open %} open data-show{% endif %}>
+    <form method="post" action="{{ url_for('admin.update_plugins') }}" class="pl-dialog">
+      {{ csrf() }}
+      <h2 id="update-all-title" tabindex="-1" autofocus>Update {{ updates | length }} plugins?</h2>
+      <ul class="pl-versions">
+        {% for u in updates %}
+          <li><b>{{ u.label }}</b> <span>{{ u.before }} to {{ u.version }}</span><input type="hidden" name="plugin" value="{{ u.name }}"><input type="hidden" name="sha256" value="{{ u.release.sha256 }}"></li>
+        {% endfor %}
+      </ul>
+      {% if others %}<p class="hint">Not {{ others | map(attribute='label') | join(' or ') }}: {{ 'it needs' if others | length == 1 else 'they need' }} more than was approved, so update {{ 'it' if others | length == 1 else 'each of them' }} separately.</p>{% endif %}
+      <p class="hint">They’re off for a moment while they’re updated. To go back you’d need a backup from before.</p>
+      <div class="form-dialog-actions">
+        <a class="md-btn ghost" href="{{ url_for('admin.plugins_page') }}" data-close-dialog>Cancel</a>
+        <button type="submit" class="md-btn primary">Update {{ updates | length }}</button>
+      </div>
+    </form>
+  </dialog>
+{%- endmacro %}
+
 {#- Uninstall a plugin, from its row on Manage (`data-open-dialog`); without script, Manage with
     `?uninstall=<name>` shows it open. -#}
 {% macro uninstall_dialog(p, open=false) -%}

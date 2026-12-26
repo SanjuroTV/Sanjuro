@@ -7,7 +7,7 @@
     from the bottom on phones (`.form-dialog`). -#}
 {% extends "layout.html" %}
 {% from "_macros.html" import csrf, page_head, page_tabs %}
-{% from "_plugins.html" import install_dialog, kind_icon, uninstall_dialog %}
+{% from "_plugins.html" import install_dialog, kind_icon, uninstall_dialog, update_all_dialog, update_dialog %}
 
 {% block title %}Plugins{% endblock %}
 
@@ -33,8 +33,8 @@
 {% macro row(p, open) -%}
   {% set on = p.state == 'enabled' %}
   {% set again = p.state == 'reapprove' %}
-  {#- Installed, but it can't run (its code is missing, made for another plugin API, or failed): no switch. -#}
-  {% set broken = p.state in ('missing', 'incompatible', 'failed', 'reloading') %}
+  {#- Installed, but it can't run (its code is missing, made for another plugin API, failed, or blocked): no switch. -#}
+  {% set broken = p.state in ('missing', 'incompatible', 'failed', 'blocked', 'reloading') %}
   <li class="pl-row{% if not on %} is-off{% endif %}">
     <div class="pl-head">
       {% if not again and not broken %}
@@ -58,7 +58,10 @@
             {%- if p.problem %} · <span class="pl-warn">{{ p.problem.what | capitalize }} {{ p.problem.at | local('when') }}{% if p.problem.detail %}: {{ p.problem.detail }}{% endif %}</span>{% endif -%}
             {%- for s in p.stuck %} · <span class="pl-warn"><b>{{ s.label }}</b> may be stuck: no progress since {{ s.since | local('when') }}. Restarting the server starts it again.</span>{% endfor -%}
           </p>
+        {% if p.newer %}<p class="pl-new">{{ p.newer.version }} is available</p>{% endif %}
+        {% for text in p.notices %}<p class="pl-notice">{{ text }}</p>{% endfor %}
       </div>
+      {% if p.newer %}<a class="md-btn pl-update" href="{{ url_for('admin.plugins_page', update=p.name) }}" data-open-dialog="update-{{ p.name }}" aria-label="Update {{ p.label }} to {{ p.newer.version }}…">Update…</a>{% endif %}
       <div class="pl-icons">
         {% if not p.has_settings %}
           <span class="pl-gap" aria-hidden="true"></span>
@@ -103,30 +106,41 @@
   </li>
 {%- endmacro %}
 
-{#- The plugin being installed, or how the one this page was opened for went. -#}
+{#- The plugins being installed or updated, or how those this page was opened for went. -#}
 {% macro run_panel(run) -%}
-  {% set steps = [('download', 'Download it and check it'), ('install', 'Make its tables'), ('load', 'Load it')] %}
+  {% set steps = [
+    ('download', 'Download it and check it' if run.one else 'Download them and check them'),
+    ('install', ('Update' if run.updating else 'Make') ~ (' its tables' if run.one else ' their tables')),
+    ('load', 'Load it' if run.one else 'Load them'),
+  ] %}
+  {% set done = 'updated' if run.updating else 'installed' %}
+  {% set is = 'is' if run.one else 'are' %}
   <section class="adm-panel pb-run" aria-labelledby="pb-run-h" aria-live="polite">
     {% if run.at in ('download', 'install', 'load') %}
       {% set now = {'download': 0, 'install': 1, 'load': 2}[run.at] %}
-      <h2 id="pb-run-h">Installing {{ run.label }} {{ run.version }}</h2>
+      <h2 id="pb-run-h">{{ 'Updating' if run.updating else 'Installing' }} {{ run.what }}</h2>
       <p class="adm-sub">Usually a few seconds. You can leave this page, and whoever is watching isn’t interrupted.</p>
       <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
       <ol class="pb-steps">
         {% for _key, text in steps %}<li{% if loop.index0 == now %} aria-current="step"{% elif loop.index0 < now %} class="is-done"{% endif %}><i aria-hidden="true">{% if loop.index0 < now %}✓{% endif %}</i>{{ text }}{% if loop.index0 < now %}<span class="sr-only"> (done)</span>{% endif %}</li>{% endfor %}
       </ol>
     {% elif run.at == 'done' %}
-      <h2 id="pb-run-h">{{ run.label }} is installed and on</h2>
+      <h2 id="pb-run-h">{% if run.updating %}{{ run.what }} {{ is }} updated{% if run.one %} to {{ run.one.version }}{% endif %}{% else %}{{ run.what }} {{ is }} installed and on{% endif %}</h2>
     {% elif run.at == 'restart' %}
-      <h2 id="pb-run-h">{{ run.label }} is installed</h2>
-      <p class="adm-sub">Restart Sanjuro to load it.</p>
+      <h2 id="pb-run-h">{{ run.what }} {{ is }} {{ done }}</h2>
+      <p class="adm-sub">Restart Sanjuro to load {{ 'it' if run.one else 'them' }}.</p>
     {% elif run.at == 'slow' %}
-      <h2 id="pb-run-h">{{ run.label }} is installed</h2>
-      <p class="adm-sub">The server hasn’t loaded it yet. It does once nothing is in the way, such as a scan. If this stays, restart Sanjuro.</p>
+      <h2 id="pb-run-h">{{ run.what }} {{ is }} {{ done }}</h2>
+      <p class="adm-sub">The server hasn’t loaded {{ 'it' if run.one else 'them' }} yet. It does once nothing is in the way, such as a scan. If this stays, restart Sanjuro.</p>
     {% else %}
-      <h2 id="pb-run-h">{{ run.label }} wasn’t installed</h2>
-      <p class="adm-sub"><span class="pl-warn">{{ run.error }}</span></p>
-      <a class="md-btn" href="{{ url_for('admin.browse_plugins', q=run.label, install=run.name) }}">Try again…</a>
+      <h2 id="pb-run-h">{{ run.what }} {{ 'wasn’t' if run.one else 'weren’t' }} {{ done }}</h2>
+      {% if not run.failed %}<p class="adm-sub"><span class="pl-warn">{{ run.error }}</span></p>{% endif %}
+    {% endif %}
+    {% if run.at not in ('download', 'install') %}
+      {% for item in run.failed %}<p class="adm-sub"><span class="pl-warn">{{ item.error }}</span></p>{% endfor %}
+    {% endif %}
+    {% if run.at == 'failed' and run.one %}
+      <a class="md-btn" href="{{ url_for('admin.plugins_page', update=run.one.name) if run.updating else url_for('admin.browse_plugins', q=run.one.label, install=run.one.name) }}">Try again…</a>
     {% endif %}
   </section>
 {%- endmacro %}
@@ -137,6 +151,14 @@
     {{ page_tabs([(url_for('admin.plugins_page'), 'Installed', true), (url_for('admin.browse_plugins'), 'Browse', false)], 'Plugins') }}
 
     {% if run %}{{ run_panel(run) }}{% endif %}
+
+    {% set together = updates | rejectattr('more') | list %}
+    {% if together | length > 1 %}
+      <section class="adm-panel pl-updates" aria-labelledby="pl-updates-h">
+        <h2 id="pl-updates-h">{{ updates | length }} updates are available</h2>
+        <a class="md-btn" href="{{ url_for('admin.plugins_page', update='all') }}" data-open-dialog="update-all">{{ 'Update all…' if together | length == updates | length else 'Update ' ~ together | length ~ '…' }}</a>
+      </section>
+    {% endif %}
 
     {% if installed %}
       <section class="adm-panel pl-panel" aria-labelledby="pl-installed-h">
@@ -186,7 +208,9 @@
 
     {% for p in installed %}
       {% if p.state == 'reapprove' %}{{ install_dialog(p, open=request.args.get('install') == p.name) }}{% endif %}
+      {% if p.newer %}{{ update_dialog(p.newer, notes_parts(p.newer.release.notes), open=request.args.get('update') == p.name) }}{% endif %}
       {{ uninstall_dialog(p, open=request.args.get('uninstall') == p.name) }}
     {% endfor %}
+    {% if together | length > 1 %}{{ update_all_dialog(together, updates | selectattr('more') | list, open=request.args.get('update') == 'all') }}{% endif %}
   </main>
 {% endblock %}

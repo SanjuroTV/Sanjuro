@@ -19,6 +19,7 @@ from ...backup import jobs
 from ...db import get_db, write_transaction
 from ...library import featured
 from ...models import ANONYMOUS_ROLE, Role, User
+from ...plugin_host import fetching, state as plugin_state
 from ...settings import DEFAULT_SIGNUP_ROLE, SIGNUP_ENABLED, get_setting, set_setting, signup_enabled
 from .users import assignable_roles, blind_role, role_codes
 from .. import times
@@ -73,6 +74,8 @@ def server_overview(db):
         "insecure_cookies": request.is_secure and not config.get("SESSION_COOKIE_SECURE"),
         "blind": blind_role(db),
         "outage": _outage_panel(db),
+        "updates": fetching.updates(),
+        "blocked": [(plugin_state.label(name), plugin_state.why(name)) for name in plugin_state.from_outside() if plugin_state.status(name) == plugin_state.BLOCKED],
     }
 
 

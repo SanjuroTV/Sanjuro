@@ -67,7 +67,7 @@ GROUPS = (
 )  # fmt: skip
 
 PLUGINS = "Plugins"
-MANAGE = Item("plugins", "Manage", "admin.plugins_page", "admin", ("admin.plugin_change", "admin.plugin_uninstall", "admin.plugins_schedule", "admin.browse_plugins"), title="Plugins")
+MANAGE = Item("plugins", "Manage", "admin.plugins_page", "admin", ("admin.plugin_change", "admin.plugin_uninstall", "admin.plugins_schedule", "admin.browse_plugins", "admin.update_plugins"), title="Plugins")
 
 
 def _groups():

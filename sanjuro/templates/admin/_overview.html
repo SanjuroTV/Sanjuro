@@ -12,6 +12,15 @@
     <a class="adm-stat admin-stat" href="{{ url_for('admin.backup_page') }}"><span class="adm-v">{{ admin.latest[2] | local('date') if admin.latest else 'None' }}</span><span class="adm-k">Last backup</span><span class="adm-s">{{ (admin.latest[1] | filesizeformat) if admin.latest else 'None kept on this server' }}</span></a>
   </div>
 
+  {#- Only when there's something to do about plugins from outside. -#}
+  {% if admin.updates or admin.blocked %}
+    <section class="adm-panel" aria-labelledby="plugin-updates-h">
+      <header><h3 id="plugin-updates-h">Plugins</h3><a href="{{ url_for('admin.plugins_page') }}">Manage</a></header>
+      {% for label, why in admin.blocked %}<p class="admin-note"><b>{{ label }} is off.</b> {{ why }}</p>{% endfor %}
+      {% if admin.updates %}<p class="admin-note">{% for u in admin.updates %}{{ (' and ' if loop.last else ', ') if not loop.first }}<b>{{ u.label }}</b> {{ u.version }}{% endfor %} {{ 'is' if admin.updates | length == 1 else 'are' }} available.</p>{% endif %}
+    </section>
+  {% endif %}
+
   {#- An admin's outage (`outage`): everyone but admins sees the outage page, and background work waits. -#}
   {% set down = admin.outage %}
   <section class="adm-panel" id="outage" aria-labelledby="outage-h">

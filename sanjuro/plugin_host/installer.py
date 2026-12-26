@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import runs
 from ..db import engine, write_transaction
 from ..models import BackupRun, Plugin as PluginRow
-from . import lifecycle, packages, registry, reload, state, trial
+from . import directory, lifecycle, packages, registry, reload, state, trial
 
 UPDATING = "Another version of it is being installed."
 
@@ -31,12 +31,17 @@ def look(path):
     why = registry.api_fault(said["api"])
     if why:
         raise lifecycle.PluginError(f"{said['label']} can’t be installed. {why}")
+    copy = directory.copy()
+    listed = copy.directory.plugins.get(said["name"]) if copy is not None else None
+    if listed is not None and (why := listed.blocked_why(said["version"])):
+        raise lifecycle.PluginError(f"{said['label']} {said['version']} can’t be installed: it was blocked. {why}")
     state.refresh()
     return said, digest, state.recorded(said["name"])
 
 
-def install(path, *, user_id=None):
-    """Install a plugin's file, approving all it says it uses. Returns `(said, whether the server is loading it)`."""
+def install(path, *, user_id=None, load=True):
+    """Install a plugin's file, approving all it says it uses. Returns `(said, whether the server is loading it)`. `load`: False
+    when the caller has the server load it (`reload`), after installing others too."""
     said, digest, row = look(path)
     root, name, label = current_app.config["PLUGIN_CODE"], said["name"], said["label"]
 
@@ -62,7 +67,7 @@ def install(path, *, user_id=None):
         fail(str(error), error)
     state.stale()
     state.refresh_if_stale()
-    return said, reload.reload()
+    return said, load and reload.reload()
 
 
 def _agrees(found, said, fail):

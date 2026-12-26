@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,7 @@ from sanjuro import activity, background, channel, runs
 from sanjuro.backup import jobs
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.library import edits, featured, scanning
-from sanjuro.models import BackupRun, EditRun, FeaturedRun, ScanRun, Video, utcnow
+from sanjuro.models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun, Video, utcnow
 from sanjuro.plugin_host import problems
 from sanjuro.queues import runner
 from sanjuro.settings import get_setting, set_setting
@@ -286,7 +287,42 @@ def ended(model, run_id, state="finished"):
     return run
 
 
+def test_a_run_on_its_way_to_a_starting_process_isnt_ended(web):
+    with web.app_context():
+        run_id = runs.claim("plugin", "", {"items": [], "step": "download"})
+        runs.end_left_over()
+        with Session(engine()) as read:
+            assert read.get(PluginRun, run_id).state == "running"
+        with write_transaction() as db:
+            run = db.get(PluginRun, run_id)
+            run.started_at = run.heartbeat_at = utcnow() - timedelta(minutes=1)
+        runs.end_left_over()
+        with Session(engine()) as read:
+            assert read.get(PluginRun, run_id).state == "interrupted"
+
+
+def test_a_run_waits_for_background_work_thats_starting_again(web, monkeypatch):
+    """As after a plugin is installed. Only while nothing can have been sent: otherwise it could be done twice."""
+    asked = []
+
+    def ask(name, /, **message):
+        asked.append(name)
+        if len(asked) < 3:
+            raise channel.NotRunning
+        if len(asked) > 3:
+            raise channel.Unavailable
+
+    monkeypatch.setattr(channel, "ask", ask)
+    with web.app_context():
+        runs._ask_patiently(kind="edit")
+        assert len(asked) == 3
+        with pytest.raises(channel.Unavailable):
+            runs._ask_patiently(kind="edit")
+        assert len(asked) == 4
+
+
 def test_a_run_says_so_when_background_work_is_not_there(web, monkeypatch):
+    monkeypatch.setattr(runs, "PATIENCE_S", 0.5)
     done = []
     monkeypatch.setitem(runs._WORK, "edit", lambda app, run_id: done.append(run_id))
     with web.app_context():

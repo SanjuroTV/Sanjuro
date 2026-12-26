@@ -55,6 +55,10 @@ class Unavailable(Exception):
     """Background work didn't answer: its process is starting, or too busy."""
 
 
+class NotRunning(Unavailable):
+    """Its process isn't there, so nothing was sent."""
+
+
 class Failed(Unavailable):
     """It answered, but couldn't do what was asked. Its log has the details."""
 
@@ -121,7 +125,8 @@ def _asked(path, name, message, who):
             sock.shutdown(socket.SHUT_WR)
             found = json.loads(_read(sock, time.monotonic() + LIMIT_S))
     except (OSError, ValueError) as error:
-        raise Unavailable(f"{who} didn't answer {name} ({type(error).__name__}).") from None
+        kind = NotRunning if isinstance(error, (ConnectionRefusedError, FileNotFoundError)) else Unavailable
+        raise kind(f"{who} didn't answer {name} ({type(error).__name__}).") from None
     if "error" in found:
         raise Failed(f"{who} failed on {name} ({found['error']}).")
     return found["answer"]

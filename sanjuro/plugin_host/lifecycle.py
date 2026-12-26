@@ -72,6 +72,8 @@ def _set_state(name, wanted, user_id):
             raise PluginError(f"{plugin.label} isn’t installed.")
         if wanted == state.ENABLED and row.problem:
             raise PluginError(f"{plugin.label} can’t be turned on. {row.problem}")
+        if wanted == state.ENABLED and state.status(name) == state.BLOCKED:
+            raise PluginError(f"{plugin.label} can’t be turned on. {state.why(name)}")
         if wanted == state.ENABLED and row.access_hash != plugin.access_hash() and not registry.bundled(name):
             raise PluginError(f"This version of {plugin.label} needs more than was approved: install it again to approve it.")
         if registry.bundled(name):

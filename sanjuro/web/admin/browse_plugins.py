@@ -25,7 +25,7 @@ def _here(name, plugin):
     bundled = registry.bundled(name)
     return SimpleNamespace(
         name=name, label=plugin.label, description=plugin.description, publisher=directory.PUBLISHER if bundled else "",
-        ours=bundled, version=plugin.version, license=plugin.license, homepage="", listed=False, sha256="", why="",
+        ours=bundled, version=plugin.version, license=plugin.license, homepage="", listed=False, sha256="", why="", notices=[],
         uses=[(item.group, item.text) for item in plugin.access()],
     )  # fmt: skip
 
@@ -38,11 +38,13 @@ def _listed(plugin):
         version=shown.version, license=shown.said.get("license", "") if release else plugin.license, homepage=plugin.homepage,
         listed=True, sha256=release.sha256 if release else "", why="" if release else plugin.why,
         uses=[(item["group"], item["text"]) for item in release.said["access"]] if release else [],
+        notices=plugin.notices_of(shown.version),
     )  # fmt: skip
 
 
 def _every(copy):
-    """Every plugin there is, by label, each with where it stands: `can` be installed, is `installed`, or neither (`why`)."""
+    """Every plugin there is, by label, each with where it stands: `can` be installed, is `installed` (and has a `newer` version), or
+    neither (`why`)."""
     root, found = current_app.config["PLUGIN_CODE"], {}
     if copy is not None:
         found = {name: _listed(p) for name, p in copy.directory.plugins.items() if p.releases}
@@ -50,7 +52,9 @@ def _every(copy):
         # Not one just uninstalled, whose code this process still has until it's replaced; the list may have it.
         if not registry.installed_here(name) or (packages.current(root, name) and name not in found):
             found[name] = _here(name, plugin)
+    waiting = {u.name for u in fetching.updates()}
     for name, p in found.items():
+        p.newer = name in waiting
         p.again = state.status(name) == state.MISSING
         p.installed = state.installed(name) and not p.again
         p.can = not p.installed and not p.why
@@ -69,6 +73,7 @@ def browse_plugins():
     pages = max(1, -(-len(found) // PER_PAGE))
     page = min(max(request.args.get("page", 1, type=int), 1), pages)
     active = runs.active_id(db, PluginRun)
+    items = db.get(PluginRun, active).items if active is not None else []
     return render_template(
         "admin/browse_plugins.html",
         plugins=found[(page - 1) * PER_PAGE : page * PER_PAGE],
@@ -78,7 +83,7 @@ def browse_plugins():
         pages=pages,
         words=words,
         install=request.args.get("install"),
-        installing=db.get(PluginRun, active).name if active is not None else None,
+        installing={i["name"]: "Updating…" if i["before"] else "Installing…" for i in items},
         copy=copy,
         asking=copy is None and directory.asking(),
         problem=directory.problem(),

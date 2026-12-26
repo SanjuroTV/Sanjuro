@@ -50,6 +50,8 @@ MODELS = {"scan": ScanRun, "edit": EditRun, "export": BackupRun, "restore": Back
 AUTOMATIC_SCANS = ("watch", "nightly")
 # The kinds still run in the web process: a restore replaces the database under both.
 IN_WEB = {"restore"}
+# How long to wait for background work that's being started again, as after a plugin is installed.
+PATIENCE_S = 15.0
 NOT_RUNNING = "Background work isn’t running. Try again in a minute."
 NOT_STARTED = "Background work couldn’t start it. The server’s log says why."
 # What does each kind's work (`work`).
@@ -111,10 +113,15 @@ def reap_stale(model, now=utcnow, whatever_its_age=False, only=lambda run: True)
 def end_left_over():
     """As the background process starts: end what the last one left running, so it can be started again at once. Every
     run but a restore is its own. (A `flask` command's scan or featured picks build is cut off too, if one happens to
-    be running: start it again.)"""
+    be running: start it again.) Not one that's still being sent here (`_ask_patiently`): just claimed, with no heartbeat since."""
+    recent = utcnow() - timedelta(seconds=2 * PATIENCE_S)
+
+    def left(run):
+        return run.heartbeat_at != run.started_at or run.started_at < recent
+
     for model in (ScanRun, EditRun, FeaturedRun, PluginRun):
-        reap_stale(model, whatever_its_age=True)
-    reap_stale(BackupRun, whatever_its_age=True, only=lambda run: run.kind not in IN_WEB)
+        reap_stale(model, whatever_its_age=True, only=left)
+    reap_stale(BackupRun, whatever_its_age=True, only=lambda run: run.kind not in IN_WEB and left(run))
 
 
 def init_app(app):
@@ -228,7 +235,7 @@ def launch(kind, run_id, **given):
         channel.here("run", kind=kind, run_id=run_id, given=given)
         return
     try:
-        channel.ask("run", kind=kind, run_id=run_id, given=given)
+        _ask_patiently(kind=kind, run_id=run_id, given=given)
     except channel.Unavailable as error:
         with write_transaction() as db:
             run = db.get(MODELS[kind], run_id)
@@ -236,6 +243,18 @@ def launch(kind, run_id, **given):
                 return  # it was slow to answer, but has picked the run up (`_pick_up`)
             end(run, "failed", NOT_STARTED if isinstance(error, channel.Failed) else NOT_RUNNING)
         current_app.logger.warning("%s-%d wasn't started: %s", kind, run_id, error)
+
+
+def _ask_patiently(**message):
+    """Ask for a run, again while the process isn't there. Never when it may have heard: it would be done twice."""
+    until = time.monotonic() + PATIENCE_S
+    while True:
+        try:
+            return channel.ask("run", **message)
+        except channel.NotRunning:
+            if time.monotonic() >= until:
+                raise
+            time.sleep(0.25)
 
 
 @channel.handles("run")

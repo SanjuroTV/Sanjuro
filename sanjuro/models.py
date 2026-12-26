@@ -744,7 +744,7 @@ class FeaturedRun(Base):
 
 
 class PluginRun(Base):
-    """One plugin being downloaded from the directory and installed (`plugin_host.fetching`).
+    """Plugins being downloaded from the directory and installed or updated (`plugin_host.fetching`): one, or several at once.
 
     `active` is 1 while it runs and NULL after; unique, so only one runs at a time.
     """
@@ -760,9 +760,8 @@ class PluginRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime)
     error: Mapped[str | None] = mapped_column(Text)
-    name: Mapped[str] = mapped_column(String(64))
-    label: Mapped[str] = mapped_column(String(64))
-    version: Mapped[str] = mapped_column(String(32))
+    # [{"name", "label", "version", "before": the version it replaces or None, "error": why it wasn't installed or None}]
+    items: Mapped[list] = mapped_column(JSON)
     # download, install, then load (the server's processes are loading it) or restart (it has to be restarted by hand)
     step: Mapped[str] = mapped_column(String(16), default="download")
 

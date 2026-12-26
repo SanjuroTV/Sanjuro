@@ -216,7 +216,13 @@ can't download.
       and that its `plugin.json` is what the dialog showed, installs it and loads it, and **Installed** shows how far it is.
       It and a restore wait for each other. The six in the image are listed in **Browse** too, until step 8. Tried under gunicorn
       with the published list: `plugin-sample` was on in about three seconds, and none of about 570 requests failed.
-- [ ] **5. Updates**, `blocked` and `notices`.
+- [x] **5. Updates**, `blocked` and `notices`. One run updates one plugin or several, and the server reloads once; one that
+      fails doesn't stop the others, which is what the welcome step needs too. **Update all…** appears with two or more that need
+      no new approval. A blocked version is turned off as soon as the server's list says so, without a restart, and on again if
+      it's unblocked. Its code is still loaded at a start, as with any plugin that's off. The Overview has a **Plugins** panel
+      only when there's an update or a blocked version. A run now waits up to 15 seconds for background work that's being
+      started again, so a second plugin can be installed right after the first. Tried under gunicorn: two updated together in
+      about four seconds, and none of about 690 requests failed.
 - [ ] **6. Restoring** a backup downloads its plugins.
 - [ ] **7. The welcome step**, after its mockup.
 - [ ] **8. Move them out**, one pull request each, with its tests and styles:
@@ -238,6 +244,8 @@ Before its first push, its files and commit messages are read against them.
   alternative was keeping the installed names in a setting too, which can fall out of step. **Approved by the maintainer on
   2026-12-25.**
 - **`plugin_runs`** is read by its primary key, or by the unique index on `active`; never whole.
+- **Installed** and the **Overview** look for updates in the same file and in what's installed, both in memory, and read the
+  `plugin.json` of each plugin that has one.
 - **Browse** reads no table for the list: the index is a file, held in memory, and searched and paged there. It's one entry per
   listed plugin, with a limit of 5 MB. Installed versions come from memory.
 - **The migration for new servers** finds out whether there are accounts by `max(users.id)`, one seek.

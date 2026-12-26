@@ -3,6 +3,7 @@
 and the installers' names from `users` by primary key; each plugin's status line is its own read or two by key
 (`Plugin.status`)."""
 
+import re
 from datetime import datetime, timedelta
 
 from flask import abort, current_app, flash, g, redirect, render_template, request, url_for
@@ -15,7 +16,7 @@ from ...settings import set_setting
 from ...db import get_db, write_transaction
 from ...auth import profiles as profile_rules
 from ...models import Plugin as PluginRow, PluginRun, utcnow
-from ...plugin_host import context, directory, lifecycle, problems, registry, state
+from ...plugin_host import context, directory, fetching, lifecycle, problems, registry, state
 from ...plugin_host.manifest import EVENT_TEXT, queue_text
 from ..common import admin_bp, superuser_required
 from ..util import saved
@@ -164,28 +165,59 @@ LOADING_FOR = timedelta(minutes=2)
 
 
 def run_shown(asked=None):
-    """The plugin being installed, or the run the page was opened for (`asked`), and how far it is: `{"id", "name", "label",
-    "version", "at", "error"}`, `at` being download, install, load, slow (still loading), restart (by hand), done or failed.
-    Two seeks: the one that's running, and by primary key."""
+    """The plugins being installed or updated, or the run the page was opened for (`asked`), and how far it is: `at` is
+    download, install, load, slow (still loading), restart (by hand), done or failed. `what` names those it says it of (`one`, when it is one);
+    `failed` are those that weren’t installed. Two seeks: the one that's running, and by primary key."""
     db = get_db()
     run_id = runs.active_id(db, PluginRun) or asked
     run = db.get(PluginRun, run_id) if run_id is not None else None
     if run is None:
         return None
+    items, failed = run.items, [i for i in run.items if i["error"]]
+    updating = all(i["before"] for i in items)
     if run.active:
         at = run.step
     elif run.state != "finished":
         at = "failed"
-    elif state.status(run.name) != state.RELOADING:
-        # Uninstalled since, or doing something else: its row says.
-        at = "done" if state.status(run.name) == state.ENABLED else None
-    elif run.step == "restart":
-        at = "restart"
     else:
-        at = "load" if utcnow() - run.finished_at < LOADING_FOR else "slow"
-    if at is None:
-        return None
-    return {"id": run.id, "name": run.name, "label": run.label, "version": run.version, "at": at, "error": run.error}
+        items = [i for i in items if not i["error"]]
+        if any(state.status(i["name"]) == state.RELOADING for i in items):
+            at = "restart" if run.step == "restart" else "load" if utcnow() - run.finished_at < LOADING_FOR else "slow"
+        else:
+            at, items = "done", [i for i in items if _went_well(i)]
+            if not items:
+                return None  # uninstalled since, or doing something else: its row says
+    one = items[0] if len(items) == 1 else None
+    if one is None:
+        what = f"{len(items)} plugins"
+    elif at in ("download", "install", "load"):
+        what = f"{one['label']} {'to ' if updating else ''}{one['version']}"
+    else:
+        what = one["label"]
+    return {"at": at, "updating": updating, "one": one, "what": what, "failed": failed, "error": run.error}
+
+
+def _went_well(item):
+    """Whether a plugin that a run installed is still what the run made it: on, or for an update, at that version."""
+    status, row = state.status(item["name"]), state.recorded(item["name"])
+    if item["before"]:
+        return row is not None and row.version == item["version"] and status not in state.BROKEN
+    return status == state.ENABLED
+
+
+def notes_parts(text):
+    """A release's notes, as `[("list", [line, …]) or ("text", line)]`: its bullets and lines, without the marks for headings
+    and bold."""
+    parts = []
+    for line in filter(None, (re.sub(r"^#+\s+|\*\*", "", line.strip()) for line in text.splitlines())):
+        bullet = re.match(r"[-*+]\s+(.+)", line)
+        if bullet is None:
+            parts.append(("text", line))
+        elif parts and parts[-1][0] == "list":
+            parts[-1][1].append(bullet[1])
+        else:
+            parts.append(("list", [bullet[1]]))
+    return parts
 
 
 @admin_bp.get("/admin/plugins")
@@ -203,13 +235,20 @@ def plugins_page():
     wrong = problems.every(ask=answered)  # after the entries, whose status lines can fail too
     copy = directory.copy()
     listed = copy.directory.plugins if copy is not None else {}
+    updates = fetching.updates()
+    waiting = {u.name: u for u in updates}
     for p in every:
         p["problem"] = wrong.get(p["name"])
         # Its code is gone, and the directory has it.
         p["again"] = p["state"] == state.MISSING and p["name"] in listed and listed[p["name"]].usable is not None
+        p["newer"] = waiting.get(p["name"])
+        ours = p["name"] in listed and not p["bundled"]
+        p["notices"] = listed[p["name"]].notices_of(p["version"]) if ours else []
     return render_template(
         "admin/plugins.html",
         installed=every,
+        updates=updates,
+        notes_parts=notes_parts,
         run=run_shown(request.args.get("run", type=int)),
         about=request.args.get("about"),
         stuck=[s for s in stuck if not s.owner],
@@ -219,6 +258,20 @@ def plugins_page():
         heavy_choices=slots.CHOICES,
         tz=datetime.now().astimezone().tzname(),
     )
+
+
+@admin_bp.post("/admin/plugins/updates")
+@superuser_required
+def update_plugins():
+    """Update the plugins it names (`plugin`), each to the version that was shown (`sha256`, in the same order). One that
+    uses more than was approved comes from its own dialog, which showed that (`approved`)."""
+    wanted = dict(zip(request.form.getlist("plugin"), request.form.getlist("sha256"), strict=False))
+    try:
+        run_id = fetching.start_updates(wanted, approved=request.form.get("approved") == "1", user_id=g.user.id)
+    except (lifecycle.PluginError, runs.Busy) as error:
+        flash(str(error))
+        return redirect(url_for("admin.plugins_page"))
+    return redirect(url_for("admin.plugins_page", run=run_id))
 
 
 @admin_bp.post("/admin/plugins/schedule")

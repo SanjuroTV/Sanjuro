@@ -1,4 +1,4 @@
-"""Installing a plugin from the directory, as a run (`runs`)
+"""Installing and updating plugins from the directory, as a run (`runs`)
 
 One row per try; `active` is 1 while it runs, unique, so one runs at a time.
 
@@ -25,9 +25,7 @@ def upgrade():
         sa.Column("finished_at", sa.DateTime(), nullable=True),
         sa.Column("heartbeat_at", sa.DateTime(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
-        sa.Column("name", sa.String(64), nullable=False),
-        sa.Column("label", sa.String(64), nullable=False),
-        sa.Column("version", sa.String(32), nullable=False),
+        sa.Column("items", sa.JSON(), nullable=False),
         sa.Column("step", sa.String(16), nullable=False),
     )
     op.create_index("ix_plugin_runs_active", "plugin_runs", ["active"], unique=True)

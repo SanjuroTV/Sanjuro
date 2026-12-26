@@ -45,7 +45,12 @@ sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro
 **Being listed:** servers read which plugins there are from one published list, built by the `plugin-directory` repository from
 each plugin's GitHub releases; its README says how a plugin gets on it. Admins find it in **Browse** and install it
 there: the server downloads the release, and refuses it unless its SHA-256 is the list's and its `plugin.json` is what the
-dialog showed. `flask plugins browse` shows this server's copy of the list. `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
+dialog showed. `flask plugins browse` shows this server's copy of the list.
+
+**A new version:** a newer release is offered on **Installed**, with its release notes and whatever it uses beyond what was
+approved; `flask plugins update [name]` does the same. A plugin that's off stays off. It's off while its migrations run, and
+if they fail the version before comes back; after they succeed, only a backup goes back. The list can also block a version,
+which turns it off on every server that has it, and say something beside some versions (a notice). `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
 
 A plugin can't bring Python packages of its own yet.
 

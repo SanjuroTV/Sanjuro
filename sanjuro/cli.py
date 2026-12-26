@@ -218,7 +218,7 @@ def plugins_list():
 @click.option("--automatic", type=click.Choice(["on", "off"]), help="Whether the server asks for it by itself, once a day.")
 def plugins_browse(refresh, automatic):
     """The plugins that can be installed, from this server's copy of the directory. It's asked for when there's none yet."""
-    from .plugin_host import directory, state
+    from .plugin_host import directory, registry, state
 
     if automatic:
         with write_transaction() as db:
@@ -240,7 +240,8 @@ def plugins_browse(refresh, automatic):
     for plugin in copy.directory.plugins.values():
         release, row = plugin.usable, state.recorded(plugin.name)
         if row is not None:
-            what = f"{row.version} is installed"
+            why = plugin.blocked_why(row.version) if not registry.bundled(plugin.name) else ""
+            what = f"{row.version} is installed" + (f", and blocked: {why}" if why else "")
         elif release is None:
             what = plugin.releases[0].why if plugin.releases else "It has no version to install."
         else:
@@ -314,6 +315,55 @@ def _install_file(path, yes):
         click.echo("The server is loading it, once no restore is running; its background work starts when no scan, edit or backup is.")
     else:
         click.echo("Restart Sanjuro to load it.")
+
+
+@plugins_cli.command("update")
+@click.argument("name", required=False)
+@click.option("--yes", is_flag=True, help="Don't ask, also when a version needs more than was approved.")
+def plugins_update(name, yes):
+    """Update NAME to the newest version on this server's copy of the directory's list, or without it, every plugin whose newest
+    version needs nothing that wasn't approved."""
+    import tempfile
+
+    from .plugin_host import directory, fetching, installer, lifecycle, reload, state
+
+    state.refresh()
+    if directory.copy() is None:
+        raise click.ClickException("This server has no list of plugins yet: flask plugins browse --refresh")
+    if name is not None and not state.installed(name):
+        raise click.ClickException(f"There's no plugin named {name} installed.")
+    found = [u for u in fetching.updates() if name in (None, u.name)]
+    if not found:
+        click.echo("There's nothing to update.")
+        return
+    wrong, done = [], False
+    with tempfile.TemporaryDirectory(prefix="sanjuro-plugin-") as folder:
+        for update in found:
+            if update.more and name is None:
+                click.echo(f"{update.label} {update.version} needs more than was approved: flask plugins update {update.name}")
+                continue
+            if name is not None:
+                click.echo(f"{update.label} {update.before} is installed. {update.version}:\n{update.release.notes}")
+                for _group, text in update.more:
+                    click.echo(f"  It will also: {text}")
+                if not yes:
+                    click.confirm("Going back needs a backup from before. Update it?", abort=True)
+            release = update.release
+            try:
+                path = fetching.fetch(
+                    folder, update.name, update.label, update.version, url=release.url, sha256=release.sha256, size=release.size,
+                    access_hash=release.said["access_hash"],
+                )  # fmt: skip
+                installer.install(path, load=False)
+            except lifecycle.PluginError as error:
+                wrong.append(str(error))
+                continue
+            done = True
+            click.echo(f"{update.label} is updated to {update.version}.")
+    if done:
+        click.echo("The server is loading it." if reload.reload() else "Restart Sanjuro to load it.")
+    if wrong:
+        raise click.ClickException("\n".join(wrong))
 
 
 @plugins_cli.command("check")
