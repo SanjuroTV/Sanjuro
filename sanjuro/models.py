@@ -877,6 +877,11 @@ class Plugin(Base):
     # When it was installed and by whom: nobody for one a migration installed.
     installed_at: Mapped[datetime | None] = mapped_column(DateTime)
     installed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # From its manifest, so it can be shown and uninstalled when its code is gone: its name, and its tables (JSON).
+    label: Mapped[str | None] = mapped_column(String(64))
+    tables: Mapped[str | None] = mapped_column(Text)
+    # Why its own migrations failed at the last start; it's off while there's one.
+    problem: Mapped[str | None] = mapped_column(Text)
 
 
 class ProfilePref(Base):

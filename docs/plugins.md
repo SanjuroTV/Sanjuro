@@ -12,7 +12,7 @@ says it uses, and can turn it off or uninstall it there. The design and its deci
 sanjuro/plugins/<name>/        (or any package with a `sanjuro.plugins` entry point)
   __init__.py                  PLUGIN = Plugin(...)
   models.py                    its tables, on `plugin_api.models.Base`
-  migrations/<name>_0001_*.py  an Alembic branch labelled <name>
+  migrations/<name>_0001_*.py  its migrations, with a version table of their own
   templates/<name>/...         its pages, extending the core's `layout.html`
   static/js/...                 its own scripts, named in the manifest's `scripts`
 ```
@@ -20,6 +20,9 @@ sanjuro/plugins/<name>/        (or any package with a `sanjuro.plugins` entry po
 - **Import only `sanjuro.plugin_api`** from Sanjuro, never another plugin. Not `sqlite3`, `subprocess`,
   `threading`, `socket`, `urllib`, `requests`, nor Flask's `render_template`: the API has what a plugin needs.
 - `Plugin.api` is the `API_VERSION` it was written for. A plugin for another version isn't loaded.
+- A plugin that can't be used (its code is gone, it doesn't import, it's for another plugin API, a table or an address of
+  its is already taken, its migrations fail) is off, and Manage says why. The server starts without it and its data stays.
+  Uninstalling it without its code drops the tables in its manifest's `tables` and `dropped`, as last recorded.
 
 ## The manifest (`plugin_api.Plugin`)
 
@@ -158,4 +161,4 @@ walks the library for backfills, and draws the queue's page, its line on Manage 
 - Read in bulk and by key (`.cursor/rules/database-efficiency.mdc`): no table scans without the maintainer's
   approval, no query per card.
 - Write to core tables only through the core functions the API offers.
-- Its migrations change only its own tables; uninstalling runs them down to its branch's base.
+- Its migrations change only its own tables; uninstalling runs them all down.

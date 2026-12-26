@@ -3,7 +3,8 @@
 A backup's manifest has a `plugins` field: each installed plugin's version, schema revision, state and its
 section (version, files, counts), whose files are under `plugins/<name>/`. Restoring gives each plugin in the
 backup the backup's state and loads its section through its `replace`; one installed here but not in the backup is
-kept, turned off, with its tables emptied (the restore replaces this server's data).
+kept, turned off, with its tables emptied (the restore replaces this server's data). One installed here whose code is
+gone isn't in a backup, since only its code can write its part, and a restore keeps it, emptied, whatever the backup has.
 """
 
 import json
@@ -13,7 +14,7 @@ from sqlalchemy import delete
 from .. import migrate
 from ..db import engine, write_transaction
 from ..models import Plugin as PluginRow, utcnow
-from . import access, registry, state
+from . import access, lifecycle, registry, state
 from .context import context
 
 
@@ -110,10 +111,16 @@ def here(app):
     return {name: state.status(name, app) for name in registry.available() if state.installed(name, app)}
 
 
+def without_code(app):
+    """This server's installed plugins whose code is gone: `{name: state.Row}`, as `stage` and the copy need them."""
+    return {name: state.recorded(name, app) for name in state.without_code(app)}
+
+
 @access.core_api
-def stage(backup, restorable, installed):
+def stage(backup, restorable, installed, stranded=None):
     """In a staging library being restored (its app's context): migrate the plugins it will have, record their
-    states, and load each one's section in its scope. Returns `{name: counts}`."""
+    states, and load each one's section in its scope. `stranded`: those here without code, recorded as they are.
+    Returns `{name: counts}`."""
     available = registry.available()
     names = list(dict.fromkeys([*restorable, *installed]))
     for name in names:
@@ -132,7 +139,13 @@ def stage(backup, restorable, installed):
             # The staging library's migrations may have recorded it already (a plugin every server has).
             row = db.get(PluginRow, name) or PluginRow(name=name, installed_at=utcnow())
             row.version, row.state, row.access_hash = plugin.version, wanted, plugin.access_hash()
+            row.label, row.tables = plugin.label, lifecycle.tables_json(plugin)
             db.add(row)
+        for name, kept in (stranded or {}).items():
+            db.add(PluginRow(
+                name=name, version=kept.version, state=state.DISABLED, access_hash=kept.access_hash, installed_at=utcnow(),
+                label=kept.label, tables=None if kept.tables is None else json.dumps(kept.tables),
+            ))  # fmt: skip
         state.bump(db)
     counts = {}
     for name, entry in restorable.items():

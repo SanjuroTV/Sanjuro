@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -18,6 +19,19 @@ registry.EXTRA.extend(registry.DEV)
 registry.reset()
 
 PASSWORD = "correct horse battery"
+
+
+@contextmanager
+def code_gone(name):
+    """As if a plugin's code had been deleted. It's put back where it was: the plugins are kept in name order."""
+    here = registry.available()
+    before = dict(here)
+    del here[name]
+    try:
+        yield
+    finally:
+        here.clear()
+        here.update(before)
 
 
 @pytest.fixture

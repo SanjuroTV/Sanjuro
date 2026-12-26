@@ -13,7 +13,7 @@ sandboxed.
 import re
 from pathlib import Path
 
-from flask import current_app
+from flask import Flask, current_app
 from markupsafe import Markup
 
 from . import problems, registry, state
@@ -49,8 +49,6 @@ __all__ = [
 # details (`video_file`, also inside the form's reach), a panel on Library's Overview, and the row of buttons under
 # a video's or a series' title (the watch and series pages), beside My List.
 SLOTS = {"video_edit", "series_edit", "video_form", "video_file", "library_overview", "watch_bar", "series_bar"}
-# A plugin's name is the path segment under `/plugins/`. One slash, dot or space would let it leave that prefix.
-_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
 def enabled(name):
@@ -256,28 +254,26 @@ def _items(answer):
     return items
 
 
-def _refuse_clashing_rows():
+def _refuse_clashing_rows(plugin, seen):
     """A plugin row's key can't be a core row's or another plugin's, and only some pages take rows; a shelf goes
-    only on a title's page, once by its key."""
+    only on a title's page, once by its key. `seen`: the rows and shelves of the plugins before it."""
     from ..library import pages
     from .manifest import ROW_PAGES, SHELF_PAGES
 
-    seen = {}
-    for plugin in registry.available().values():
-        for row in plugin.rows:
-            if row.page not in ROW_PAGES:
-                raise RuntimeError(f"The {plugin.name} plugin can't add rows to {row.page}.")
-            if row.key in pages.BUILTINS[row.page] or ":" in row.key:
-                raise RuntimeError(f"The {plugin.name} plugin's row {row.key} is already one of {row.page}'s.")
-            if (row.page, row.key) in seen:
-                raise RuntimeError(f"{seen[(row.page, row.key)]} and {plugin.name} both add a {row.key} row.")
-            seen[(row.page, row.key)] = plugin.name
-        for shelf in plugin.shelves:
-            if shelf.page not in SHELF_PAGES:
-                raise RuntimeError(f"The {plugin.name} plugin can't add shelves to {shelf.page}.")
-            if ("shelf", shelf.page, shelf.key) in seen:
-                raise RuntimeError(f"{seen[('shelf', shelf.page, shelf.key)]} and {plugin.name} both add a {shelf.key} shelf.")
-            seen[("shelf", shelf.page, shelf.key)] = plugin.name
+    for row in plugin.rows:
+        if row.page not in ROW_PAGES:
+            raise RuntimeError(f"The {plugin.name} plugin can't add rows to {row.page}.")
+        if row.key in pages.BUILTINS[row.page] or ":" in row.key:
+            raise RuntimeError(f"The {plugin.name} plugin's row {row.key} is already one of {row.page}'s.")
+        if (row.page, row.key) in seen:
+            raise RuntimeError(f"{seen[(row.page, row.key)]} and {plugin.name} both add a {row.key} row.")
+        seen[(row.page, row.key)] = plugin.name
+    for shelf in plugin.shelves:
+        if shelf.page not in SHELF_PAGES:
+            raise RuntimeError(f"The {plugin.name} plugin can't add shelves to {shelf.page}.")
+        if ("shelf", shelf.page, shelf.key) in seen:
+            raise RuntimeError(f"{seen[('shelf', shelf.page, shelf.key)]} and {plugin.name} both add a {shelf.key} shelf.")
+        seen[("shelf", shelf.page, shelf.key)] = plugin.name
 
 
 def slot(name, **page):
@@ -452,15 +448,32 @@ def nest_api(api_bp):
     blueprint is first registered), so they share its token sign-in and JSON errors."""
     if _nested:
         return
-    for plugin in registry.available().values():
-        if plugin.api_blueprint is not None:
-            child = plugin.api_blueprint()
-            api_bp.register_blueprint(child)
-            _owners[f"{api_bp.name}.{child.name}"] = plugin.name
-            from ..extensions import csrf
+    from ..extensions import csrf
 
-            csrf.exempt(child)
+    def nest(plugin):
+        if plugin.api_blueprint is None:
+            return
+        child = plugin.api_blueprint()
+        full = f"{api_bp.name}.{child.name}"
+        if full in _owners:
+            raise RuntimeError(f"The {plugin.name} plugin's API is named {child.name}, as {_owners[full]}'s is.")
+        # On an app of its own first: a fault in it would otherwise only show once the core's API is mounted with it.
+        Flask("trial").register_blueprint(child)
+        api_bp.register_blueprint(child)
+        _owners[full] = plugin.name
+        csrf.exempt(child)
+
+    _each(nest)
     _nested.append(True)
+
+
+def _each(set_up):
+    """Set up a part of each available plugin. One that fails is left out (`registry.fail`), and the rest go on."""
+    for plugin in list(registry.available().values()):
+        try:
+            set_up(plugin)
+        except Exception as error:  # noqa: BLE001  (a broken plugin never stops the server)
+            registry.fail(plugin.name, error)
 
 
 def _off_guard():
@@ -480,22 +493,26 @@ def init_app(app):
 
     app.before_request(_refresh_for_request)
     app.before_request(_off_guard)
-    folders = [str(p.templates) for p in registry.available().values() if p.templates]
-    if folders:
-        app.jinja_loader = ChoiceLoader([app.jinja_loader, FileSystemLoader(folders)])
-    for plugin in registry.available().values():
-        if _NAME.fullmatch(plugin.name) is None:
-            raise RuntimeError(f"The {plugin.name} plugin's name can't be used in its address.")
+
+    seen = {}
+
+    def mount(plugin):
+        _check_queues(plugin)
+        _refuse_clashing_rows(plugin, seen)
         _mount_blueprint(app, plugin)
         _mount_scripts(app, plugin)
         _mount_redirects(app, plugin)
+
+    _each(mount)
+    folders = [str(p.templates) for p in registry.available().values() if p.templates]
+    if folders:
+        app.jinja_loader = ChoiceLoader([app.jinja_loader, FileSystemLoader(folders)])
     for endpoint, view in list(app.view_functions.items()):
         owner = _owners.get(endpoint.rpartition(".")[0])
         if owner is not None:
             app.view_functions[endpoint] = _scoped(owner, view)
-    _mount_queues(app)
+    _each(lambda plugin: _mount_queues(app, plugin))
     _refuse_overlapping_rules(app)
-    _refuse_clashing_rows()
     app.add_template_global(slot, name="plugin_slot")
     app.add_template_global(enabled, name="plugin_enabled")
     app.add_template_global(actions, name="plugin_actions")
@@ -539,29 +556,27 @@ def _check_queues(plugin):
                 raise RuntimeError(f"The {plugin.name} plugin's walk {walk.name} runs {walk.every!r}.")
 
 
-def _mount_queues(app):
-    """Each plugin's queue pages, at `/plugins/<name>/queue…` as its own endpoints (`web.queues`), after its own
+def _mount_queues(app, plugin):
+    """A plugin's queue pages, at `/plugins/<name>/queue…` as its own endpoints (`web.queues`), after its own
     routes, so they run in the core's scope; they answer 404 while it's off. A plugin with queues and no page of its
     own at `/plugins/<name>/` gets one there that opens its first queue."""
     from flask import abort, redirect, url_for
 
     from ..web import queues as pages
 
-    for plugin in registry.available().values():
-        _check_queues(plugin)
-        if not plugin.queues:
-            continue
-        whos = {q.who for q in plugin.queues}
-        _owners.setdefault(plugin.name, plugin.name)
-        pages.mount(app, plugin.name, whos.pop() if len(whos) == 1 else "scan")
-        if not _taken(app, f"/plugins/{plugin.name}/"):
+    if not plugin.queues:
+        return
+    whos = {q.who for q in plugin.queues}
+    _owners.setdefault(plugin.name, plugin.name)
+    pages.mount(app, plugin.name, whos.pop() if len(whos) == 1 else "scan")
+    if not _taken(app, f"/plugins/{plugin.name}/"):
 
-            def home(name=plugin.name):
-                if not state.enabled(name):
-                    abort(404)
-                return redirect(url_for(f"{name}.queue"))
+        def home(name=plugin.name):
+            if not state.enabled(name):
+                abort(404)
+            return redirect(url_for(f"{name}.queue"))
 
-            app.add_url_rule(f"/plugins/{plugin.name}/", endpoint=f"{plugin.name}.queue_home", view_func=home, strict_slashes=False)
+        app.add_url_rule(f"/plugins/{plugin.name}/", endpoint=f"{plugin.name}.queue_home", view_func=home, strict_slashes=False)
 
 
 def _mount_blueprint(app, plugin):
@@ -571,6 +586,8 @@ def _mount_blueprint(app, plugin):
     if plugin.blueprint is None:
         return
     blueprint = plugin.blueprint()
+    if blueprint.name in app.blueprints:
+        raise RuntimeError(f"The {plugin.name} plugin's pages are named {blueprint.name}, which is taken.")
     _owners[blueprint.name] = plugin.name
     app.register_blueprint(blueprint, url_prefix=f"/plugins/{plugin.name}")
 
@@ -633,8 +650,19 @@ def _taken(app, path):
     return any(rule.rule == path and "GET" in (rule.methods or ()) for rule in app.url_map.iter_rules())
 
 
+def _owner(endpoint):
+    """The plugin an endpoint is of, or None for the core's."""
+    group, _dot, last = endpoint.rpartition(".")
+    if group == "plugin_static":
+        return last
+    if group.startswith("legacy."):
+        return group.removeprefix("legacy.")
+    return _owners.get(group)
+
+
 def _refuse_overlapping_rules(app):
-    """Two endpoints on one address: the first one registered would answer and the other would vanish."""
+    """Two endpoints on one address: the first one registered would answer and the other would vanish. A plugin that
+    repeats an address is left out; the core repeating its own is a mistake here."""
     seen = {}
     for rule in app.url_map.iter_rules():
         for method in rule.methods or ():
@@ -643,7 +671,12 @@ def _refuse_overlapping_rules(app):
             key = (rule.rule, method)
             other = seen.get(key)
             if other is not None and other != rule.endpoint:
-                raise RuntimeError(f"{method} {rule.rule} is both {other} and {rule.endpoint}.")
+                error = RuntimeError(f"{method} {rule.rule} is both {other} and {rule.endpoint}.")
+                owner = _owner(rule.endpoint) or _owner(other)
+                if owner is None:
+                    raise error
+                registry.fail(owner, error)
+                continue
             seen[key] = rule.endpoint
 
 

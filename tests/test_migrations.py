@@ -59,7 +59,7 @@ def test_the_migrations_go_down_and_up(engine):
     for name in ("lookups", "ratings"):
         migrate.downgrade_branch(engine, name)
     migrate.downgrade(engine, "base")
-    assert _names(engine) == {"alembic_version"}
+    assert _names(engine) == {"alembic_version"}  # and none of a plugin's own
     migrate.upgrade(engine)
     migrate.upgrade_installed(engine)
     assert _names(engine) == before

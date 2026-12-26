@@ -4,7 +4,6 @@ take part in. The example plugin (`tests/plugins/example`) uses every part of th
 
 import ast
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -152,20 +151,6 @@ def test_every_plugin_page_is_in_the_sidebar():
         if plugin.settings_page:
             places = {endpoint for nav in plugin.nav for endpoint in (nav.endpoint, *nav.views)}
             assert plugin.settings_page in places, (plugin.name, "settings_page isn't in its NavItem")
-
-
-def test_a_plugin_for_another_api_version_is_refused(monkeypatch):
-    module = type(sys)("tests.plugins.elsewhere")
-    module.PLUGIN = Plugin(name="elsewhere", label="Elsewhere", version="1", description="", api=99, package="tests.plugins.elsewhere")
-    monkeypatch.setitem(sys.modules, "tests.plugins.elsewhere", module)
-    monkeypatch.setattr(registry, "EXTRA", [*registry.EXTRA, "tests.plugins.elsewhere"])
-    registry.reset()
-    try:
-        with pytest.raises(RuntimeError, match="plugin API 99"):
-            registry.available()
-    finally:
-        monkeypatch.undo()
-        registry.reset()
 
 
 def test_what_it_uses_is_listed_by_kind():

@@ -14,8 +14,8 @@
    emptied (the staging copy has none), so everyone is signed out.
    Plugins' sections load last (`plugin_host.backups.stage`), each in its own scope, after their migrations run
    in the staging library; a plugin installed here but not in the backup is kept there, turned off and empty.
-   The staging library's `alembic_version` replaces this one's: the core's revision is the same, and it has the
-   plugins' branches the restored library has.
+   The staging library's version tables come too: the core's revision is the same, and each plugin has its own.
+   A plugin installed here whose code is gone keeps its tables, emptied.
 6. The staging files move in: artwork and pictures replace this server's; stills and subtitles replace those of
    the same video or file.
 7. Plugins hear of every video (`videos.added`: Captions and Lookups plan their queues), and the featured picks
@@ -37,7 +37,7 @@ from ..library import meta, review, watch
 from ..library.scan import create_from_suggestion
 from ..library.suggest import suggest
 from ..models import BackupRun, LibraryStats, MediaFile, Setting, Video, utcnow
-from ..plugin_host import backups as plugin_backups, state as plugin_state
+from ..plugin_host import backups as plugin_backups, registry as plugin_registry, state as plugin_state
 from .records import assign, create
 from .restore import AFTER_FILES, BEFORE_FILES, Context, Outcome, adopt_images, remember_file, restore_subtitles
 
@@ -244,11 +244,12 @@ def _plugin_outcome(name, counts):
     return outcome
 
 
-def _copy_in(live, staging_db, last_file_id):
+def _copy_in(live, staging_db, last_file_id, stranded=()):
     """Replace this server's tables with the staging library's, in one write transaction. Every table is emptied
     before any is filled, so the deletes' cascades can't reach rows already copied; foreign keys are checked at
     commit. The run's heartbeat, which nothing else can write meanwhile, is written last, so it's fresh at the commit and
-    no one takes the restore for dead. The missing files made for records with none here (ids after `last_file_id`) are added to this server's."""
+    no one takes the restore for dead. The missing files made for records with none here (ids after `last_file_id`) are added to this server's.
+    `stranded`: the tables of plugins whose code is gone, emptied: what they say is about what was here."""
     with live.connect() as conn:
         # ATTACH and DETACH can't run inside a transaction: they go to the driver's connection outside one.
         raw = conn.connection.dbapi_connection
@@ -258,7 +259,9 @@ def _copy_in(live, staging_db, last_file_id):
                 conn.exec_driver_sql("PRAGMA defer_foreign_keys = ON")
                 _create_missing(conn)
                 tables = _tables(conn)
-                for name in tables:
+                here = {row[0] for row in conn.exec_driver_sql("SELECT name FROM main.sqlite_master WHERE type = 'table'")}
+                emptied = [n for n in stranded if n in here and n not in tables and n not in plugin_registry.CORE_TABLES]
+                for name in [*tables, *emptied]:
                     conn.exec_driver_sql(f'DELETE FROM main."{name}"')
                 conn.exec_driver_sql(
                     "INSERT INTO main.media_files (id, path, size, mtime, fingerprint, status, first_seen_at, last_seen_at,"
@@ -324,7 +327,7 @@ def replace(app, backup, progress, also=None):
     live = engine()
     outcomes = {}
     plugin_state.refresh(app=app)
-    installed = plugin_backups.here(app)
+    installed, stranded = plugin_backups.here(app), plugin_backups.without_code(app)
     try:
         staging = _staging_app(app, folder)
         with staging.app_context():
@@ -345,7 +348,7 @@ def replace(app, backup, progress, also=None):
                 progress(name, "")
                 outcomes[name] = restorer(backup, ctx)
             progress("plugins", "")
-            for name, counts in plugin_backups.stage(backup, backup.plugins, installed).items():
+            for name, counts in plugin_backups.stage(backup, backup.plugins, installed, stranded).items():
                 outcomes[f"plugin:{name}"] = _plugin_outcome(name, counts)
             with engine().connect() as conn:
                 broken = conn.execute(text("PRAGMA foreign_key_check")).first()
@@ -353,7 +356,7 @@ def replace(app, backup, progress, also=None):
                 raise RuntimeError(f"The restored data doesn’t fit together ({broken[0]} points at a missing row).")
             engine().dispose()
         progress("watch_history", "replacing this server’s data")
-        _copy_in(live, folder / "staging.db", last_file_id)
+        _copy_in(live, folder / "staging.db", last_file_id, [t for row in stranded.values() for t in row.tables or ()])
         _move_files(folder / "data", data_dir, folder / "old")
     finally:
         shutil.rmtree(folder, ignore_errors=True)

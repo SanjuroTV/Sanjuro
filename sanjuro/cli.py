@@ -39,8 +39,10 @@ def register(app):
 def db_upgrade():
     """Apply database migrations (the core's, then each installed plugin's) and sync the permission list."""
     migrate.upgrade(engine())
-    migrate.upgrade_installed(engine())
+    wrong = migrate.upgrade_installed(engine())
     sync_permissions(get_db())
+    for name, error in wrong.items():
+        click.echo(f"The {name} plugin's migrations failed, so it's off: {error}", err=True)
     click.echo("Database is up to date.")
 
 
@@ -205,6 +207,8 @@ def plugins_list():
     state.refresh()
     for name, plugin in registry.available().items():
         click.echo(f"{name}\t{state.status(name)}\t{plugin.label}")
+    for name in state.without_code():
+        click.echo(f"{name}\t{state.status(name)}\t{state.label(name)}\t{state.why(name)}")
 
 
 def _plugin_change(change, done, name):

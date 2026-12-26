@@ -514,8 +514,8 @@ def fade(db, bound, now=None):
     db.flush()
 
 
-def delete_queue(db, key):
-    """Everything of a queue (its owner was uninstalled): ranges of `uq_queue_jobs_subject` and the primary keys."""
-    db.execute(delete(QueueJob).where(QueueJob.queue == key))
-    db.execute(delete(QueueWalk).where(QueueWalk.queue == key))
-    db.execute(delete(QueueStatus).where(QueueStatus.queue == key))
+def delete_queues(db, owner):
+    """Everything of an owner's queues (`"<owner>.<name>"`; it was uninstalled, and its code may be gone): ranges of
+    `uq_queue_jobs_subject` and the primary keys."""
+    for table in (QueueJob, QueueWalk, QueueStatus):
+        db.execute(delete(table).where(table.queue >= f"{owner}.", table.queue < f"{owner}/"))  # `/` follows `.`

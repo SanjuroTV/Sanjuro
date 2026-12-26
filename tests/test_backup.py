@@ -929,6 +929,31 @@ def test_a_plugin_not_in_the_backup_is_kept_off_and_empty(source, target, tmp_pa
         assert db.scalar(text("SELECT count(*) FROM skip_marks")) == 0
 
 
+def test_a_plugin_whose_code_is_gone_is_kept_off_and_empty(source, target, tmp_path):
+    """What its tables say is about the videos that were here, so they're emptied even though the backup has the
+    plugin; only its code could load the backup's part."""
+    from sanjuro.plugin_host import lifecycle, state
+    from sanjuro.plugins.skips import detect, marks
+
+    from .conftest import code_gone
+
+    for app in (source, target):
+        with app.app_context():
+            lifecycle.install("skips")
+            with write_transaction() as db:
+                marks.store_found(db, FILES[3], detect.Marks(intro_start=2.0, intro_end=22.0, intro_votes=2))
+    path = make_backup(source, tmp_path)
+    with code_gone("skips"):
+        assert "plugin:skips" not in restore(target, path)
+    with target.app_context():
+        db = get_db()
+        state.refresh(db)
+        assert state.status("skips") == "disabled"
+        assert db.scalar(text("SELECT count(*) FROM skip_marks")) == 0
+        assert db.scalar(text("SELECT version_num FROM alembic_version_skips")) == "skips_0001"
+        lifecycle.enable("skips")
+
+
 def test_a_plugin_neither_here_nor_in_the_backup_isnt_installed(source, target, tmp_path):
     """A new database starts with Ratings: uninstalled on both sides, a restore doesn't bring it back."""
     from sanjuro.plugin_host import lifecycle, state

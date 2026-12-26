@@ -29,9 +29,11 @@
   {% set on = p.state == 'enabled' %}
   {% set installed = p.state != 'available' %}
   {% set again = p.state == 'reapprove' %}
+  {#- Installed, but it can't run (its code is missing, made for another plugin API, or failed): no switch. -#}
+  {% set broken = p.state in ('missing', 'incompatible', 'failed') %}
   <li class="pl-row{% if installed and not on %} is-off{% endif %}">
     <div class="pl-head">
-      {% if installed and not again %}
+      {% if installed and not again and not broken %}
         <form method="post" action="{{ url_for('admin.plugin_change', name=p.name) }}" class="pl-toggle">
           {{ csrf() }}
           <input type="hidden" name="action" value="{{ 'disable' if on else 'enable' }}">
@@ -43,10 +45,11 @@
       {% endif %}
       <div class="pl-text">
         <h3 id="pl-{{ p.name }}">{% if on and p.home_url %}<a href="{{ p.home_url }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}</h3>
-        <p class="pl-desc">{{ p.description }}</p>
+        {% if p.description %}<p class="pl-desc">{{ p.description }}</p>{% endif %}
         {% if installed %}
           <p class="pl-status">
             {%- if again %}<span class="pl-warn">Off: a new version needs more than was approved.</span>
+            {%- elif broken %}<span class="pl-warn">Off: {{ p.why[:1] | lower }}{{ p.why[1:] }}</span> What it made is kept.
             {%- elif not on %}Off{% if p.status %} · {{ p.status }}{% endif %}
             {%- else %}{{ p.status or 'On' }}{% if p.warning %} · <span class="pl-warn">{{ p.warning }}</span>{% endif %}{% endif -%}
             {%- if p.problem %} · <span class="pl-warn">{{ p.problem.what | capitalize }} {{ p.problem.at | local('when') }}{% if p.problem.detail %}: {{ p.problem.detail }}{% endif %}</span>{% endif -%}
@@ -75,12 +78,12 @@
     <div class="pl-about" id="about-{{ p.name }}" data-open="{{ 'true' if open else 'false' }}"{% if not open %} inert{% endif %}>
       <div class="pl-about-in">
         <div class="pl-about-body">
-          <p class="pl-about-desc">{{ p.description }}</p>
-          <p class="pl-meta">Version {{ p.version }}{% if p.bundled %}, bundled with Sanjuro{% endif %} · {% if p.license %}{{ p.license }} license{% else %}<span class="pl-warn">Doesn’t say what its license is</span>{% endif %}
+          {% if p.description %}<p class="pl-about-desc">{{ p.description }}</p>{% endif %}
+          <p class="pl-meta">Version {{ p.version }}{% if p.bundled %}, bundled with Sanjuro{% endif %}{% if p.license is not none %} · {% endif %}{% if p.license is none %}{% elif p.license %}{{ p.license }} license{% else %}<span class="pl-warn">Doesn’t say what its license is</span>{% endif %}
             {%- if p.installed and p.installed[0] %} · Installed {{ p.installed[0] | local('date') }}{% if p.installed[1] %} by {{ p.installed[1] }}{% endif %}{% endif %}</p>
-          <ul class="pl-sum" aria-label="What it uses">
+          {% if p.summary %}<ul class="pl-sum" aria-label="What it uses">
             {%- for group, text in p.summary %}<li>{{ kind_icon(group) }}<span>{{ text }}</span></li>{% endfor -%}
-          </ul>
+          </ul>{% endif %}
           <div class="pl-about-actions">
             {% if installed and p.has_settings %}
               {% if p.settings_url %}<a class="md-btn" href="{{ p.settings_url }}">{{ gear() }}Settings</a>

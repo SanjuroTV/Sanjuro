@@ -21,6 +21,7 @@ from functools import wraps
 
 from sqlalchemy import event
 
+from ..migrate import version_table
 from .manifest import NEVER, NEVER_TABLES
 
 _scope = ContextVar("plugin_scope", default=None)
@@ -43,8 +44,7 @@ SCHEMA = {
 }
 # The search index's shadow tables (`search_index_data`, `_idx`, …), which full-text search writes at commit.
 SEARCH_SHADOW = "search_index_"
-# What Alembic reads and writes while a plugin's migrations run.
-MIGRATION_TABLES = {"alembic_version"}
+# What Alembic reads while a plugin's migrations run. It writes the plugin's own version table.
 MIGRATION_READS = {"sqlite_master", "sqlite_schema", "sqlite_temp_master"}
 BATCH_TEMP = "_alembic_tmp_"
 # The pragmas that only describe a table, which Alembic reads.
@@ -77,7 +77,7 @@ class Policy:
         return cls(plugin.name, (*plugin.tables, *plugin.dropped), {}, migrations=True)
 
     def own(self, table):
-        return table in self.tables or (self.migrations and (table in MIGRATION_TABLES or table.startswith(BATCH_TEMP)))
+        return table in self.tables or (self.migrations and (table == version_table(self.name) or table.startswith(BATCH_TEMP)))
 
     def reads_column(self, table, column):
         if self.own(table) or (self.migrations and table in MIGRATION_READS) or (table, column) in self.keys:

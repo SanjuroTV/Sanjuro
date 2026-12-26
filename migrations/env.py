@@ -8,7 +8,11 @@ target_metadata = Base.metadata
 
 
 def run(connection):
-    context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
+    context.configure(
+        connection=connection, target_metadata=target_metadata, render_as_batch=True,
+        # The core's, or a plugin's own (`sanjuro.migrate.version_table`).
+        version_table=context.config.attributes.get("version_table", "alembic_version"),
+    )  # fmt: skip
     with context.begin_transaction():
         context.run_migrations()
 

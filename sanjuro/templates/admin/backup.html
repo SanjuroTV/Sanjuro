@@ -45,6 +45,7 @@
             <ul class="bk-list">
               {% for label, description in included %}<li><b>{{ label }}</b><span class="bk-d">{{ description }}</span></li>{% endfor %}
               <li><b>Not included</b><span class="bk-d">Video files, and what Sanjuro makes again after a restore: {{ remade }}</span></li>
+              {% for label in without_code %}<li><b>{{ label }}</b><span class="bk-d">Not included: it can’t be used on this server right now, and only its own code can back it up. See <b>Plugins › Manage</b>.</span></li>{% endfor %}
             </ul>
           </details>
           <form method="post" action="{{ url_for('admin.backup_export') }}">

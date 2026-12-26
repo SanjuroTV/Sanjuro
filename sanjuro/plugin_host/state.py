@@ -1,12 +1,14 @@
 """Which plugins are installed, and whether each is on, as this process knows it.
 
-`plugins` is read by primary key (`name IN (...)`, the names from code) and kept per app. Every change sets
+All of `plugins` (a row per installed plugin) is read, so one whose code is gone is known too, and kept per app.
+Every change sets
 `plugins_version` (`bump`), which `refresh` reads (one primary-key read) at the start of each service turn, so a change
 made in another process (`flask plugins …`) is seen. Requests don't read it: after the commit, `bump` marks this
 process's copy stale and tells the web server (`channel`, `plugins`), and a request reads again only when it's stale
 (`refresh_if_stale`). See docs/plans/2026-12-20-19-14-07-outage.md.
 """
 
+import json
 import secrets
 from dataclasses import dataclass, field
 
@@ -24,12 +26,29 @@ VERSION = "plugins_version"
 # Not installed; on; off; and installed but a newer version needs more access, approved again before it runs
 # (a plugin that didn't come with Sanjuro).
 AVAILABLE, ENABLED, DISABLED, REAPPROVE = "available", "enabled", "disabled", "reapprove"
+# Installed, but it can't run: its code isn't here; it was made for another plugin API; or it, or its migrations,
+# failed. It's off and its data stays.
+MISSING, INCOMPATIBLE, FAILED = "missing", "incompatible", "failed"
+BROKEN = {MISSING, INCOMPATIBLE, FAILED}
+
+
+@dataclass(frozen=True)
+class Row:
+    """What's recorded of an installed plugin (`plugins`)."""
+
+    state: str
+    access_hash: str | None
+    version: str
+    label: str
+    # None when it was never recorded.
+    tables: tuple | None
+    problem: str | None
 
 
 @dataclass
 class Known:
     version: str | None = None
-    # {name: (state, access_hash, version)}
+    # {name: Row}
     rows: dict = field(default_factory=dict)
     policies: dict = field(default_factory=dict)
     # Changes heard of, and how many of them the last read had seen: stale while they differ. Counted, so a change
@@ -57,11 +76,12 @@ def refresh(db=None, app=None):
             if version == known.version:
                 known.seen = heard
                 return known
-            names = list(registry.available())
             rows = session.execute(
-                select(PluginRow.name, PluginRow.state, PluginRow.access_hash, PluginRow.version)
-                .where(PluginRow.name.in_(names))
-            ).all()
+                select(
+                    PluginRow.name, PluginRow.state, PluginRow.access_hash, PluginRow.version, PluginRow.label,
+                    PluginRow.tables, PluginRow.problem,
+                ).order_by(PluginRow.name)
+            ).all()  # fmt: skip
         except OperationalError:
             # A database not migrated yet: nothing's installed.
             session.rollback()
@@ -70,7 +90,10 @@ def refresh(db=None, app=None):
         if db is None:
             session.close()
     known.version = version
-    known.rows = {name: (state, access_hash, row_version) for name, state, access_hash, row_version in rows}
+    known.rows = {
+        name: Row(state, access_hash, row_version, label or name, None if tables is None else tuple(json.loads(tables)), problem)
+        for name, state, access_hash, row_version, label, tables, problem in rows
+    }
     known.policies = {}
     known.seen = heard
     return known
@@ -95,15 +118,49 @@ def _told():
 
 
 def status(name, app=None):
-    """available, enabled, disabled, or reapprove."""
-    plugin = registry.available().get(name)
-    row = _known(app).rows.get(name)
-    if plugin is None or row is None:
+    """available, enabled, disabled, reapprove, missing, incompatible or failed."""
+    row = recorded(name, app)
+    if row is None:
         return AVAILABLE
-    state, access_hash, _version = row
-    if access_hash != plugin.access_hash() and not registry.bundled(name):
+    fault = registry.faults().get(name)
+    if fault is not None:
+        return INCOMPATIBLE if fault.api else FAILED
+    plugin = registry.available().get(name)
+    if plugin is None:
+        return MISSING
+    if row.problem:
+        return FAILED
+    if row.access_hash != plugin.access_hash() and not registry.bundled(name):
         return REAPPROVE
-    return ENABLED if state == ENABLED else DISABLED
+    return ENABLED if row.state == ENABLED else DISABLED
+
+
+def why(name, app=None):
+    """Why an installed plugin can't run, as a sentence; "" when it can."""
+    found = status(name, app)
+    if found not in BROKEN:
+        return ""
+    if found == MISSING:
+        return "Its code isn’t on this server."
+    fault = registry.faults().get(name)
+    return fault.why if fault is not None else recorded(name, app).problem
+
+
+def recorded(name, app=None):
+    """What's recorded of an installed plugin (`Row`), or None."""
+    return _known(app).rows.get(name)
+
+
+def label(name, app=None):
+    """An installed plugin's name as people know it, with or without its code."""
+    plugin = registry.available().get(name)
+    row = recorded(name, app)
+    return plugin.label if plugin is not None else row.label if row is not None else name
+
+
+def without_code(app=None):
+    """The installed plugins this server has no usable code of, in name order."""
+    return [name for name in _known(app).rows if name not in registry.available()]
 
 
 def installed(name, app=None):

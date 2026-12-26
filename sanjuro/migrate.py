@@ -1,8 +1,11 @@
-"""Alembic, run from code. The core's migrations are the `core` branch (`migrations/versions/`); each plugin's are a
-branch of their own, labelled with its name, in its package (`sanjuro/plugins/<name>/migrations/`). Upgrading
-runs the core's; a plugin's run when it's installed (`plugin_host.lifecycle`)."""
+"""Alembic, run from code. The core's migrations (`migrations/versions/`) and each plugin's (`migrations/` in its
+package) are histories of their own, each with its own version table: the core's is `alembic_version`, a plugin's
+`alembic_version_<name>`. So a plugin whose code is gone, or whose migrations are broken, never stops the core's or
+another plugin's. Upgrading runs the core's; a plugin's run when it's installed (`plugin_host.lifecycle`) and at each
+start (`upgrade_installed`)."""
 
-import os
+import logging
+import secrets
 from pathlib import Path
 
 from alembic import command
@@ -13,26 +16,38 @@ from alembic.script.revision import RangeNotAncestorError
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = "core"
+log = logging.getLogger(__name__)
 
 
-def _config():
+def version_table(name=CORE):
+    """Where a history's place is kept: the core's, or a plugin's own."""
+    return "alembic_version" if name == CORE else f"alembic_version_{name}"
+
+
+def _config(name=CORE):
+    """Alembic's settings for one history, or None for a plugin without migrations."""
     from .plugin_host import registry
 
+    folder = ROOT / "migrations" / "versions" if name == CORE else registry.available()[name].migrations
+    if folder is None:
+        return None
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "migrations"))
-    folders = [ROOT / "migrations" / "versions", *(p.migrations for p in registry.available().values() if p.migrations)]
     cfg.set_main_option("path_separator", "os")
-    cfg.set_main_option("version_locations", os.pathsep.join(str(f) for f in folders))
+    # Alembic reads `%` as the start of a setting's name.
+    cfg.set_main_option("version_locations", str(folder).replace("%", "%%"))
+    cfg.attributes["version_table"] = version_table(name)
     return cfg
 
 
-def _script():
-    return ScriptDirectory.from_config(_config())
+def _script(name=CORE):
+    cfg = _config(name)
+    return ScriptDirectory.from_config(cfg) if cfg is not None else None
 
 
 def upgrade(engine, revision="head"):
     """The core's migrations, to `revision` (its newest by default)."""
-    _run(engine, f"{CORE}@head" if revision == "head" else revision, up=True)
+    _run(engine, revision, up=True)
 
 
 def downgrade(engine, revision):
@@ -42,90 +57,91 @@ def downgrade(engine, revision):
 
 def upgrade_branch(engine, name):
     """A plugin's migrations, to its newest."""
-    _run_branch(engine, f"{name}@head", up=True)
+    _run_branch(engine, name, "head", up=True)
 
 
 def upgrade_installed(engine):
     """Each installed plugin's migrations, to its newest (a plugin updated with the code), for those whose code is
-    here. `plugins` is read by primary key."""
+    here, recording its name and tables so it can be shown and uninstalled without its code. One whose migrations
+    fail is left as it was (they run in one transaction) and marked, so it's off until they work: `{name: error}`.
+    Reads all of `plugins`, a row per installed plugin."""
     from sqlalchemy import text
 
-    from .plugin_host import registry
+    from .plugin_host import lifecycle, registry
 
-    names = list(registry.available())
-    if not names:
-        return
     with engine.connect() as conn:
+        installed = {row[0]: tuple(row[1:]) for row in conn.execute(text("SELECT name, label, tables, problem FROM plugins ORDER BY name"))}
+    wrong = {}
+    for name, before in installed.items():
+        plugin = registry.available().get(name)
+        if plugin is None:
+            continue
         try:
-            installed = conn.execute(
-                text("SELECT name FROM plugins WHERE name IN (" + ", ".join(f":n{i}" for i in range(len(names))) + ")"),
-                {f"n{i}": name for i, name in enumerate(names)},
-            ).scalars().all()
-        except Exception:  # noqa: BLE001  (a database from before plugins has no `plugins` table)
-            return
-    for name in installed:
-        upgrade_branch(engine, name)
+            upgrade_branch(engine, name)
+        except Exception as error:  # noqa: BLE001  (a plugin's failure never stops the server from starting)
+            log.exception("The %s plugin's migrations failed", name)
+            wrong[name] = error
+        now = (plugin.label, lifecycle.tables_json(plugin), lifecycle.TABLES_FAILED if name in wrong else None)
+        if now == before:
+            continue
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE plugins SET label = :label, tables = :tables, problem = :problem WHERE name = :name"),
+                {"name": name, "label": now[0], "tables": now[1], "problem": now[2]},
+            )
+            # As `state.bump`, which needs the app: whoever has read what's installed reads it again.
+            conn.execute(text("UPDATE settings SET value = :v WHERE key = 'plugins_version'"), {"v": secrets.token_hex(8)})
+    return wrong
 
 
 def downgrade_branch(engine, name):
-    """A plugin's migrations undone: its tables dropped."""
-    _run_branch(engine, f"{name}@base", up=False)
+    """A plugin's migrations undone: its tables dropped, and its version table with them."""
+    _run_branch(engine, name, "base", up=False)
 
 
-def _heads(conn):
-    return MigrationContext.configure(conn).get_current_heads()
+def drop_tables(engine, name, tables):
+    """A plugin's tables dropped by name, for one whose migrations can't be run (its code is gone). Never one of the
+    core's."""
+    from .plugin_host import registry
+
+    quote = engine.dialect.identifier_preparer.quote
+    with engine.connect() as conn:
+        # As in `_run`: a no-op inside a transaction. Off, so tables that point at each other go in any order.
+        raw = conn.connection.dbapi_connection
+        raw.execute("PRAGMA foreign_keys=OFF")
+        try:
+            with conn.begin():
+                for table in [*(t for t in tables if t not in registry.CORE_TABLES), version_table(name)]:
+                    conn.exec_driver_sql(f"DROP TABLE IF EXISTS {quote(table)}")
+        finally:
+            raw.execute("PRAGMA foreign_keys=ON")
 
 
-def _core_of(script, heads):
-    """The core's revision among the database's heads (each plugin installed adds one)."""
-    for head in heads:
-        if CORE in _labels(script, head):
-            return head
-    return None
+def _current(conn, name=CORE):
+    return MigrationContext.configure(conn, opts={"version_table": version_table(name)}).get_current_revision()
 
 
 def current(engine):
     """The core's revision in the database, or None before the first migration."""
-    script = _script()
-    with engine.connect() as conn:
-        return _core_of(script, _heads(conn))
+    return branch_head(engine, CORE)
 
 
 def branch_head(engine, name):
     """A plugin's revision in the database, or None when its migrations haven't run."""
-    script = _script()
     with engine.connect() as conn:
-        for head in _heads(conn):
-            if name in _labels(script, head):
-                return head
-    return None
+        return _current(conn, name)
 
 
-def newest(name):
-    """The newest revision of a branch in this code (`core`, or a plugin's name)."""
-    return _script().get_revision(f"{name}@head").revision
-
-
-def _labels(script, revision):
-    """The branch labels on the way from `revision` down to its branch's base, along `down_revision` only: a
-    plugin's branch depends on a core revision (`depends_on`) without being part of the core's."""
-    labels, todo = set(), [revision]
-    while todo:
-        found = script.get_revision(todo.pop())
-        if found is None:
-            continue
-        labels |= set(found.branch_labels or ())
-        down = found.down_revision
-        todo.extend(down if isinstance(down, tuple) else [down] if down else [])
-    return labels
+def newest(name=CORE):
+    """The newest revision of a history in this code (`core`, or a plugin's name)."""
+    return _script(name).get_current_head()
 
 
 def known(revision, branch=CORE):
     """Whether `revision` is one of this code's migrations of `branch` (a backup from a newer server names one it
     isn't)."""
     try:
-        script = _script()
-        return script.get_revision(revision) is not None and branch in _labels(script, revision)
+        return _script(branch).get_revision(revision) is not None
     except Exception:  # noqa: BLE001  (Alembic raises several kinds for a revision it doesn't have)
         return False
 
@@ -158,10 +174,10 @@ def _groups(script, current, revision, up):
 def _run(engine, revision, *, up):
     cfg = _config()
     script = ScriptDirectory.from_config(cfg)
-    if revision != "base" and "@" in revision:
-        revision = script.get_revision(revision).revision
+    if revision == "head":
+        revision = script.get_current_head()
     with engine.connect() as conn:
-        current = _core_of(script, _heads(conn)) or "base"
+        current = _current(conn) or "base"
         conn.rollback()
         # The pragma is a no-op inside a transaction, so it's set on the driver's connection before SQLAlchemy
         # begins one, and each group of migrations runs in a transaction of its own.
@@ -176,15 +192,19 @@ def _run(engine, revision, *, up):
             raw.execute("PRAGMA foreign_keys=ON")
 
 
-def _run_branch(engine, target, *, up):
-    """A plugin's branch, in one transaction, inside its database scope: its migrations may change only its own
-    tables (`plugin_host.access`)."""
+def _run_branch(engine, name, target, *, up):
+    """A plugin's migrations, in one transaction, inside its database scope: they may change only its own tables
+    (`plugin_host.access`)."""
     from .plugin_host import access, registry
 
-    cfg = _config()
-    plugin = registry.available()[target.partition("@")[0]]
+    cfg = _config(name)
+    if cfg is None:
+        return
     with engine.connect() as conn:
-        with access.scope(access.Policy.for_migrations(plugin)):
+        with access.scope(access.Policy.for_migrations(registry.available()[name])):
             with conn.begin():
                 cfg.attributes["connection"] = conn
                 (command.upgrade if up else command.downgrade)(cfg, target)
+                if target == "base":
+                    quote = engine.dialect.identifier_preparer.quote
+                    conn.exec_driver_sql(f"DROP TABLE IF EXISTS {quote(version_table(name))}")

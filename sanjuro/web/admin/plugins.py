@@ -1,6 +1,6 @@
 """Library → Plugins → Manage: install, turn on and off, and uninstall plugins (`sanjuro.plugin_host`). Superusers
-only. Reads `plugins` by primary key (the names whose code is here: a handful, not the library), and the
-installers' names from `users` by primary key; each plugin's status line is its own read or two by key
+only. Reads `plugins` by primary key (the names whose code is here and those installed: a handful, not the library),
+and the installers' names from `users` by primary key; each plugin's status line is its own read or two by key
 (`Plugin.status`)."""
 
 from datetime import datetime
@@ -130,7 +130,18 @@ def entry(name, installed=None, stuck=()):
         "summary": summary(plugin),
         "installed": installed,
         "backup_what": plugin.backup.what if plugin.backup else "",
+        "why": state.why(name),
     }
+
+
+def entry_without_code(name, installed=None):
+    """The same for an installed plugin this server has no usable code of: what was recorded of it, and why."""
+    return {
+        "name": name, "label": state.label(name), "description": "", "version": state.recorded(name).version,
+        "bundled": False, "license": None, "state": state.status(name), "status": None, "warning": None, "stuck": (),
+        "home_url": None, "has_settings": False, "settings_url": None, "uses": [], "summary": [], "installed": installed,
+        "backup_what": "", "why": state.why(name),
+    }  # fmt: skip
 
 
 def _installed(db, names):
@@ -150,13 +161,14 @@ def _installed(db, names):
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
-    names = list(registry.available())
-    known = _installed(get_db(), names)
+    names, gone = list(registry.available()), state.without_code()
+    known = _installed(get_db(), [*names, *gone])
     try:
         stuck, answered = background.stuck(), True
     except channel.Unavailable:
         stuck, answered = [], False
     every = [entry(name, known.get(name), [s for s in stuck if s.owner == name]) for name in names]
+    every = sorted([*every, *(entry_without_code(name, known.get(name)) for name in gone)], key=lambda p: p["name"])
     wrong = problems.every(ask=answered)  # after the entries, whose status lines can fail too
     for p in every:
         p["problem"] = wrong.get(p["name"])
@@ -225,13 +237,14 @@ def plugin_change(name):
 @admin_bp.post("/admin/plugins/<name>/uninstall")
 @superuser_required
 def plugin_uninstall(name):
-    plugin = registry.available().get(name)
-    if plugin is None or not state.installed(name):
+    if not state.installed(name):
         abort(404)
     if request.form.get("confirm") != "1":
         flash("Tick the box to confirm that its data goes.")
         return redirect(url_for("admin.plugins_page", uninstall=name))
-    lifecycle.uninstall(name, user_id=g.user.id)
-    flash(f"{plugin.label} is uninstalled, with its data.")
+    try:
+        flash(f"{lifecycle.uninstall(name, user_id=g.user.id)} is uninstalled, with its data.")
+    except lifecycle.PluginError as error:
+        flash(str(error))
     return redirect(url_for("admin.plugins_page"))
 

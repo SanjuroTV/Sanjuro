@@ -5,6 +5,7 @@ Installing approves everything the plugin's manifest says it uses: there's nothi
 that didn't come with Sanjuro is approved again, the same way, when a new version needs more.
 """
 
+import json
 import shutil
 from pathlib import Path
 
@@ -17,12 +18,24 @@ from ..models import Plugin as PluginRow, ProfilePref, Setting, utcnow
 from . import problems, registry, state
 
 
+# What's recorded when a plugin's migrations fail at a start (`migrate.upgrade_installed`).
+TABLES_FAILED = "Its tables couldn’t be updated; the server’s log says why. It’s tried again when the server restarts."
+
+
 class PluginError(Exception):
     """Why a change to a plugin can't be made, for the page or the command."""
 
 
+def tables_json(plugin):
+    """Its tables as `plugins.tables` keeps them, to drop them when its code is gone: its own now and those an
+    earlier version kept."""
+    return json.dumps([*plugin.tables, *plugin.dropped])
+
+
 def _plugin(name):
     plugin = registry.available().get(name)
+    if plugin is None and state.installed(name):
+        raise PluginError(f"{state.label(name)} can’t be used. {state.why(name)}")
     if plugin is None:
         raise PluginError(f"There’s no plugin named {name}.")
     return plugin
@@ -32,13 +45,18 @@ def install(name, *, user_id=None):
     """Install a plugin (or approve a newer version's access): run its migrations, record what was approved, and
     turn it on."""
     plugin = _plugin(name)
-    migrate.upgrade_branch(engine(), name)
+    try:
+        migrate.upgrade_branch(engine(), name)
+    except Exception as error:  # noqa: BLE001  (they run in one transaction, so nothing of them stays)
+        current_app.logger.exception("The %s plugin's migrations failed", name)
+        raise PluginError(f"{plugin.label} couldn’t be installed: its tables couldn’t be made. Nothing was changed.") from error
     with write_transaction() as db:
         row = db.get(PluginRow, name)
         if row is None:
             row = PluginRow(name=name, installed_at=utcnow(), installed_by=user_id)
             db.add(row)
         row.version, row.state, row.access_hash = plugin.version, state.ENABLED, plugin.access_hash()
+        row.label, row.tables, row.problem = plugin.label, tables_json(plugin), None
         row.changed_at, row.changed_by = utcnow(), user_id
         state.bump(db)
     state.refresh()
@@ -50,6 +68,8 @@ def _set_state(name, wanted, user_id):
         row = db.get(PluginRow, name)
         if row is None:
             raise PluginError(f"{plugin.label} isn’t installed.")
+        if wanted == state.ENABLED and row.problem:
+            raise PluginError(f"{plugin.label} can’t be turned on. {row.problem}")
         if wanted == state.ENABLED and row.access_hash != plugin.access_hash() and not registry.bundled(name):
             raise PluginError(f"This version of {plugin.label} needs more than was approved: install it again to approve it.")
         if registry.bundled(name):
@@ -81,18 +101,34 @@ def _prefix_range(column, prefix):
 
 def uninstall(name, *, user_id=None):
     """Delete its settings, preferences and files, then drop its tables. Turned off first, so nothing of it runs
-    meanwhile; a backup is offered before (the dialog)."""
-    from ..queues import registry as queues, store as queue_store
+    meanwhile; a backup is offered before (the dialog). Without its code, the tables recorded when it was installed
+    are dropped. Returns its label."""
+    from ..queues import store as queue_store
 
-    plugin = _plugin(name)
+    plugin, row, label = registry.available().get(name), state.recorded(name), state.label(name)
+    if row is None:
+        raise PluginError(f"There’s no plugin named {name} installed.")
+    if plugin is None and row.tables is None:
+        raise PluginError(f"{label} can’t be uninstalled without its code: which tables are its own was never recorded.")
     with write_transaction() as db:
-        for bound in queues.of(name):
-            queue_store.delete_queue(db, bound.key)
+        queue_store.delete_queues(db, name)
         db.execute(delete(Setting).where(_prefix_range(Setting.key, f"plugin.{name}.")))
         db.execute(delete(ProfilePref).where(_prefix_range(ProfilePref.key, f"{name}.")))
         db.execute(delete(PluginRow).where(PluginRow.name == name))
         state.bump(db)
     state.refresh()
-    migrate.downgrade_branch(engine(), name)
+    _drop_tables(name, plugin, row)
     shutil.rmtree(files(name), ignore_errors=True)
-    return plugin
+    problems.clear(name)
+    return label
+
+
+def _drop_tables(name, plugin, row):
+    """By its own migrations, or by name when its code is gone or they fail."""
+    if plugin is not None:
+        try:
+            return migrate.downgrade_branch(engine(), name)
+        except Exception:  # noqa: BLE001  (it's leaving: its tables go either way)
+            current_app.logger.exception("The %s plugin's migrations couldn't be undone; dropping its tables", name)
+    own = [*(row.tables or ()), *((*plugin.tables, *plugin.dropped) if plugin is not None else ())]
+    migrate.drop_tables(engine(), name, dict.fromkeys(own))

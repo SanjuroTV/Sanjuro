@@ -55,6 +55,7 @@ def _page(error=None, status=200):
         waiting=jobs.waiting_uploads(app),
         included=[(backup.LABELS[name], DESCRIPTIONS[name]) for name in backup.NAMES] + _plugins_included(),
         remade=_remade(),
+        without_code=[plugin_state.label(name) for name in plugin_state.without_code()],
         error=error,
     ), status
 
