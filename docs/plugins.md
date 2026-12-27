@@ -33,6 +33,9 @@ sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro
   Manage.
 - **Check it:** `flask plugins check <folder or file>` reads its files, without running them: what it imports, and what its
   templates, scripts and stylesheet hold.
+- **Test it:** `bin/dev test-plugin <folder>` runs the tests in its `tests/` on Sanjuro's own test server, with the plugin found
+  there. They import it as `sanjuro_<name>`, and Sanjuro's fixtures and helpers from `tests`; its `tests/conftest.py` holds
+  `from tests.conftest import *`. Unlike the plugin, its tests can import anything of Sanjuro.
 - **Make its file:** `flask plugins pack <folder>` checks it, installs and uninstalls it in an empty library, and writes
   `dist/<name>-<version>.zip` with `plugin.json`, made from its manifest: what it is and what it uses, readable without
   running it. `--tag v1.2.0` refuses when that isn't the plugin's version. The version is one to three numbers. A `LICENSE`
@@ -220,9 +223,10 @@ version. Anything not listed can change at any time.
 - **Classes:**
   - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `admin-end`, `sr-only`
   - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`
-  - forms: `inp`, `fld`, `fld-head`, `fld-row`, `hint`, `md-check`, `md-select`, `md-errors`, `cap-settings`, `cap-field`,
-    `cap-switch`, `cap-switch-row`, `cap-muted`
+  - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `cap-settings`,
+    `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`
+  - a video's edit page: `ed-side` (the cards beside the form) with `ed-img` (its image)
   - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`
-- **Colors:** `--adm-muted`, `--adm-warn`.
+- **Colors:** `--ink`, `--line`, `--adm-muted`, `--adm-warn`.
 
 `tests/test_plugins.py` checks that all of the names under Templates, Page behavior, Classes and Colors are there.

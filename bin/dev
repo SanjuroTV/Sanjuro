@@ -2,6 +2,7 @@
 # Local development tasks. Run `bin/dev help` for the list.
 set -euo pipefail
 
+HERE=$PWD
 cd "$(dirname "$0")/.."
 
 VENV=.venv
@@ -21,6 +22,8 @@ Usage: bin/dev <command> [args]
   run [args]      Set up, migrate, then start the dev server on port 8080 (args go to `flask run`,
                   e.g. `--port 5000`; FLASK_RUN_PORT also sets the port)
   test [args]     Run the test suite, in parallel (args go to pytest; -n 0 runs it in one process)
+  test-plugin <folder> [args]
+                  Run the tests of a plugin in a checkout of its own (its tests/), on this one's test server
   lint [args]     Check the code with ruff: unused imports, undefined names (args go to `ruff check`)
   flask <args>    Run any flask command, e.g. `bin/dev flask search rebuild`
 EOF
@@ -60,6 +63,15 @@ case $command in
     unset SANJURO_DEV
     # Across every core (pytest-xdist); `-n 0` after it runs them in one process, for `-x`, `--pdb` or a few tests.
     exec "$VENV/bin/pytest" -n auto "$@"
+    ;;
+  test-plugin)
+    setup
+    unset SANJURO_DEV
+    folder=$(cd "$HERE" && cd "${1:?Which plugin? Give its folder}" && pwd -P)
+    shift
+    export SANJURO_PLUGIN_PATH=$folder PYTHONPATH=$PWD:$folder
+    # This checkout's settings and root: its `tests` package is what the plugin's own tests import.
+    exec "$VENV/bin/pytest" -c pyproject.toml --rootdir . --import-mode importlib -n auto "$folder/tests" "$@"
     ;;
   lint)
     setup
