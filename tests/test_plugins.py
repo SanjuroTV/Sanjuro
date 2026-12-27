@@ -51,7 +51,7 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 7
+    assert len(found) == 6
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
@@ -118,6 +118,9 @@ def test_what_the_plugin_api_covers_is_there(site):
     assert all(f"{{% block {b} %}}" in "".join((templates / t).read_text() for t in ("base.html", "layout.html")) for b in ("title", "main"))
     assert {"local", "duration", "running_time", "episode_code", "public_id"} <= set(site.jinja_env.filters)
     assert {"url_for", "can", "plugin_enabled"} <= set(site.jinja_env.globals)
+    links = covers.split("**Pages it can link to**", 1)[1].split("\n- **", 1)[0]
+    for endpoint, argument in re.findall(r"`(\w+\.\w+)`(?:\s+\(`(\w+)`)?", links):
+        assert {argument} - {""} <= {a for rule in site.url_map.iter_rules(endpoint) for a in rule.arguments}, endpoint
 
 
 def test_reading_more_columns_asks_again():

@@ -39,6 +39,8 @@ from sanjuro.models import (
 )
 from sanjuro.settings import SIGNUP_ENABLED, get_setting, set_setting
 
+from tests.plugins.example import Note
+
 from .conftest import new_client, pref, profile_id, set_pref, signup, user
 from .library_helpers import add_video, assert_counters_match_recount
 
@@ -860,98 +862,74 @@ def test_lookup_matches_and_settings_travel(source, target, tmp_path):
         assert queued == {by_path(db, path).id for path in (FILES[0], FILES[2], FILES[3])}
 
 
-def test_intros_and_credits_travel(source, target, tmp_path):
-    from sanjuro.plugin_host import lifecycle, state
-    from sanjuro.plugins.skips import detect, marks
-    from sanjuro.plugins.skips.models import SkipMarks, SkipSeries
+def _note(app, video_id, text):
+    """The example plugin, on, with a note about a video."""
+    from sanjuro.plugin_host import lifecycle
 
-    with source.app_context():
-        lifecycle.install("skips")
+    with app.app_context():
+        lifecycle.install("example")
         with write_transaction() as db:
-            wire = db.scalar(select(Series).where(Series.title == "The Wire"))
-            db.add(SkipSeries(series_id=wire.id, off=True))
-            found = detect.Marks(intro_start=0.0, intro_end=30.0, intro_votes=3, credits_start=500.0, credits_source="audio")
-            marks.store_found(db, FILES[1], found)
-            marks.set_by_hand(db, FILES[2], None, intro=(5.0, 40.0))
-    with target.app_context():
-        lifecycle.install("skips")
-        with write_transaction() as db:
-            marks.store_found(db, FILES[3], detect.Marks(intro_start=2.0, intro_end=22.0, intro_votes=2))
-    path = make_backup(source, tmp_path)
-    with zipfile.ZipFile(path) as z:
-        manifest = json.loads(z.read("manifest.json"))
-    assert manifest["plugins"]["skips"]["state"] == "enabled"
-    assert manifest["plugins"]["skips"]["section"]["counts"] == {"marks": 2, "series_off": 1}
-    done = restore(target, path)
-    assert chips(done["plugin:skips"])["marks"] == 2
-    with target.app_context():
-        db = get_db()
-        state.refresh(db)
-        assert state.enabled("skips")
-        wire = db.scalar(select(Series.id).where(Series.title == "The Wire"))
-        assert db.get(SkipSeries, wire).off
-        hand = db.get(SkipMarks, FILES[2])
-        assert (hand.intro_start_s, hand.intro_end_s, hand.intro_source) == (5.0, 40.0, "hand")
-        assert db.get(SkipMarks, FILES[1]).intro_start_s == 0.0
-        assert db.get(SkipMarks, FILES[3]) is None  # replaced: the backup has none for it
+            db.merge(Note(video_id=video_id, text=text))
 
 
 def test_a_plugin_only_in_the_backup_is_installed(source, target, tmp_path):
-    from sanjuro.plugin_host import lifecycle, state
-    from sanjuro.plugins.skips import detect, marks
-    from sanjuro.plugins.skips.models import SkipMarks
+    from sanjuro.plugin_host import state
 
-    with source.app_context():
-        lifecycle.install("skips")
-        with write_transaction() as db:
-            marks.store_found(db, FILES[1], detect.Marks(intro_start=1.0, intro_end=20.0, intro_votes=2))
-    restore(target, make_backup(source, tmp_path))
+    _note(source, 1, "from the backup")
+    path = make_backup(source, tmp_path)
+    with zipfile.ZipFile(path) as z:
+        said = json.loads(z.read("manifest.json"))["plugins"]["example"]
+    assert said["state"] == "enabled" and said["section"]["counts"] == {"notes": 1}
+    assert chips(restore(target, path)["plugin:example"])["notes"] == 1
     with target.app_context():
         db = get_db()
         state.refresh(db)
-        assert state.enabled("skips")
-        assert db.get(SkipMarks, FILES[1]).intro_end_s == 20.0
+        assert state.enabled("example")
+        assert db.get(Note, 1).text == "from the backup"
+
+
+def test_a_plugins_part_replaces_what_it_had_here(source, target, tmp_path):
+    _note(source, 1, "from the backup")
+    _note(target, 1, "here")
+    _note(target, 2, "only here")
+    restore(target, make_backup(source, tmp_path))
+    with target.app_context():
+        assert get_db().get(Note, 1).text == "from the backup"
+        # Nothing of its own is left (it may have noted videos anew, as it hears of them).
+        assert "only here" not in get_db().scalars(select(Note.text)).all(), get_db().scalars(select(Note.text)).all()
 
 
 def test_a_plugin_not_in_the_backup_is_kept_off_and_empty(source, target, tmp_path):
-    from sanjuro.plugin_host import lifecycle, state
-    from sanjuro.plugins.skips import detect, marks
+    from sanjuro.plugin_host import state
 
-    with target.app_context():
-        lifecycle.install("skips")
-        with write_transaction() as db:
-            marks.store_found(db, FILES[3], detect.Marks(intro_start=2.0, intro_end=22.0, intro_votes=2))
+    _note(target, 1, "here")
     restore(target, make_backup(source, tmp_path))
     with target.app_context():
         db = get_db()
         state.refresh(db)
-        assert state.status("skips") == "disabled"
-        assert db.scalar(text("SELECT count(*) FROM skip_marks")) == 0
+        assert state.status("example") == "disabled"
+        assert db.scalar(text("SELECT count(*) FROM example_notes")) == 0
 
 
 def test_a_plugin_whose_code_is_gone_is_kept_off_and_empty(source, target, tmp_path):
     """What its tables say is about the videos that were here, so they're emptied even though the backup has the
     plugin; only its code could load the backup's part."""
     from sanjuro.plugin_host import lifecycle, state
-    from sanjuro.plugins.skips import detect, marks
 
     from .conftest import code_gone
 
     for app in (source, target):
-        with app.app_context():
-            lifecycle.install("skips")
-            with write_transaction() as db:
-                marks.store_found(db, FILES[3], detect.Marks(intro_start=2.0, intro_end=22.0, intro_votes=2))
+        _note(app, 1, "a note")
     path = make_backup(source, tmp_path)
-    with code_gone("skips"):
-        assert "plugin:skips" not in restore(target, path)
+    with code_gone("example"):
+        assert "plugin:example" not in restore(target, path)
     with target.app_context():
         db = get_db()
         state.refresh(db)
-        assert state.status("skips") == "disabled"
-        assert db.scalar(text("SELECT count(*) FROM skip_marks")) == 0
-        assert db.scalar(text("SELECT version_num FROM alembic_version_skips")) == "skips_0001"
-        lifecycle.enable("skips")
+        assert state.status("example") == "disabled"
+        assert db.scalar(text("SELECT count(*) FROM example_notes")) == 0
+        assert db.scalar(text("SELECT version_num FROM alembic_version_example")) == "example_0001"
+        lifecycle.enable("example")
 
 
 def test_a_plugin_neither_here_nor_in_the_backup_isnt_installed(source, target, tmp_path):

@@ -15,7 +15,7 @@ from sanjuro.web.pages import home, writes
 from .library_helpers import add_video
 from .test_library_data import assert_indexed, plan
 from .test_sets import make_set, ref, site  # noqa: F401  (the fixture)
-from .test_skips import profile_id
+from .conftest import profile_id
 
 END = "590"  # of 600 seconds: past COMPLETED_AT
 

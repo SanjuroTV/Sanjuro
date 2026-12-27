@@ -228,7 +228,7 @@ def test_the_schedule_is_off_unless_nightly(make_app, monkeypatch):
     assert started == [
         "featured-schedule", "library-watch", "plugin-directory", "example:example", "ratings:recommendations",
         "queue:captions.videos", "queue:example.notes", "queue:lookups.lookups", "queue:previews.videos",
-        "queue:ratings.similar", "queue:skips.seasons", "stuck-services",
+        "queue:ratings.similar", "stuck-services",
     ]
 
 

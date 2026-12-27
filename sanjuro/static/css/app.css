@@ -3301,19 +3301,6 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .ed-side { position: sticky; top: 16px; display: grid; gap: 16px; }
 .ed-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 0.88rem; }
 .ed-card h2 { margin: 0 0 10px; color: var(--muted); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; }
-/* Intro and credits (a video's edit page, a series' edit page): `skips`. */
-.sk-form { display: grid; gap: 12px; }
-.sk-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.sk-row legend { padding: 0; margin-bottom: 4px; font-weight: 700; }
-.sk-row label { display: grid; gap: 2px; color: var(--muted); font-size: .8rem; }
-.sk-row .md-muted { flex-basis: 100%; margin: 0; }
-.sk-time { width: 6.5em; min-height: 44px; font-size: 16px; font-variant-numeric: tabular-nums; }
-.sk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.sk-actions .md-btn, .sk-actions .md-link { min-height: 44px; }
-.sk-switch-row, .sk-season { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 12px; }
-.sk-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sk-hand { padding: 1px 8px; border-radius: 999px; background: #fdf0dd; color: #8a5a12; font-size: .8rem; font-weight: 700; }
-:root[data-theme="dark"] .sk-hand { background: #3a2c14; color: #f3cf8f; }
 .ed-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 0; }
 .ed-card dt { color: var(--muted); }
 .ed-card dd { margin: 0; overflow-wrap: anywhere; }

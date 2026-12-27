@@ -248,6 +248,8 @@ can't download.
       comes with them. The last one takes away `sanjuro/plugins/` and "bundled".
       - [x] **Touch-ups**: `plugin-touchups`. `bin/dev test-plugin` runs a plugin's tests on Sanjuro's test server, in its own
             **Check** and in Sanjuro's **Tests**. What the core does with a corrected file is tested here with the example plugin.
+      - [x] **Intros & credits**: `plugin-skips`. **Skip intro**, **Skip intros** and counting an episode as watched from its
+            credits are the core's, tested here the same way.
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.

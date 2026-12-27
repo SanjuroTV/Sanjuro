@@ -1,5 +1,7 @@
 # Skip intro and skip credits
 
+Since 2026-12-26 its code and tests are in the `plugin-skips` repository, as `sanjuro_skips`.
+
 An episode's opening titles and its end credits are found on the server. The player then offers **Skip intro**
 while the titles play, and moves **Up next** to the start of the credits instead of the last five seconds. This
 works on the web, on phones and in the Apple TV app. The times come from comparing the episodes of a season with

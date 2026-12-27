@@ -226,9 +226,8 @@ def test_every_queue_tries_a_failed_job_again(make_app):
     from sanjuro.plugins.lookups import QUEUE as lookups
     from sanjuro.plugins.previews import QUEUE as previews
     from sanjuro.plugins.ratings import QUEUE as similar
-    from sanjuro.plugins.skips import QUEUE as skips
 
-    for spec in (captions, previews, similar, skips):
+    for spec in (captions, previews, similar):
         assert (spec.attempts, spec.backoff_s, spec.retry_failed_days) == (3, (3600, 86400), 14), spec.label
     assert (lookups.attempts, lookups.backoff_s) == (3, (600, 1200))
 
