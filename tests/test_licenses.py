@@ -135,14 +135,14 @@ def test_plugins_say_what_they_use_once_installed(app, bob):
 
 
 def test_a_plugin_without_licenses_is_left_out_but_an_admin_sees_so(app, bob, monkeypatch):
-    silent = replace(registry.available()["touchups"], license="", components=())
-    monkeypatch.setitem(registry.available(), "touchups", silent)
+    silent = replace(registry.available()["example"], license="", components=())
+    monkeypatch.setitem(registry.available(), "example", silent)
     alice = new_client(app, "alice")
-    dialog = alice.get("/admin/plugins/browse?install=touchups").data.decode()
+    dialog = alice.get("/admin/plugins/browse?install=example").data.decode()
     assert "It doesn’t say what its license is." in dialog
     with app.app_context():
-        lifecycle.install("touchups")
-    assert "Touch-ups" not in bob.get("/about/plugin-licenses").data.decode()
+        lifecycle.install("example")
+    assert "Example" not in bob.get("/about/plugin-licenses").data.decode()
     assert "Doesn’t say what its license is" in alice.get("/admin/plugins").data.decode()
 
 

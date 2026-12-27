@@ -73,7 +73,7 @@ def recorded(web):
 @pytest.fixture
 def loaded(web, monkeypatch):
     """As if this process had loaded Parcel (`example` stands in for its code)."""
-    plugin = registry.available()["touchups"]
+    plugin = registry.available()["example"]
     monkeypatch.setitem(registry.available(), "parcel", plugin)
     monkeypatch.setattr(registry, "installed_here", lambda name: name == "parcel")
     monkeypatch.setattr(type(plugin), "access_hash", lambda self: said()["access_hash"])
@@ -205,9 +205,9 @@ def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
 def test_how_several_went(web):
     done = utcnow()
     with web.app.app_context():
-        lifecycle.install("touchups")
+        lifecycle.install("example")
         with write_transaction() as db:
-            both = [item("touchups", "Touch-ups"), item("lookups", "Lookups")]
+            both = [item("example", "Example"), item("lookups", "Lookups")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
     assert "Installing 2 plugins" in text and "Make their tables" in text

@@ -76,8 +76,8 @@ def test_opening_it_asks_for_the_list_once(web):
 
 def test_the_ones_here_are_listed_with_the_directorys_by_name(web):
     found = page(web)
-    labels = [name for name in names(found) if name in ("captions", "lookups", "parcel", "touchups")]
-    assert labels == ["captions", "lookups", "parcel", "touchups"]
+    labels = [name for name in names(found) if name in ("captions", "skips", "lookups", "parcel")]
+    assert labels == ["captions", "skips", "lookups", "parcel"]
     row = found.split('id="plugin-lookups"')[1].split("</li>")[0]
     assert "Installed</a>" in row and "By SanjuroTV" in row and "Install…" not in row
 
@@ -210,8 +210,8 @@ def test_the_page_follows_the_server_loading_it(web):
     with web.app.app_context():
         with write_transaction() as db:
             db.add(PluginRun(items=[item("parcel", "Parcel")], state="finished", step="load", finished_at=utcnow()))
-            db.add(PluginRun(items=[item("touchups", "Touch-ups")], state="finished", step="load", finished_at=utcnow()))
-        lifecycle.install("touchups")
+            db.add(PluginRun(items=[item("example", "Example")], state="finished", step="load", finished_at=utcnow()))
+        lifecycle.install("example")
     page(web)
     install(web)  # run 3
     with web.app.app_context(), write_transaction() as db:
@@ -222,7 +222,7 @@ def test_the_page_follows_the_server_loading_it(web):
         db.get(PluginRun, 3).finished_at = utcnow().replace(year=2020)
     slow = page(web, "/admin/plugins?run=3")
     assert "hasn’t loaded it yet" in slow and 'http-equiv="refresh"' not in slow
-    assert "Touch-ups is installed and on" in page(web, "/admin/plugins?run=2")
+    assert "Example is installed and on" in page(web, "/admin/plugins?run=2")
     assert "Installing" not in page(web, "/admin/plugins?run=99")
 
 

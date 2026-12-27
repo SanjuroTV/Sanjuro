@@ -51,7 +51,7 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 8
+    assert len(found) == 7
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
@@ -369,6 +369,30 @@ def test_only_admins_manage_plugins(site):
     grant_to_role(site, "user", "library.edit")
     assert site.bob.get("/admin/plugins").status_code == 403
     assert site.bob.post("/admin/plugins/example", data={"action": "install"}).status_code == 403
+
+
+def test_a_service_sets_up_again_when_its_plugin_is_turned_back_on(monkeypatch):
+    import sanjuro.plugin_host as host
+
+    calls, on = [], [True]
+    monkeypatch.setattr(host.state, "refresh", lambda *a: None)
+    monkeypatch.setattr(host.state, "enabled", lambda name: on[0])
+
+    class Scope:
+        def scope(self):
+            from contextlib import nullcontext
+
+            return nullcontext()
+
+    monkeypatch.setattr(host, "context", lambda name: Scope())
+    run = host._guarded("x", lambda app: calls.append("step") or 5, 1, lambda app: calls.append("setup"))
+    run(None)
+    run(None)
+    on[0] = False
+    assert run(None) == host.OFF_WAIT_S
+    on[0] = True
+    run(None)
+    assert calls == ["setup", "step", "step", "setup", "step"]
 
 
 def test_a_plugins_pages_cannot_take_a_core_address(site):

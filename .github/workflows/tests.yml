@@ -44,3 +44,29 @@ jobs:
         run: bin/dev lint
       - name: Run the tests
         run: bin/dev test -rs
+
+  # The plugins with repositories of their own still work with this Sanjuro: a change to the plugin API that breaks one shows
+  # here before it's merged.
+  plugins:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [touchups]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: SanjuroTV/plugin-${{ matrix.plugin }}
+          path: plugin
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Run its tests
+        run: bin/dev test-plugin plugin -rs
+      - name: Check it, and install and uninstall it
+        run: bin/dev flask plugins pack plugin
