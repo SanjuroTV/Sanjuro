@@ -1,7 +1,9 @@
 """For tests of plugins' queues (`sanjuro.queues`): run the next job now, whatever the schedule, as the runner would,
 and read a queue in order."""
 
-from sanjuro.db import get_db, write_transaction
+from sqlalchemy import event
+
+from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import utcnow
 from sanjuro.queues import registry, runner, store
 
@@ -40,3 +42,20 @@ def status(key):
     db = get_db()
     db.rollback()
     return store.status(db, key)
+
+
+def statements(app, client, url):
+    """How many statements a page takes."""
+    seen = []
+    with app.app_context():
+        target = engine()
+
+    def count(conn, cursor, statement, params, context, executemany):
+        seen.append(statement)
+
+    event.listen(target, "before_cursor_execute", count)
+    try:
+        assert client.get(url).status_code == 200, url
+    finally:
+        event.remove(target, "before_cursor_execute", count)
+    return len(seen)

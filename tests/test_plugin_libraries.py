@@ -136,7 +136,8 @@ def test_what_it_says_meanwhile(site, monkeypatch):
 
     def pip(asked, work, should_stop, began):
         (work / "libraries").mkdir()
-        (work / "libraries" / "big").write_bytes(b"0" * 3_000_000)
+        (work / "a.whl").write_bytes(b"0" * 3_000_000)
+        (work / "libraries" / "unpacked").write_bytes(b"0" * 5_000_000)
         seen.append(libraries.waiting("brings"))
 
     monkeypatch.setattr(libraries, "_pip", pip)

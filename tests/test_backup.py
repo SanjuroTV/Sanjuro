@@ -589,33 +589,17 @@ def test_restore_waits_for_scans(source, target, tmp_path):
             start_restore(target, None, token)
 
 
-def test_series_and_caption_choices_travel(source, target, tmp_path):
-    from sanjuro.plugin_host import lifecycle
-    from sanjuro.plugins.captions.models import CaptionSeriesChoice, CaptionVideoChoice
-
-    for app in (source, target):
-        with app.app_context():
-            lifecycle.install("captions")
+def test_what_a_series_says_travels(source, target, tmp_path):
     with source.app_context(), write_transaction() as db:
         wire = db.scalar(select(Series).where(Series.title == "The Wire"))
         wire.sort_title, wire.spoken_language = "Wire, The", "en"
-        db.add(CaptionSeriesChoice(series_id=wire.id, captions="off"))
-        ran = by_path(db, FILES[1])
-        ran.spoken_language = "ja"
-        db.add(CaptionVideoChoice(video_id=ran.id, captions="en"))
-        db.add(CaptionVideoChoice(video_id=by_path(db, FILES[0]).id, captions="off"))
-    with target.app_context(), write_transaction() as db:
-        db.add(CaptionVideoChoice(video_id=by_path(db, FILES[1]).id, captions="ja"))  # replaced by the backup's
-    done = restore(target, make_backup(source, tmp_path))
-    assert chips(done["plugin:captions"]) == {"record choices": 2, "series choices": 1}
+        by_path(db, FILES[1]).spoken_language = "ja"
+    restore(target, make_backup(source, tmp_path))
     with target.app_context():
         db = get_db()
         wire = db.scalar(select(Series).where(Series.title == "The Wire"))
-        assert (wire.sort_title, wire.spoken_language, db.get(CaptionSeriesChoice, wire.id).captions) == ("Wire, The", "en", "off")
-        ran = by_path(db, FILES[1])
-        assert (ran.spoken_language, db.get(CaptionVideoChoice, ran.id).captions) == ("ja", "en")
-        ikiru = by_path(db, FILES[0])
-        assert db.get(CaptionVideoChoice, ikiru.id).captions == "off"  # a video waiting for its file has its choice too
+        assert (wire.sort_title, wire.spoken_language) == ("Wire, The", "en")
+        assert by_path(db, FILES[1]).spoken_language == "ja"
 
 
 def test_review_state_travels(source, target, tmp_path):

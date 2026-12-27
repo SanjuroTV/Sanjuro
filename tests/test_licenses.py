@@ -46,7 +46,7 @@ def test_a_package_without_its_license_s_text_is_caught(tmp_path, monkeypatch):
 def test_the_core_s_list_is_the_core_s():
     names = {item.name for item in licenses.core()}
     assert {"Flask", "SQLAlchemy", "Werkzeug", "Python", "FFmpeg", "Figtree", "Schibsted Grotesk"} <= names
-    assert not names & {"pytest", "ruff", "pip", "sanjuro", "faster-whisper"}
+    assert not names & {"pytest", "ruff", "pip", "sanjuro"}
     flask = next(item for item in licenses.core() if item.name == "Flask")
     assert flask.version and flask.family == "bsd" and "Redistribution and use" in flask.read()
     assert "Apache License" in licenses.own_text() and licenses.version() != "dev"
@@ -92,13 +92,6 @@ def test_debian_s_ffmpeg_brings_its_version_and_license(tmp_path, monkeypatch):
     assert "The text of LGPL-2.1" in text and "The text of GPL-3" not in text  # only those it names
 
 
-def test_all_captions_uses_has_its_license_s_text():
-    """Whether or not its packages are installed here: those that bring no copy have theirs from the plugin."""
-    texts = {item.name: item.text for item in registry.available()["captions"].components if not item.package or item.text}
-    assert len(texts) == 5 and all(texts.values())
-    assert "Silero Team" in texts["Silero VAD"] and "Version 3, 29 June 2007" in texts["FFmpeg, inside PyAV"]
-
-
 def test_licenses_are_not_access():
     """A new version that only changes them isn't approved again."""
     plugin = registry.available()["example"]
@@ -125,13 +118,15 @@ def test_core_licenses_show_one_group_at_a_time(bob):
     assert "<b>Flask</b>" in bob.get("/about/core-licenses?show=nonsense").data.decode()
 
 
-def test_plugins_say_what_they_use_once_installed(app, bob):
+def test_plugins_say_what_they_use_once_installed(app, bob, monkeypatch):
+    uses = replace(registry.available()["example"], components=(Component("Word list", "Finds words", "MIT", "https://example.com", text="Its license"),))
+    monkeypatch.setitem(registry.available(), "example", uses)
     page = bob.get("/about/plugin-licenses").data.decode()
-    assert "TVmaze" in page and "endorsed by or affiliated with IMDb" in page and "faster-whisper" not in page
+    assert "TVmaze" in page and "endorsed by or affiliated with IMDb" in page and "Word list" not in page
     with app.app_context():
-        lifecycle.install("captions")
+        lifecycle.install("example")
     page = bob.get("/about/plugin-licenses").data.decode()
-    assert "faster-whisper" in page and "FFmpeg, inside PyAV" in page
+    assert "Word list" in page
 
 
 def test_a_plugin_without_licenses_is_left_out_but_an_admin_sees_so(app, bob, monkeypatch):
@@ -159,7 +154,7 @@ def test_a_license_is_fetched_when_its_row_is_opened(app, bob, monkeypatch):
     assert b"Elia Robyn Lake" in bob.get("/about/license-text/core/ordered-set", headers=row).data  # stored by us
     monkeypatch.setattr(about, "LONGEST", 100)
     assert f'<a href="{address}">Read the full license and notices'.encode() in bob.get(address, headers=row).data
-    for wrong in ("core/nothing", "nobody/flask", "core", "captions/pyav"):  # Captions isn't installed
+    for wrong in ("core/nothing", "nobody/flask", "core", "example/word-list"):  # Example isn't installed
         assert bob.get(f"/about/license-text/{wrong}").status_code == 404, wrong
     assert app.test_client().get(address).status_code == 302
 

@@ -51,7 +51,7 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 5
+    assert len(found) == 4
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
@@ -415,9 +415,9 @@ def test_a_plugins_pages_cannot_take_a_core_address(site):
 
     rules = {(rule.rule, rule.endpoint) for rule in site.url_map.iter_rules()}
     assert ("/admin/users", "admin.users") in rules
-    assert ("/plugins/captions/settings", "captions.settings") in rules
-    assert ("/plugins/captions/queue", "captions.queue") in rules
-    assert ("/plugins/captions/", "captions.queue_home") in rules
+    assert ("/plugins/lookups/settings", "lookups.settings") in rules
+    assert ("/plugins/lookups/queue", "lookups.queue") in rules
+    assert ("/plugins/lookups/", "lookups.queue_home") in rules
 
     app = Flask(__name__)
     core = Blueprint("admin", __name__)

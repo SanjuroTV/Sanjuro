@@ -42,12 +42,10 @@ def check_counters():
 
 def test_a_copy_starts_with_the_others_metadata(app, content):
     from sanjuro.plugin_host import lifecycle
-    from sanjuro.plugins.captions.models import CaptionVideoChoice
     from sanjuro.plugins.lookups.models import VideoSource
 
     with app.app_context():
-        for name in ("lookups", "captions"):
-            lifecycle.install(name)
+        lifecycle.install("lookups")
         put(content, "Alien (1979).mp4", b"alien bytes")
         scan(content)
         edit("Alien (1979).mp4", {"title": "Alien", "genre": ["Horror"], "description": "In space"})
@@ -55,7 +53,6 @@ def test_a_copy_starts_with_the_others_metadata(app, content):
             first = video_at(db, "Alien (1979).mp4")
             first.spoken_language = "en"
             db.add(VideoSource(video_id=first.id, provider="omdb", ref="tt0078748", filled=["description"]))
-            db.add(CaptionVideoChoice(video_id=first.id, captions="off"))
         put(content, "Backup/Alien copy.mp4", b"alien bytes")
         scan(content)
         db = get_db()
@@ -65,7 +62,6 @@ def test_a_copy_starts_with_the_others_metadata(app, content):
         # What plugins keep about the other is the copy's too.
         source = db.get(VideoSource, (copy.id, "omdb"))
         assert (source.ref, source.filled) == ("tt0078748", ["description"])
-        assert db.get(CaptionVideoChoice, copy.id).captions == "off"
         db.rollback()
         # From then on each is edited on its own.
         edit("Backup/Alien copy.mp4", {"year": 1979, "genre": ["Horror", "Sci-Fi"]})

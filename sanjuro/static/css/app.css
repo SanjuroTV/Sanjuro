@@ -4228,33 +4228,13 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 /* A 44 px target around the 32 px switch. */
 .cap-switch::before { content: ""; position: absolute; inset: -6px -2px; }
 @media (prefers-reduced-motion: reduce) { .cap-switch, .cap-switch::after { transition: none; } }
-.cap-langs { display: grid; }
-.cap-lang { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--adm-line); }
-.cap-lang-head { padding: 0 0 8px; border-top: 0; color: var(--adm-muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.cap-lang-name { font-weight: 600; }
-.cap-lang-none { margin: 0; padding: 10px 0; border-top: 1px solid var(--adm-line); }
-.library .cap-lang select.md-select, .library .cap-add select.md-select, .library .cap-field select.md-select { min-height: 44px; max-width: 100%; }
-.cap-add { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 0 0; border-top: 1px solid var(--adm-line); }
-.library .cap-add .md-btn { min-height: 44px; }
+.library .cap-field select.md-select { min-height: 44px; max-width: 100%; }
 .cap-field { display: grid; gap: 4px; margin-top: 16px; max-width: 520px; }
 .cap-field label { font-weight: 600; }
 .cap-field p { margin: 0; font-size: 0.85rem; }
 .cap-window { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .cap-window .cap-field { margin-top: 0; }
 .library .cap-window input.inp { min-height: 44px; width: auto; }
-@media (max-width: 640px) {
-  .cap-lang { grid-template-columns: minmax(0, 1fr) 44px; grid-template-areas: "name remove" "to remove"; gap: 4px 12px; }
-  .cap-lang > :nth-child(1) { grid-area: name; }
-  .cap-lang > :nth-child(2) { grid-area: to; }
-  .cap-lang > :nth-child(3) { grid-area: remove; }
-  .cap-lang-head { display: none; }
-}
-
-/* The Captions section of a video's and a series' metadata. */
-.cap-tracks { margin: 4px 0 0; padding: 0; list-style: none; }
-.cap-tracks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-.cap-auto { padding: 1px 8px; border-radius: 999px; background: var(--e-soft, var(--soft)); color: var(--e-muted, var(--muted)); font-size: 0.78rem; font-weight: 600; }
-
 /* Genre pickers: toggle chips, most used first (_genre_chips.html, genres.js). The checkbox stays focusable
    but out of sight; the chip shows its state. Touch gets 44 px targets. */
 .gn-picker { display: grid; gap: 8px; }

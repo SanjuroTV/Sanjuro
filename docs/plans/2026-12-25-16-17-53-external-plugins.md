@@ -254,6 +254,8 @@ can't download.
       - [x] **Intros & credits**: `plugin-skips`. **Skip intro**, **Skip intros** and counting an episode as watched from its
             credits are the core's, tested here the same way.
       - [x] **Seek previews**: `plugin-previews`. Showing the frames is the player's, so it stays in the core.
+      - [x] **Captions**: `plugin-captions`. Its 27 packages are in its `requirements.txt`, no longer in the image; the server
+            downloads them once it's on (about 120 MB, 280 MB unpacked).
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.

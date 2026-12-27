@@ -161,7 +161,7 @@ work: use its tables, settings or files, and `ctx.wake` to have a service look a
 A plugin doesn't run its own queue. It declares one (`plugin_api.Queue`, in `Plugin.queues`) and the core keeps the
 jobs (`queue_jobs`, every queue's), runs a thread per queue, follows the server's schedule, hands out heavy slots,
 walks the library for backfills, and draws the queue's page, its line on Manage and its panel on the Overview
-(docs/plans/2026-12-09-21-40-27-plugin-queues.md). Captions and Lookups are examples.
+(docs/plans/2026-12-09-21-40-27-plugin-queues.md). Lookups is an example, and so is Captions, in `plugin-captions`.
 
 - **What a job is about** (`subjects`): one of the library's (`video`, `series`, `season` with the season's number
   as `part`, `work`) or its own (`"<name>:<kind>"`, an integer id it gives). A deleted video, series or work leaves

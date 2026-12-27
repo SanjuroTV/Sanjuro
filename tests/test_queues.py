@@ -17,6 +17,7 @@ from sanjuro.queues import BAND, Done, Failed, Gone, Hold, Item, Later, Stopped,
 
 from .conftest import new_client, signup
 from .plugins import example
+from .queue_helpers import statements
 
 KEY = "example.notes"
 
@@ -222,12 +223,10 @@ def _fail_for_good(app, *ids):
 
 
 def test_every_queue_tries_a_failed_job_again(make_app):
-    from sanjuro.plugins.captions import QUEUE as captions
     from sanjuro.plugins.lookups import QUEUE as lookups
     from sanjuro.plugins.ratings import QUEUE as similar
 
-    for spec in (captions, similar):
-        assert (spec.attempts, spec.backoff_s, spec.retry_failed_days) == (3, (3600, 86400), 14), spec.label
+    assert (similar.attempts, similar.backoff_s, similar.retry_failed_days) == (3, (3600, 86400), 14)
     assert (lookups.attempts, lookups.backoff_s) == (3, (600, 1200))
 
 
@@ -568,8 +567,6 @@ def test_the_failed_jobs_statements_use_their_index(site):
 
 
 def test_the_queue_page_reads_in_bulk(site):
-    from .test_captions_screens import statements
-
     ids = _videos(site, *[f"V{i}" for i in range(12)])
     _enqueue(site, [(i, "library") for i in ids[:3]])
     _turn(site)

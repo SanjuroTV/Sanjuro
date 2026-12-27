@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   # Every package the Docker image installs is under a license we've looked at (sanjuro/licenses.py). The tests check
-  # the development packages; this has the server's and the captions' too.
+  # the development packages; this has the server's too.
   licenses:
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install -e '.[server,captions]'
+      - run: pip install -e '.[server]'
       - run: python -m sanjuro.licenses
 
   test:
@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [touchups, skips, previews]
+        plugin: [touchups, skips, previews, captions]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

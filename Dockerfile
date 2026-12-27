@@ -15,7 +15,7 @@ WORKDIR /app
 # Dependencies first, so code changes don't reinstall them.
 COPY pyproject.toml ./
 RUN mkdir sanjuro && touch sanjuro/__init__.py \
-    && pip install --no-cache-dir '.[server,captions]' \
+    && pip install --no-cache-dir '.[server]' \
     && pip uninstall -y sanjuro && rm -rf sanjuro build
 
 # The version comes from pyproject.toml, copied above, and the About page shows the license.

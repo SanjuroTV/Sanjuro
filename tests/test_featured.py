@@ -227,7 +227,7 @@ def test_the_schedule_is_off_unless_nightly(make_app, monkeypatch):
     # same way (each waits for its plugin to be turned on).
     assert started == [
         "featured-schedule", "library-watch", "plugin-directory", "plugin-libraries", "example:example", "ratings:recommendations",
-        "queue:captions.videos", "queue:example.notes", "queue:lookups.lookups",
+        "queue:example.notes", "queue:lookups.lookups",
         "queue:ratings.similar", "stuck-services",
     ]
 

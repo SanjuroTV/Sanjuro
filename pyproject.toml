@@ -24,8 +24,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6"]
 server = ["gunicorn>=23"]
-# Captions made on the server (`sanjuro.captions`): speech to text on the CPU.
-captions = ["faster-whisper>=1.1,<1.2", "av<14", "requests"]
 
 [tool.setuptools.packages.find]
 include = ["sanjuro*"]

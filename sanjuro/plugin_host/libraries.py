@@ -109,7 +109,8 @@ def waiting(name):
 def _said():
     doing = _now[0]
     return {
-        "name": doing[0] if doing else None, "size": size_of(doing[1]) if doing else 0,
+        # What's downloaded: the packages' files, which pip keeps until it has unpacked them all.
+        "name": doing[0] if doing else None, "size": size_of(doing[1], ".whl") if doing else 0,
         "failed": {name: [again.isoformat(), why] for name, (_times, again, why) in _failed.items()},
     }  # fmt: skip
 
@@ -119,11 +120,13 @@ def look():
     background.wake(NAME)
 
 
-def size_of(folder):
-    """The bytes of the files in a folder."""
+def size_of(folder, ending=""):
+    """The bytes of the files in a folder: those with this ending."""
     total = 0
     for path, _folders, files in os.walk(folder):
         for file in files:
+            if not file.endswith(ending):
+                continue
             try:
                 total += os.lstat(os.path.join(path, file)).st_size
             except OSError:

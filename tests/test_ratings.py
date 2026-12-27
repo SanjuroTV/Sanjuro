@@ -625,6 +625,6 @@ def test_flask_plugins_run_takes_its_turn(site):
     assert runner.invoke(args=["featured", "refresh"]).exit_code == 0
     assert runner.invoke(args=["plugins", "run", "ratings"]).exit_code == 0
     assert recommended(site, "bob")[0]
-    assert "isn't on" in runner.invoke(args=["plugins", "run", "captions"]).output
+    assert "isn't on" in runner.invoke(args=["plugins", "run", "example"]).output
     assert "no plugin called" in runner.invoke(args=["plugins", "run", "nothing"]).output
     assert "ratings" not in [c for c in site.cli.list_commands(None)]  # plugins add no commands
