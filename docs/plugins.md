@@ -16,6 +16,7 @@ sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro
   templates/<name>/...         its pages, extending the core's `layout.html`
   static/js/...                 its own scripts, named in the manifest's `scripts`
   static/css/...                its own stylesheet, named in the manifest's `stylesheet`
+requirements.txt               beside the package: the Python packages its own programs use, if any
 ```
 
 - **Import only `sanjuro.plugin_api`** from Sanjuro, never another plugin. Not `sqlite3`, `subprocess`,
@@ -58,7 +59,23 @@ which turns it off on every server that has it, and say something beside some ve
 **Restoring a backup** that has a plugin the server doesn't downloads the newest version on the list, when that isn't older than the
 backup's, and gives its part to `backup.replace`. So a version has to be able to load the sections earlier versions wrote. `SANJURO_PLUGIN_DIRECTORY` names another list, by its address.
 
-A plugin can't bring Python packages of its own yet.
+## Bringing Python packages
+
+A plugin's own programs (`children`) can use Python packages the server doesn't have. The plugin's pages and handlers can't: they
+run in the server, where two plugins could need different versions of one.
+
+- `requirements.txt`, beside the package, names every package they need, and what those need in turn, each as an exact version
+  with its files' sha256 hashes (`numpy==2.1.0 --hash=sha256:… --hash=sha256:…`). Nothing else is allowed in it: no options,
+  addresses or other files. `pip-compile --generate-hashes requirements.in` (pip-tools), run with the Python of Sanjuro's image,
+  writes one. Only ready-made wheels are used, so each package needs one for every kind of server (x86-64 and ARM).
+- `libraries` in the manifest says what they're for, with their size ("to turn speech into text, about 230 MB"). It's an access,
+  approved when the plugin is installed. From plugin API 1.2.
+- The server downloads them from pypi.org once the plugin is on, in the background, into `DATA_DIR/plugin-libraries/<name>/`.
+  Until they're here the plugin's queues wait, Manage says so, and `run_child` raises RuntimeError for its programs;
+  `ctx.has_libraries` says whether they are. A download that fails is tried again by itself. A new version that asks for the
+  same ones has them at once.
+- Under `bin/dev` nothing downloads them by itself: `flask plugins libraries <name>` does. It also checks their licenses: each has
+  to be known to Sanjuro (`KNOWN` in `sanjuro/licenses.py`), come with its text, and be needed by one of the plugin's `components`.
 
 ## The manifest (`plugin_api.Plugin`)
 
@@ -70,7 +87,7 @@ plugin to it.
 | `tables` | Its own tables. Its migrations make them; it reads and writes them. |
 | `reads` | `Read(table, why, columns=())`: core tables (or columns) it reads. Never passwords, sessions, API tokens, `settings` or `plugins`. |
 | `writes` | `Write(what, why)`: what of the library it changes, through `plugin_api`: `details` (videos’ and series’ titles, descriptions, fields, posters and spoken language: `set_spoken_language`, `change_video`, `change_series`, `store_poster`, `remove_art`) or `subtitles` (`add_track`, `remove_track`). Without it those raise `AccessDenied`. From plugin API 1.1. |
-| `in_short` | `{kind: line}`: a line, up to 200 characters, for each notable thing it does, shown before it’s installed on a new server. The kinds are `online` (it has `hosts`), `details` and `subtitles` (`writes`), `watching` (it reads what people watch), `people` (it reads accounts or profiles), `files` (`media`) and `programs` (`programs`, `children`). Sanjuro shows every kind it uses, under its own heading; one without a line gets the approval list’s words. Not access: changing it doesn’t need approving again. |
+| `in_short` | `{kind: line}`: a line, up to 200 characters, for each notable thing it does, shown before it’s installed on a new server. The kinds are `online` (it has `hosts` or `libraries`), `details` and `subtitles` (`writes`), `watching` (it reads what people watch), `people` (it reads accounts or profiles), `files` (`media`) and `programs` (`programs`, `children`). Sanjuro shows every kind it uses, under its own heading; one without a line gets the approval list’s words. Not access: changing it doesn’t need approving again. |
 | `scans` | `Scan(id, table, why, approved)`: a table scan the maintainer approved, in background work only. |
 | `events` | `Event(name, handler, why)`: `videos.added`, `videos.copied` (`video_id`, `source_id`: the video was given a copy of the other's metadata, so copy what the plugin keeps about it), `progress.saved`, `my_list.added`, `featured.built`, `videos.picture_changed` (`video_ids`: how their pictures are shown changed, `picture_changed` below). `handler(ctx, db, **data)` runs inside the core's write, in a SAVEPOINT. |
 | `changes` | `Change(before, after, why)`: when the core changes videos' details (edit pages, lookups, restores). `before(ctx, db, videos)` runs first; `after(ctx, db, videos, before, form)` once the change is made, with the edit page's form when there is one. |
@@ -79,9 +96,10 @@ plugin to it.
 | `nightly` | In words, that a service follows the nightly schedule (a queue says so itself, `Queue.when`). |
 | `dropped` | Tables an earlier version kept, which its migrations may still read and drop. |
 | `programs`, `children`, `media` | Programs it runs (through `run_tool` or `run_child`); its own modules run as programs (`python -m <package>.<module>`, through `run_child`; they may use `subprocess` and the like, being separate processes); that it reads the video files (`ctx.media`). |
+| `libraries` | What the Python packages its programs use are for, in words with their size ("Bringing Python packages", above). From plugin API 1.2. |
 | `hosts` | `(host, why)` for each outside host it calls. |
 | `license`, `license_url` | Its own license, by SPDX name (`Apache-2.0`), and where to read it. A `LICENSE` file in its package is shown in full. An admin sees in the install dialog and on Manage when a plugin doesn't say. |
-| `components` | `Component(name, what, license, url, license_url, about, text, package)`: what it uses that others made: software, models, a provider's data. `about` is the credit it asks for. With `package`, a Python package's name, its version, page and license text are read from what's installed, and the packages it needs in turn are added; give `text` too when the package comes without a copy of its license. Otherwise give `url`, and `license_url` or `text`. About → **Plugin licenses** shows it all while the plugin is installed. Not access: changing it doesn't need approving again. |
+| `components` | `Component(name, what, license, url, license_url, about, text, package)`: what it uses that others made: software, models, a provider's data. `about` is the credit it asks for. With `package`, a Python package's name, its version, page and license text are read from what's installed (or from the packages the plugin brings), and the packages it needs in turn are added; give `text` too when the package comes without a copy of its license. Otherwise give `url`, and `license_url` or `text`. About → **Plugin licenses** shows it all while the plugin is installed. Not access: changing it doesn't need approving again. |
 | `actions` | `Action(place, label, endpoint, who, fills, icon, description)`: a link or button in a core page: `series` (a series' ⋯ menu and edit page; `fills=("description",)` also offers it where a series has none), `metadata_bulk` (the Metadata list's More menu, posting the ticked videos to `endpoint`), `fix_up` (the Overview's Fix up list). |
 | `scripts` | Its own scripts, paths under `static/` (`"js/lookups.js"`), served at `/plugins/<name>/static/…` while it's on; nothing else there is served. A page puts one in with `{{ script('<name>', 'js/…') }}` from `_plugins.html`. |
 | `stylesheet` | Its own stylesheet, a path under `static/` (`"css/lookups.css"`), on every page while it's on, after the core's. Each rule names one of its own classes, which start with the plugin's name (`.lookups-poster`); it uses the core's colors and sizes (`var(--…)`), and loads nothing (no `@import`, fonts or images). Prefer the core's classes, which already work at every size. |
@@ -107,6 +125,7 @@ plugin to it.
   preferences, those its manifest declares (`<name>.<key>`), typed; `set` raises ValueError for a value that
   doesn't fit. `ctx.user_id`, `ctx.profile_id`: who's asking.
 - `ctx.files`: its folder, `DATA_DIR/plugins/<name>/`. `ctx.media`: the video files, read-only.
+- `ctx.has_libraries`: whether the Python packages it brings are here.
 - `run_tool(command)`, `run_child(command, …)`: a program its manifest names, or its own module run as a program.
 - `fetch(url, timeout)`: an `https` GET to a host its manifest names (`hosts`), `(status, headers, body)`.
 - `ctx.queue(name)`: one of its queues (below).
@@ -224,9 +243,9 @@ version. Anything not listed can change at any time.
 - **Page behavior:** `data-autosave`, `data-autosave-ignore`, `data-when-on`, `data-when-off`, `data-open-dialog`, `data-close-dialog`,
   `data-disclosure`.
 - **Classes:**
-  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `pl` (with `library` and `adm`, on a settings page), `admin-end`, `se-panel` (on a series' edit page), `sr-only`
-  - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`
-  - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `cap-settings`,
+  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `pl` (with `library` and `adm`, on a settings page), `admin-end`, `se-panel` and `se-row-end` (a panel on a series' edit page, and its row of buttons), `sr-only`
+  - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`, `cap-icon` (one that is only an icon)
+  - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `md-collapse` (a `details` that opens to its fields), `cap-default` (the button Enter presses, unseen), `cap-settings`,
     `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`; for a choice shown as cards, `admin-choices`, `us-cards` and `us-pick`
   - a video's edit page: `ed-side` (the cards beside the form) with `ed-img` (its image) and `ed-card`
   - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`

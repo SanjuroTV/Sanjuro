@@ -106,6 +106,8 @@ def _load_from(name, folder, installed):
             raise Unusable(Fault(f"Its package has to be {full}."))
         if said is not None and (wrong := packages.differs(plugin, said)):
             raise Unusable(Fault(f"It isn’t what its plugin.json says ({wrong})."))
+        if bool(packages.requirements(folder)) != bool(plugin.libraries):
+            raise Unusable(Fault("It has to bring a requirements.txt and say so (`libraries`), or neither."))
     return plugin
 
 

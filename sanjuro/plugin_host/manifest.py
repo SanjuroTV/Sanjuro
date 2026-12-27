@@ -237,6 +237,9 @@ class Plugin:
     programs: tuple = ()
     # Its own modules run as programs (`python -m <package>.<module>`, through `run_child`), not imported.
     children: tuple = ()
+    # What the Python packages in the `requirements.txt` beside its package are for, in words with their size ("to turn
+    # speech into text, about 230 MB"). Only its `children` can import them; they're downloaded once it's on (`libraries`).
+    libraries: str = ""
     # Whether it reads the video files, in words.
     media: str = ""
     # Outside hosts it calls: ((host, why), ...).
@@ -340,6 +343,8 @@ class Plugin:
         items += [AccessItem(f"child:{c}", "programs", f"Runs its own program, {c}, at low priority") for c in self.children]
         if self.media:
             items.append(AccessItem("media", "programs", f"Reads the video files: {self.media}"))
+        if self.libraries:
+            items.append(AccessItem("libraries", "outside", f"Downloads the Python packages its own programs use from pypi.org: {self.libraries}"))
         items += [AccessItem(f"host:{host}", "outside", f"Calls {host}: {why}") for host, why in self.hosts]
         return items
 
@@ -353,7 +358,7 @@ class Plugin:
 _WATCHED = {"watch_progress", "series_resume_points", "set_resume_points"}
 _PEOPLE = {"users", "profiles", "profile_prefs"}
 IN_SHORT = (
-    ("online", "Goes online", lambda key: key.startswith("host:")),
+    ("online", "Goes online", lambda key: key == "libraries" or key.startswith("host:")),
     ("details", "Changes your videos’ details", lambda key: key == "write:details"),
     ("subtitles", "Adds subtitles to your videos", lambda key: key == "write:subtitles"),
     ("watching", "Reads what people watch", lambda key: _table_read(key) in _WATCHED),

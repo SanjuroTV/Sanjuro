@@ -16,7 +16,7 @@ from ...settings import set_setting
 from ...db import get_db, write_transaction
 from ...auth import profiles as profile_rules
 from ...models import Plugin as PluginRow, PluginRun, utcnow
-from ...plugin_host import context, directory, fetching, lifecycle, problems, registry, state
+from ...plugin_host import context, directory, fetching, libraries, lifecycle, problems, registry, state
 from ...plugin_host.manifest import EVENT_TEXT, queue_text
 from ..common import admin_bp, superuser_required
 from ..util import saved
@@ -30,7 +30,10 @@ def _url(endpoint):
 
 
 def _status(name, plugin):
-    """The plugin's own line, and a warning, read in its scope; nothing when it fails (shown as a problem)."""
+    """The plugin's own line, and a warning, read in its scope; nothing when it fails (shown as a problem). While it waits for
+    its libraries, that instead."""
+    if state.enabled(name) and (waits := libraries.waiting(name)) is not None:
+        return ("On", waits[0]) if waits[1] else (waits[0], None)
     if not state.enabled(name) or (plugin.status is None and not plugin.queues):
         return None, None
     ctx = context(name)
@@ -102,7 +105,10 @@ def summary(plugin):
             f"runs {_and([*plugin.programs, *plugin.children])}" if plugin.programs or plugin.children else "",
             "reads the video files" if plugin.media else "",
         ],
-        "outside": [f"calls {_and(host for host, _why in plugin.hosts)}" if plugin.hosts else ""],
+        "outside": [
+            "downloads Python packages from pypi.org" if plugin.libraries else "",
+            f"calls {_and(host for host, _why in plugin.hosts)}" if plugin.hosts else "",
+        ],
     }
     return [(group, _sentence(parts)) for group, parts in lines.items() if _sentence(parts)]
 

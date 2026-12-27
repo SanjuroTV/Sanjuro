@@ -413,6 +413,30 @@ def plugins_pack(folder, out, tag):
     click.echo(packages.write(folder, said, out))
 
 
+@plugins_cli.command("libraries")
+@click.argument("name")
+def plugins_libraries(name):
+    """Download the Python packages NAME brings for its own programs, as the server does by itself once it's on, and check that
+    About can list each with its license. Prints their folder."""
+    from . import licenses
+    from .plugin_host import libraries, registry
+
+    plugin = registry.available().get(name)
+    if plugin is None:
+        raise click.ClickException(f"There's no plugin named {name}.")
+    if libraries.file_of(name) is None:
+        raise click.ClickException(f"{plugin.label} brings no Python packages.")
+    try:
+        folder = libraries.download(name)
+    except libraries.Failed as error:
+        why = error.__cause__ or error
+        raise click.ClickException("\n".join([f"They couldn't be downloaded: {why}", *getattr(why, "__notes__", ())])) from None
+    wrong = licenses.brought_problems(plugin, folder)
+    if wrong:
+        raise click.ClickException("\n".join(wrong))
+    click.echo(folder)
+
+
 @plugins_cli.command("enable")
 @click.argument("name")
 def plugins_enable(name):

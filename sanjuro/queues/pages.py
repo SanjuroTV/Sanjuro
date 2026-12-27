@@ -24,10 +24,11 @@ STATES = {
     "resting": ("Waiting to try again", "idle"),
     "waiting": ("Waiting its turn", "idle"),
     "unavailable": ("Not available on this server", "warn"),
+    "libraries": ("Waiting for its libraries", "idle"),
     "no_worker": ("Not running on this server", "idle"),
 }
 # States that change by themselves, which the page's script refreshes (`queue.js`).
-LIVE = ("working", "watching", "window", "paused", "busy", "outage", "empty", "resting", "waiting")
+LIVE = ("working", "watching", "window", "paused", "busy", "outage", "empty", "resting", "waiting", "libraries")
 
 
 def label(bound, state, failed=0):
@@ -42,7 +43,7 @@ def failed_text(failed):
     return f"{failed:,}{'+' if failed >= store.FAILED_MAX else ''} failed"
 
 
-def _again(moment):
+def tried_again(moment):
     """When something is tried again, with the day unless that's today."""
     today = local(moment).date() == local_now().date()
     return f"at {format_local(moment, 'time')}" if today else format_local(moment, "short")
@@ -75,10 +76,14 @@ def _detail(db, bound, state, s, now_local, failed=0):
         return failed_text(failed) if failed else spec.caught_up
     if state == "unavailable":
         return spec.unavailable
+    if state == "libraries":
+        from ..plugin_host import libraries
+
+        return (libraries.waiting(bound.owner) or ("",))[0]
     if state == "resting":
         again = store.next_try(db, bound.key)
         if again is not None:
-            return f"What failed is tried again {_again(again)}"
+            return f"What failed is tried again {tried_again(again)}"
         return "What it needs is resting; it carries on by itself"
     if state == "waiting":
         from . import registry
@@ -261,5 +266,5 @@ def _note(job, shown):
     if job.retry_at is not None and job.retry_at > utcnow():
         if job.attempts:
             parts.append(f"failed: {job.detail or 'an error on the server'}")
-        parts.append(f"tries again {_again(job.retry_at)}")
+        parts.append(f"tries again {tried_again(job.retry_at)}")
     return " · ".join(parts)

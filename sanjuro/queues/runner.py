@@ -5,6 +5,7 @@ a heavy one. Each turn:
    can do the work (`Queue.can_run`), no backup is being restored, and for a nightly queue the server's schedule
    allows it (the window, or "while nobody's watching"). Otherwise note why, and wait.
    A queue whose `on` answers `ASKED` works only on what was moved to the front or asked for, and takes no walks.
+   A plugin's queue also waits until the Python packages its programs use are downloaded (`plugin_host.libraries`).
 2. Take part of its walks (`walks`), and once a day its housekeeping: prune old finished jobs, fade stale reasons,
    and its own `daily`.
 3. A heavy queue waits for a heavy slot (`slots`).
@@ -64,11 +65,13 @@ def switch(db, bound):
 
 
 def decide(db, bound, now_local=None, quiet_s=None, s=None):
-    """What a queue should be doing: "run", or why not (`off`, `unavailable`, `paused`, `busy` (a restore), `outage`, `window`,
+    """What a queue should be doing: "run", or why not (`off`, `libraries`, `unavailable`, `paused`, `busy` (a restore), `outage`, `window`,
     `watching`)."""
     spec = bound.spec
     if not bound.enabled():
         return "off"
+    if bound.lacks_libraries():
+        return "libraries"
     if spec.can_run is not None and not spec.can_run():
         return "unavailable"
     on = switch(db, bound)

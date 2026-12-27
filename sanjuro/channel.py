@@ -13,6 +13,7 @@ and the web process's own changes (docs/plans/2026-12-20-19-14-07-outage.md).
 | `outage` | read whether there's an outage again | background, server | `tell`, `tell_server` | `outage` |
 | `plugins` | what's installed changed | server | `tell_server` | `plugin_host.state` |
 | `loaded` | which plugins, in which versions, have you loaded? | background | `ask` | `plugin_host.reload` |
+| `libraries` | whose Python packages are being downloaded, or couldn't be? | background | `ask` | `plugin_host.libraries` |
 | `reload` | load the plugins' code again | background, server | `ask`, `ask_server` | `plugin_host.reload` |
 
 To background work: with `BACKGROUND_APART` (the container) a message goes over a Unix socket in the data folder that

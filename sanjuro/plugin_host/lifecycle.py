@@ -15,7 +15,7 @@ from sqlalchemy import delete
 from .. import migrate
 from ..db import engine, write_transaction
 from ..models import Plugin as PluginRow, ProfilePref, Setting, utcnow
-from . import problems, registry, state
+from . import libraries, problems, registry, state
 
 
 # What's recorded when a plugin's migrations fail at a start (`migrate.upgrade_installed`).
@@ -62,6 +62,7 @@ def install(name, *, user_id=None, keep_state=False):
         row.changed_at, row.changed_by = utcnow(), user_id
         state.bump(db)
     state.refresh()
+    libraries.look()
 
 
 def _set_state(name, wanted, user_id):
@@ -83,6 +84,7 @@ def _set_state(name, wanted, user_id):
         state.bump(db)
     problems.clear(name)
     state.refresh()
+    libraries.look()
 
 
 def enable(name, *, user_id=None):
@@ -125,6 +127,7 @@ def uninstall(name, *, user_id=None):
     state.refresh()
     _drop_tables(name, plugin, row)
     shutil.rmtree(files(name), ignore_errors=True)
+    libraries.remove(name)
     problems.clear(name)
     if packages.remove(current_app.config["PLUGIN_CODE"], name):
         reload.reload()

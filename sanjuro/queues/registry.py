@@ -33,6 +33,12 @@ class Bound:
 
         return state.enabled(self.owner)
 
+    def lacks_libraries(self):
+        """Whether its plugin still waits for the Python packages its programs use."""
+        from ..plugin_host import libraries
+
+        return libraries.missing(self.owner)
+
     def call(self, fn, *args, **kwargs):
         """One of the queue's functions, in the plugin's scope, with its context first."""
         with self.scope():

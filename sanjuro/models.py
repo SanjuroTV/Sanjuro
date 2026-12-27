@@ -839,7 +839,7 @@ class QueueStatus(Base):
     __tablename__ = "queue_status"
 
     queue: Mapped[str] = mapped_column(String(64), primary_key=True)
-    # working, empty, resting, waiting, paused, off, unavailable, busy, window, watching
+    # working, empty, resting, waiting, paused, off, libraries, unavailable, busy, window, watching
     state: Mapped[str] = mapped_column(String(16), default="idle")
     job_id: Mapped[int | None] = mapped_column(Integer)
     progress_done: Mapped[float] = mapped_column(Float, default=0)

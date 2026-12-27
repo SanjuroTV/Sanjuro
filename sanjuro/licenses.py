@@ -2,7 +2,7 @@
 
 The Python packages are the ones installed here, read from their own metadata: the core's are those `pyproject.toml`
 asks for and whatever they need, and a plugin's are those its manifest names (`plugin_api.Component`) and whatever
-they need besides. So the lists can't fall behind what's running. What isn't a Python package (Python itself, FFmpeg,
+they need besides, looked for first among the packages it brings (`plugin_host.libraries`). So the lists can't fall behind what's running. What isn't a Python package (Python itself, FFmpeg,
 the fonts) is listed here by hand.
 
 `python -m sanjuro.licenses` checks an environment: every package installed is on a list, with its license's text, under
@@ -115,16 +115,21 @@ def own_text():
 # Python packages.
 
 
-def _dist(name):
+def _dist(name, brought=None):
+    """An installed package. `brought`: the folder of those a plugin brings, looked in first."""
+    if brought is not None:
+        found = next(iter(metadata.distributions(name=name, path=[str(brought)])), None)
+        if found is not None:
+            return found
     try:
         return metadata.distribution(name)
     except metadata.PackageNotFoundError:
         return None
 
 
-def closure(requirements):
+def closure(requirements, brought=None):
     """The installed packages these requirements ask for, and all they need in turn, by normalized name. One that
-    isn't installed is left out: another system's, or an extra (`captions`) that isn't used here."""
+    isn't installed is left out: another system's, or an extra that isn't used here. `brought`: as for `_dist`."""
     found, waiting = {}, [Requirement(r) for r in requirements]
     seen = set()
     while waiting:
@@ -134,7 +139,7 @@ def closure(requirements):
             if (name, extra) in seen:
                 continue
             seen.add((name, extra))
-            dist = _dist(wanted.name)
+            dist = _dist(wanted.name, brought)
             if dist is None:
                 continue
             found[name] = dist
@@ -265,10 +270,13 @@ def _component_packages(plugin):
 
 
 @cache
-def _plugin_uses(name):
+def _plugin_uses(name, brought=None):
     from .plugin_host import registry
 
-    plugin = registry.available()[name]
+    return _uses(registry.available()[name], brought)
+
+
+def _uses(plugin, brought):
     found = []
     for item in plugin.components:
         given = {
@@ -277,13 +285,13 @@ def _plugin_uses(name):
         }  # fmt: skip
         if item.url:
             given["url"] = item.url
-        dist = _dist(item.package) if item.package else None
+        dist = _dist(item.package, brought) if item.package else None
         if dist:
             found.append(_package(dist, stored=item.text, **given))
         else:
             found.append(Software(version="", read=partial(str, item.text), **given))
     named = _component_packages(plugin)
-    needed = closure(named)
+    needed = closure(named, brought)
     return tuple(found) + _named(
         _package(dist) for name, dist in needed.items() if name not in named and name not in _core_packages()
     )
@@ -291,7 +299,9 @@ def _plugin_uses(name):
 
 def plugin_uses(plugin):
     """What a plugin says it uses, in its order, then the packages those need that the core doesn't have."""
-    return _plugin_uses(plugin.name)
+    from .plugin_host import libraries
+
+    return _plugin_uses(plugin.name, libraries.folder(plugin.name))
 
 
 def plugin_text(plugin):
@@ -312,41 +322,53 @@ def problems():
     from .plugin_host import registry
 
     wrong = []
-
-    def look(software, whose):
-        unknown = [part for part in parts(software.license) if part not in KNOWN]
-        if not software.license:
-            wrong.append(f"{whose}: {software.name} doesn't say what its license is")
-        elif unknown:
-            wrong.append(f"{whose}: {software.name} is under {' and '.join(unknown)}, which nobody has looked at yet")
-
-    def look_for_text(software, whose):
-        if not software.read():
-            wrong.append(f"{whose}: {software.name} came without its license's text, and none is stored")
-
     for software in core():
-        look(software, "Sanjuro")
+        wrong += _unknown(software, "Sanjuro")
         if canonicalize_name(software.name) in _core_packages():
-            look_for_text(software, "Sanjuro")
+            wrong += _without_text(software, "Sanjuro")
     listed = set(_core_packages()) | INSTALLERS | set(closure(project().get("optional-dependencies", {}).get("dev", ())))
-    for name, plugin in registry.available().items():
-        named = _component_packages(plugin)
-        needed = closure(named)
-        listed |= set(needed)
-        for package, item in named.items():
-            says = license_name(needed[package].metadata) if package in needed else item.license
-            if KNOWN.get(says) != KNOWN.get(item.license):
-                wrong.append(f"{plugin.label}: says {item.name} is {item.license}; the package says {says}")
-        uses = plugin_uses(plugin)
-        for item, software in zip(plugin.components, uses):
-            if item.package and canonicalize_name(item.package) in needed:
-                look_for_text(software, plugin.label)
-        for software in uses[len(plugin.components):]:
-            look(software, plugin.label)
-            look_for_text(software, plugin.label)
-    installed = {canonicalize_name(dist.metadata["Name"]) for dist in metadata.distributions()}
-    wrong += [f"{name} is installed, but on no list" for name in sorted(installed - listed)]
+    for plugin in registry.available().values():
+        listed |= set(closure(_component_packages(plugin)))
+        wrong += _plugin_problems(plugin, None)
+    return wrong + _on_no_list(metadata.distributions(), listed)
+
+
+def brought_problems(plugin, brought):
+    """The same for the packages a plugin brings, in the folder `brought` (`flask plugins libraries`)."""
+    listed = set(_core_packages()) | set(closure(_component_packages(plugin), brought))
+    return _plugin_problems(plugin, brought) + _on_no_list(metadata.distributions(path=[str(brought)]), listed)
+
+
+def _unknown(software, whose):
+    unknown = [part for part in parts(software.license) if part not in KNOWN]
+    if not software.license:
+        return [f"{whose}: {software.name} doesn't say what its license is"]
+    return [f"{whose}: {software.name} is under {' and '.join(unknown)}, which nobody has looked at yet"] if unknown else []
+
+
+def _without_text(software, whose):
+    return [] if software.read() else [f"{whose}: {software.name} came without its license's text, and none is stored"]
+
+
+def _plugin_problems(plugin, brought):
+    wrong, named = [], _component_packages(plugin)
+    needed = closure(named, brought)
+    for package, item in named.items():
+        says = license_name(needed[package].metadata) if package in needed else item.license
+        if KNOWN.get(says) != KNOWN.get(item.license):
+            wrong.append(f"{plugin.label}: says {item.name} is {item.license}; the package says {says}")
+    uses = _uses(plugin, brought)
+    for item, software in zip(plugin.components, uses):
+        if item.package and canonicalize_name(item.package) in needed:
+            wrong += _without_text(software, plugin.label)
+    for software in uses[len(plugin.components):]:
+        wrong += _unknown(software, plugin.label) + _without_text(software, plugin.label)
     return wrong
+
+
+def _on_no_list(there, listed):
+    names = {canonicalize_name(dist.metadata["Name"]) for dist in there}
+    return [f"{name} is installed, but on no list" for name in sorted(names - listed)]
 
 
 def main():

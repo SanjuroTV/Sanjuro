@@ -25,7 +25,7 @@ from ..plugin_host.manifest import Action, BackupSection, Change, Component, Eve
 from ..prefs import Pref
 from ..queues import Part, Queue, Reason, Walk, Weight
 
-API_VERSION = "1.1"
+API_VERSION = "1.2"
 
 __all__ = [
     "API_VERSION",

@@ -346,5 +346,7 @@ def run_child(command, should_stop, on_line, cwd=None, env=None):
         return None
     drain()
     if child.returncode != 0:
-        raise RuntimeError(errors[-1] if errors else f"exited with {child.returncode}")
+        error = RuntimeError(errors[-1] if errors else f"exited with {child.returncode}")
+        error.add_note("\n".join(errors))  # for a log that shows the exception
+        raise error
     return lines

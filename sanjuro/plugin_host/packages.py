@@ -1,7 +1,8 @@
 """A plugin as a file, `<name>-<version>.zip`, and the plugins' code on this server
 (docs/plans/2026-12-25-16-17-53-external-plugins.md).
 
-The zip holds `plugin.json` and the package `sanjuro_<name>/`, nothing else. `plugin.json` is written from the plugin's
+The zip holds `plugin.json`, the package `sanjuro_<name>/`, and `requirements.txt` when it brings Python packages for its own
+programs (`libraries`), nothing else. `plugin.json` is written from the plugin's
 manifest by `flask plugins pack`, and says what it is and what it uses without any of its code being run; a plugin
 whose manifest says otherwise isn't loaded (`differs`).
 
@@ -22,10 +23,13 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from packaging.requirements import InvalidRequirement, Requirement
+
 from .manifest import GROUPS, api_of
 
 FORMAT = 1
 MANIFEST = "plugin.json"
+REQUIREMENTS = "requirements.txt"
 CURRENT = "current"
 # `sanjuro_<name>` is a Python package.
 NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -34,6 +38,7 @@ FOLDER = re.compile(r"[0-9.]+-[0-9a-f]{12}")
 MAX_BYTES = 50 * 1024 * 1024
 MAX_FILES = 2000
 MAX_MANIFEST = 256 * 1024
+HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}")
 
 
 class BadPackage(Exception):
@@ -106,6 +111,32 @@ def package_in(folder):
     return found[0].name.removeprefix("sanjuro_"), found[0]
 
 
+def requirements(folder):
+    """The Python packages a plugin's `requirements.txt` asks for, `[Requirement]`, or [] without one. Each is an exact version
+    with its files' hashes, and nothing else is allowed: no option of pip's, address or other file, so they come from pypi.org."""
+    path = Path(folder) / REQUIREMENTS
+    if not path.is_file():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+    except (OSError, ValueError):
+        raise BadPackage(f"Its {REQUIREMENTS} can’t be read.") from None
+    found = []
+    for line in filter(None, (re.sub(r"(^|\s)#.*", "", line).strip() for line in lines)):
+        wanted, *hashes = re.split(r"\s+(?=--)", line)
+        try:
+            item = Requirement(wanted)
+        except InvalidRequirement:
+            raise BadPackage(f"Its {REQUIREMENTS} has a line that isn’t a package: {wanted[:100]}") from None
+        exact = [s for s in item.specifier if s.operator == "==" and not s.version.endswith(".*")]
+        if item.url or len(item.specifier) != 1 or not exact or not hashes or not all(HASH.fullmatch(h) for h in hashes):
+            raise BadPackage(f"Its {REQUIREMENTS} has to give {item.name}’s exact version, with sha256 hashes and nothing else.")
+        found.append(item)
+    if not found:
+        raise BadPackage(f"Its {REQUIREMENTS} names no package.")
+    return found
+
+
 def write(folder, said, out):
     """Make a plugin's file from its checkout. The same code makes the same bytes. Returns its path."""
     name, package = package_in(folder)
@@ -118,6 +149,8 @@ def write(folder, said, out):
     licence = Path(folder) / "LICENSE"  # shown in full on About, from the package
     if licence.is_file():
         files.setdefault(f"{package.name}/LICENSE", licence.read_bytes())
+    if requirements(folder):
+        files[REQUIREMENTS] = (Path(folder) / REQUIREMENTS).read_bytes()
     files[MANIFEST] = (json.dumps(said, indent=2, ensure_ascii=False) + "\n").encode()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -172,7 +205,7 @@ def unpack(path, folder):
                     or any(part in ("..", ".") for part in entry.filename.split("/"))
                     or kind not in (0, stat.S_IFREG, stat.S_IFDIR)
                 )  # fmt: skip
-                if bad or (entry.filename != MANIFEST and inside.parts[0] != top):
+                if bad or (entry.filename not in (MANIFEST, REQUIREMENTS) and inside.parts[0] != top):
                     raise BadPackage(f"It has a file it can’t have: {entry.filename[:100]!r}.")
                 target = Path(folder, *inside.parts)
                 if entry.is_dir():
@@ -193,6 +226,7 @@ def unpack(path, folder):
         raise BadPackage(f"The file can’t be unpacked ({error}).") from None
     if package_in(folder)[1].name != top:
         raise BadPackage(f"It has no package named {top}.")
+    requirements(folder)
 
 
 # --- On this server ---------------------------------------------------------------------------------------------

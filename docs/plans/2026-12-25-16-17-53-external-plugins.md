@@ -117,6 +117,9 @@ requirements.txt         only with libraries of its own: exact versions, with ha
 - **Libraries are only for a plugin's own programs** (`children`), never the server's processes, so two plugins can't need
   different versions of one. This fits Captions, whose transcriber is already a program of its own. `pip` installs only
   ready-made wheels, checked against the hashes.
+  Built on 2026-12-26 as a service of background work (`sanjuro/plugin_host/libraries.py`), into
+  `DATA_DIR/plugin-libraries/<name>/`. The plugin says what they're for in its manifest (`libraries`), which is approved with the
+  rest; its queues wait until they're here. A `requirements.txt` with anything but exact versions and hashes is refused.
 - **Updating** is the same run: the plugin is turned off while its migrations run, in one transaction, then the server
   reloads. If they fail, the old version is turned back on. After they succeed there's no going back except a backup, as
   with Sanjuro. A version that needs more access asks for approval first (`reapprove`, as now).

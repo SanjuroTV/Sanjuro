@@ -15,7 +15,7 @@ from ..db import engine, get_db, write_transaction
 from ..library.probe import run_tool as _run_tool
 from ..models import Setting
 from ..settings import set_setting
-from . import access, registry, state
+from . import access, libraries, registry, state
 from .access import AccessDenied
 
 
@@ -151,6 +151,11 @@ class PluginContext:
         return folder
 
     @property
+    def has_libraries(self):
+        """Whether the Python packages its programs use (`Plugin.libraries`) are here. Its queues wait for them by themselves."""
+        return not libraries.missing(self.name)
+
+    @property
     def media(self):
         """The media folder, read-only, when its manifest says it reads the video files."""
         if not self.plugin.media:
@@ -196,7 +201,7 @@ def _python_module(command):
 def run_child(command, should_stop, on_line, cwd=None):
     """Run a program as `background.run_child` does, when the scope's plugin names it: a program in its manifest
     (`programs`), or one of its own modules run as a program (`children`, `python -m <package>.<module>`).
-    `nice` may lead it."""
+    `nice` may lead it. Its own has the packages the plugin brings (`libraries`) on its path; without them it raises RuntimeError."""
     from .. import background
 
     policy, env = access.current(), None
@@ -204,15 +209,20 @@ def run_child(command, should_stop, on_line, cwd=None):
         plugin = registry.available()[policy.name]
         module = _python_module(command)
         folder = registry.folder(policy.name)
-        if folder is not None:  # its code isn't on the server's own path
-            env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH")]))}
+        added = [str(folder)] if folder is not None else []  # its code isn't on the server's own path
         if module is not None:
             if module not in {f"{plugin.package}.{child}" for child in plugin.children}:
                 raise AccessDenied(f"{policy.name} doesn't say it runs {module}.")
+            if libraries.missing(policy.name):
+                raise RuntimeError("its libraries aren’t downloaded yet")
+            if (brought := libraries.folder(policy.name)) is not None:
+                added.append(str(brought))
         else:
             program = _program(command)
             if program not in policy.programs:
                 raise AccessDenied(f"{policy.name} doesn't say it runs {program}.")
+        if added:
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [*added, os.environ.get("PYTHONPATH")]))}
     return background.run_child(command, should_stop, on_line, cwd=cwd, env=env)
 
 
