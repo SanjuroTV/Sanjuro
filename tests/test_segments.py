@@ -1,5 +1,5 @@
 """What the core does with the parts of a video a plugin finds (`provides["segments"]`), with the tests' example plugin: the
-player's Skip intro and its bar, Skip intros in its menu, the API's `segments`, and an episode counting as watched from its
+player's Skip intro and its bar, a plugin's small frames for it (`provides["previews"]`), Skip intros in its menu, the API's `segments`, and an episode counting as watched from its
 credits."""
 
 from dataclasses import replace
@@ -47,6 +47,21 @@ def test_the_player_skips_an_intro(parts):
         lifecycle.disable("example")
     assert "data-skips=" not in page() and 'data-vp="skip-intros"' not in page()
     assert api()["segments"] == [] and "skip_intros" not in api()
+
+
+def test_the_player_gets_a_plugins_small_frames(parts, monkeypatch):
+    token = parts.test_client().post("/api/v1/session", json={"identifier": "bob@example.com", "password": PASSWORD}).json["token"]
+    api = lambda: parts.test_client().get(f"/api/v1/videos/{parts.video}", headers={"Authorization": f"Bearer {token}"}).json["previews"]  # noqa: E731
+    page = lambda: parts.bob.get(f"/watch/{parts.video}").data.decode()  # noqa: E731
+    assert api() is None and "data-previews=" not in page()
+    said = {"width": 240, "height": 136, "every": 10, "columns": 10, "rows": 10, "count": 3, "sheets": ["/plugins/example/1.jpg"]}
+    example = replace(registry.available()["example"], provides={"previews": lambda ctx, db, videos: {v.id: said for v in videos}})
+    monkeypatch.setitem(registry.available(), "example", example)
+    assert api() == said
+    assert "data-previews=" in page() and "data-vp-frame" in page()
+    with parts.app_context():
+        lifecycle.disable("example")
+    assert api() is None and "data-previews=" not in page()
 
 
 def test_an_episode_counts_as_watched_from_its_credits(parts):

@@ -51,7 +51,7 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 6
+    assert len(found) == 5
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
@@ -372,6 +372,15 @@ def test_only_admins_manage_plugins(site):
     grant_to_role(site, "user", "library.edit")
     assert site.bob.get("/admin/plugins").status_code == 403
     assert site.bob.post("/admin/plugins/example", data={"action": "install"}).status_code == 403
+
+
+def test_the_core_hears_nice_and_its_program():
+    from sanjuro.plugin_host.context import _program
+
+    assert _program(["nice", "-n", "19", "/usr/bin/ffmpeg", "-i", "x"]) == "ffmpeg"
+    assert _program(["nice", "-n19", "ffmpeg"]) == "ffmpeg"
+    assert _program(["nice", "ffmpeg"]) == "ffmpeg"
+    assert _program(["/opt/bin/ffmpeg", "-v"]) == "ffmpeg"
 
 
 def test_a_service_sets_up_again_when_its_plugin_is_turned_back_on(monkeypatch):

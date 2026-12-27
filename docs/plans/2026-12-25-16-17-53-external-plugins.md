@@ -250,6 +250,7 @@ can't download.
             **Check** and in Sanjuro's **Tests**. What the core does with a corrected file is tested here with the example plugin.
       - [x] **Intros & credits**: `plugin-skips`. **Skip intro**, **Skip intros** and counting an episode as watched from its
             credits are the core's, tested here the same way.
+      - [x] **Seek previews**: `plugin-previews`. Showing the frames is the player's, so it stays in the core.
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.

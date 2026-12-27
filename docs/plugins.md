@@ -224,10 +224,10 @@ version. Anything not listed can change at any time.
 - **Page behavior:** `data-autosave`, `data-autosave-ignore`, `data-when-on`, `data-when-off`, `data-open-dialog`, `data-close-dialog`,
   `data-disclosure`.
 - **Classes:**
-  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `admin-end`, `se-panel` (on a series' edit page), `sr-only`
+  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `pl` (with `library` and `adm`, on a settings page), `admin-end`, `se-panel` (on a series' edit page), `sr-only`
   - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`
   - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `cap-settings`,
-    `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`
+    `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`; for a choice shown as cards, `admin-choices`, `us-cards` and `us-pick`
   - a video's edit page: `ed-side` (the cards beside the form) with `ed-img` (its image) and `ed-card`
   - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`
 - **Colors:** `--ink`, `--muted`, `--line`, `--adm-muted`, `--adm-warn`.

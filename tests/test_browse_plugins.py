@@ -76,8 +76,8 @@ def test_opening_it_asks_for_the_list_once(web):
 
 def test_the_ones_here_are_listed_with_the_directorys_by_name(web):
     found = page(web)
-    labels = [name for name in names(found) if name in ("captions", "lookups", "parcel", "previews")]
-    assert labels == ["captions", "lookups", "parcel", "previews"]
+    labels = [name for name in names(found) if name in ("captions", "lookups", "parcel", "ratings")]
+    assert labels == ["captions", "lookups", "parcel", "ratings"]
     row = found.split('id="plugin-lookups"')[1].split("</li>")[0]
     assert "Installed</a>" in row and "By SanjuroTV" in row and "Install…" not in row
 

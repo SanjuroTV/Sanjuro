@@ -140,12 +140,3 @@ def test_a_still_is_drawn_at_the_corrected_shape(tmp_path):
         assert probe.make_thumbnail(clip, out, 6, width=480, dar=dar)
         size = ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", str(out)]
         assert subprocess.run([shutil.which("ffprobe"), *size], capture_output=True, text=True).stdout.strip() == f"480,{height}"
-
-
-def test_seek_previews_make_frames_at_the_corrected_shape():
-    from sanjuro.plugins.previews import sheets
-
-    assert sheets.tag(240, 10) == "w240e10" and sheets.tag(240, 10, "4/3") == "w240e10s4x3"
-    assert sheets.dar((640, 480)) == "4/3"
-    assert "setdar=4/3,scale=240:trunc(ow/dar/2)*2,setsar=1" in " ".join(sheets.command("in.mp4", Path("out"), 10, 240, "4/3"))
-    assert "scale=240:-2" in " ".join(sheets.command("in.mp4", Path("out"), 10, 240))
