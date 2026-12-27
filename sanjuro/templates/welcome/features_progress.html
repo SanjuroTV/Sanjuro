@@ -1,0 +1,19 @@
+{#- A new library's plugins while they're installed. Then the setup goes on. -#}
+{% extends "welcome/_layout.html" %}
+{% block title %}Installing plugins{% endblock %}
+{% block styles %}{{ super() }}<meta http-equiv="refresh" content="2">{% endblock %}
+
+{% block card %}
+  {% set one = items | length == 1 %}
+  {% set steps = [('download', 'Download and check ' ~ ('it' if one else 'them')), ('install', 'Make ' ~ ('its' if one else 'their') ~ ' tables'), ('load', 'Turn ' ~ ('it' if one else 'them') ~ ' on')] %}
+  {% set now = {'download': 0, 'install': 1}.get(step, 2) %}
+  {% set percent = [15, 50, 80][now] %}
+  <div>
+    <h1>Installing {{ items[0].label if one else items | length ~ ' plugins' }}…</h1>
+    <p>Usually a few seconds. Then Sanjuro starts looking for your videos.</p>
+  </div>
+  <div class="welcome-bar" role="progressbar" aria-label="Installing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}"><i style="width: {{ percent }}%"></i></div>
+  <ol class="welcome-steps">
+    {% for key, label in steps %}{% set is = 'done' if loop.index0 < now else 'now' if loop.index0 == now else 'todo' %}<li class="is-{{ is }}"><span class="welcome-dot" aria-hidden="true">{% if is == 'done' %}✓{% endif %}</span><span>{{ label }}{% if is != 'todo' %}<span class="sr-only"> ({{ is }})</span>{% endif %}</span><span></span></li>{% endfor %}
+  </ol>
+{% endblock %}

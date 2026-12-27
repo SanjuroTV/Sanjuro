@@ -10,7 +10,8 @@ server is down.
 
 A file rewritten in place under the same name doesn't change its folder's time, so a full scan runs nightly at
 02:00 server time (`trigger='nightly'`). Watching needs one full scan to have recorded the folders; when none
-has, the watcher starts one. On a new server it waits for the first account: a scan would hold up restoring a backup.
+has, the watcher starts one. On a new server it waits for the first account, as a scan would hold up restoring a
+backup, and for the plugins chosen in the setup (`welcome.may_scan`).
 
 Settings, in `settings`: how often to look (`scan_watch`: off, 5, 15 or 60 minutes) and the nightly scan
 (`scan_nightly`). Read in one statement by primary key `IN (...)`. The last look is in `scan_watch_status`.
@@ -21,12 +22,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from flask import current_app
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import background
+from .. import background, welcome
 from ..db import engine, write_transaction
-from ..models import MediaFolder, Setting, User, utcnow
+from ..models import MediaFolder, Setting, utcnow
 from ..settings import set_setting
 from . import scanning
 from .scan import FULL_SCAN_AT, walk_folders
@@ -52,7 +53,7 @@ OFF_WAIT_S = 15 * 60
 # How soon to try again when a full scan was due but another scan was running.
 RETRY_S = 5 * 60
 START_DELAY_S = 90
-# How soon to look again whether a new server has been set up (making the first account wakes the watcher too).
+# How soon to look again whether a new server has been set up (the setup starts the first scan itself).
 SETUP_WAIT_S = 60
 
 
@@ -197,16 +198,15 @@ def full_scan(app, now):
 
 
 def _set_up():
-    """Whether the server has an account: `max(users.id)`, one seek."""
     with Session(engine()) as read:
-        return read.scalar(select(func.max(User.id))) is not None
+        return welcome.may_scan(read)
 
 
 def turn(app, now=None):
     """One turn: start what's due. Returns `(what happened, seconds to wait)`."""
     now = now or datetime.now().astimezone()
     if not _set_up():
-        return "waiting for the first account", SETUP_WAIT_S
+        return "waiting for the setup", SETUP_WAIT_S
     config = read()
     if config.interval is None and not config.nightly:
         return "off", OFF_WAIT_S

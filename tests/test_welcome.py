@@ -24,6 +24,7 @@ from sanjuro.settings import SIGNUP_ENABLED, get_setting, set_setting
 from .conftest import PASSWORD, email_of, login, logout, new_client, revoke_from_role, signup
 from .library_helpers import add_video
 from .test_backup import FILES, make_backup, source  # noqa: F401  (`source` is a fixture)
+from .test_plugin_directory import URL, Published, listing
 from .test_scan import Probe, put
 
 ZIP = {"content_type": "multipart/form-data"}
@@ -39,8 +40,9 @@ def server(make_app, tmp_path):
             content.mkdir()
             for name in files:
                 put(content, name)
+        listed = {"OUTSIDE_TRANSPORT": Published(listing()), "PLUGIN_DIRECTORY": URL}  # it suggests nothing
         app = make_app(
-            CONTENT_DIR=str(content), LIBRARY_PROBE=Probe(), LIBRARY_THUMBNAILER=lambda *args: None, JOB_RUNNER="inline", **config
+            CONTENT_DIR=str(content), LIBRARY_PROBE=Probe(), LIBRARY_THUMBNAILER=lambda *args: None, JOB_RUNNER="inline", **(listed | config)
         )
         app.content = content
         return app
@@ -87,8 +89,14 @@ def set_up_new(app, mode="open"):
     client = app.test_client()
     assert goes(admin(client)) == "/welcome/next"
     assert goes(client.get("/welcome/next")) == "/welcome/accounts"
-    assert goes(client.post("/welcome/accounts", data={"mode": mode})) == "/welcome/ready"
+    assert goes(join(client, mode)) == "/welcome/ready"
     return client
+
+
+def join(client, mode="open"):
+    """Say who can join, and pass the plugins, of which there are none to suggest (tests/test_welcome_plugins.py has some)."""
+    assert goes(client.post("/welcome/accounts", data={"mode": mode})) == "/welcome/plugins"
+    return client.get("/welcome/plugins")
 
 
 # --- Nothing else until it's done
@@ -232,12 +240,12 @@ def test_a_new_library(server):
     assert re.search(r'value="open" checked', page) and not re.search(r'value="closed" checked', page)
     assert client.post("/welcome/accounts", data={"mode": "?"}).status_code == 400
     assert count(app, ScanRun.id) == 0
-    client.post("/welcome/accounts", data={"mode": "open"})
+    join(client)
     assert count(app, ScanRun.id) == 1 and count(app, Video.id) == 2
     page = text(client.get("/welcome/ready"))
     assert "You’re all set, maya" in page and "recommendations" in page and "Keep a backup" in page
     # Going back and on again doesn't scan again; nothing is left to show once it's left for Home.
-    client.post("/welcome/accounts", data={"mode": "open"})
+    join(client)
     assert count(app, ScanRun.id) == 1
     assert goes(client.post("/welcome/done")) == "/"
     for path in ("/welcome/next", "/welcome/accounts", "/welcome/ready", "/welcome/restored"):
@@ -274,7 +282,7 @@ def test_the_intro_follows_the_scan(server):
     admin(client)
     with app.app_context():
         runs.claim("scan", "busy", {"trigger": "watch", "counts": {"seen": 3, "added": 1200}})
-    client.post("/welcome/accounts", data={"mode": "open"})
+    join(client)
     assert count(app, ScanRun.id) == 1  # the watcher's goes on
     page = text(client.get("/welcome/ready"))
     assert "Finding your videos" in page and "1,203 files so far" in page
@@ -320,13 +328,20 @@ def test_a_scan_that_stopped_is_said(server):
     assert "didn’t finish looking" in page and "ffprobe isn’t installed" in page and "Look again" in page
 
 
-def test_the_watcher_waits_for_the_first_account(server):
+def test_the_watcher_waits_for_the_setup(server):
     app = server("Alien (1979).mp4")
     with app.app_context():
         assert watch.turn(app)[1] == watch.SETUP_WAIT_S
         assert get_db().scalar(select(ScanRun.id)) is None
         get_db().rollback()
-    signup(app.test_client(), "maya")
+    client = app.test_client()
+    admin(client)
+    with app.app_context():
+        # Background work couldn't load the plugins that are chosen next while it scans.
+        assert watch.turn(app)[1] == watch.SETUP_WAIT_S
+        assert get_db().scalar(select(ScanRun.id)) is None
+        get_db().rollback()
+    client.post("/welcome/done")
     with app.app_context():
         watch.turn(app)
         assert get_db().scalar(select(ScanRun.id)) is not None

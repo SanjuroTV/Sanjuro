@@ -15,7 +15,7 @@
 - `web`, `admin`: its pages (the queue, looking a video or series up, the settings); `backup`.
 """
 
-from ...plugin_api import Action, BackupSection, Change, Component, Event, NavItem, Part, Plugin, Queue, Read, Scan, Slot, Walk
+from ...plugin_api import Action, BackupSection, Change, Component, Event, NavItem, Part, Plugin, Queue, Read, Scan, Slot, Walk, Write
 from . import models  # noqa: F401  (its tables, for the metadata)
 
 NAME = "lookups"
@@ -145,6 +145,11 @@ PLUGIN = Plugin(
     label="Lookups",
     version="1",
     description="Fills in what videos are, from OMDb and TVmaze.",
+    in_short={
+        "online": "Asks OMDb and TVmaze about your titles, and downloads posters.",
+        "details": "Fills in what’s empty, such as the year, cast and poster.",
+    },
+    api="1.1",
     license="Apache-2.0",
     components=COMPONENTS,
     package=__name__,
@@ -157,6 +162,7 @@ PLUGIN = Plugin(
         Read("field_values", "the values videos have, to show what a lookup would fill"),
         Read("video_values", "which values each video has"),
     ),
+    writes=(Write("details", "to fill in what a match says, such as the year, cast and poster"),),
     scans=(
         Scan(
             "walk", "videos",

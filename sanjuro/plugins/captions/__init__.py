@@ -18,7 +18,7 @@ An auto-generated track is stored by the core (`plugin_api.subtitles.add_track`)
 
 from pathlib import Path
 
-from ...plugin_api import BackupSection, Change, Component, Event, NavItem, Plugin, Queue, Read, Scan, Slot, Walk, Weight
+from ...plugin_api import BackupSection, Change, Component, Event, NavItem, Plugin, Queue, Read, Scan, Slot, Walk, Weight, Write
 from . import models  # noqa: F401  (its tables, for the metadata)
 
 NAME = "captions"
@@ -164,6 +164,14 @@ PLUGIN = Plugin(
     label="Captions",
     version="1",
     description="Makes captions on this server for videos that have none in their spoken language.",
+    in_short={
+        "online": "Downloads its speech models once, about 230 MB.",
+        "details": "The spoken language, when someone sets it.",
+        "subtitles": "The captions it makes, marked as auto-generated.",
+        "files": "Listens to their sound, to write the captions.",
+        "programs": "ffmpeg, and its own at low priority.",
+    },
+    api="1.1",
     license="Apache-2.0",
     components=COMPONENTS,
     package=__name__,
@@ -172,6 +180,10 @@ PLUGIN = Plugin(
         Read("videos", "each video's file, kind, spoken language and series, and its place in a series"),
         Read("media_files", "each video's file, what's in it and its fingerprint"),
         Read("series", "each series' spoken language, and when it was last watched"),
+    ),
+    writes=(
+        Write("details", "the spoken language someone sets in its fields"),
+        Write("subtitles", "the captions it makes, marked as auto-generated"),
     ),
     scans=(
         Scan(

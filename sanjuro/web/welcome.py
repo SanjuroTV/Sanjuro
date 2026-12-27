@@ -8,17 +8,19 @@ there still are no accounts (`max(users.id)`, one seek); starting the restore ch
 An uploaded backup is known to the browser that sent it alone, by its session.
 
 After it, for an admin (who signs in here when need be) while `sanjuro.welcome` says something is left to show: who can
-join and the intro, or how the restore went. **Go to Home** ends it. Both follow the first scan, which finds the videos (a restore made every file a missing one).
+join, the plugins the directory suggests, and the intro; or how the restore went. **Go to Home** ends it. Both follow the
+first scan, which finds the videos (a restore made every file a missing one). A new library's starts once its plugins are settled.
 """
 
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import wraps
 
 from flask import abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import func, select
 
-from .. import welcome
+from .. import runs, welcome
 from ..auth.accounts import AccountError, AccountTaken, SignupClosed, authenticate, create_admin, has_users, name_for
 from ..auth.forms import LoginForm, SignupForm
 from ..auth.routes import signed_in
@@ -26,9 +28,9 @@ from ..backup import jobs
 from ..backup.restore import Backup, BackupError, PasswordNeeded, describe
 from ..db import get_db, write_transaction
 from ..extensions import limiter
-from ..library import scanning, watch
-from ..models import LibraryStats, MediaFile
-from ..plugin_host import directory, registry, restoring, state as plugin_state
+from ..library import scanning
+from ..models import LibraryStats, MediaFile, PluginRun, utcnow
+from ..plugin_host import directory, fetching, lifecycle, manifest, registry, reload, restoring, state as plugin_state
 from ..settings import SIGNUP_ENABLED, set_setting, signup_enabled
 from .common import superuser_required, welcome_bp
 
@@ -36,6 +38,7 @@ MAX_PASSWORD = 1024
 UPLOAD = "welcome_upload"
 RUN = "welcome_run"
 GONE = "That upload is gone. Add the backup again."
+CHANGED = "The list of plugins has changed since this page was opened. Look at what they can do now, then approve it."
 
 
 # --- Before the first account -----------------------------------------------------------------------------------
@@ -78,7 +81,6 @@ def account():
         except AccountError as why:
             form.email.errors.append(str(why))
         else:
-            watch.wake()  # it waits for the first account
             return signed_in(user, url_for("welcome.after"))
     return render_template("welcome/account.html", form=form)
 
@@ -284,7 +286,9 @@ def after():
     found = welcome.pending(get_db())
     if found is None:
         return redirect(url_for("browse.home"))
-    return redirect(url_for("welcome.recap" if found["kind"] == welcome.RESTORE else "welcome.joining"))
+    if found["kind"] == welcome.RESTORE:
+        return redirect(url_for("welcome.recap"))
+    return redirect(url_for("welcome.features" if found.get("settled") or found.get("plugins") else "welcome.joining"))
 
 
 @welcome_bp.route("/welcome/accounts", methods=["GET", "POST"])
@@ -301,17 +305,143 @@ def joining():
         db.rollback()
         with write_transaction() as db:
             set_setting(db, SIGNUP_ENABLED, "true" if mode == "open" else "false")
-        if scanning.last_run() is None:
-            _scan()  # unless the watcher, which the first account woke, has started it
-        return redirect(url_for("welcome.intro"))
+        return redirect(url_for("welcome.features"))
+    directory.ask_if_old(db)  # so the list is here by the next page
     return render_template("welcome/accounts.html", open=signup_enabled(db))
+
+
+# How long the page waits for the server to have loaded the plugins before the setup goes on without.
+LOADING_FOR = timedelta(minutes=2)
+
+
+def _choosing(view):
+    """Only while a new library's plugins aren't settled."""
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        found = _pending(welcome.NEW)
+        if found is None or found.get("settled"):
+            return redirect(url_for("browse.home" if found is None else "welcome.intro"))
+        return view(found, *args, **kwargs)
+
+    return superuser_required(wrapped)
+
+
+def _settled():
+    """The plugins are here, or won't be: find the videos, and go on."""
+    get_db().rollback()
+    with write_transaction() as db:
+        welcome.note(db, settled=True)
+    if scanning.last_run() is None:
+        _scan()
+    return redirect(url_for("welcome.intro"))
+
+
+@welcome_bp.get("/welcome/plugins")
+@_choosing
+def features(found):
+    """The plugins the directory suggests to a new server (its `suggested.json`), to choose from; then how installing them goes.
+    With none to suggest the setup goes on. `?plugin=`: the ones ticked before, coming **Back**."""
+    if found.get("plugins") is not None and "plugin" not in request.args:
+        shown = _installing(found["plugins"])
+        if shown is not None:
+            return shown
+    directory.ask_if_old(get_db())
+    copy = directory.copy()
+    if copy is None:
+        return render_template("welcome/features_list.html", asking=directory.asking(), problem=directory.problem())
+    offered = fetching.suggested(copy)
+    if not offered:
+        return _settled()
+    before = request.args.getlist("plugin")
+    ticked = {p.name for p, on in offered if (p.name in before if "plugin" in request.args else on)}
+    return render_template("welcome/features.html", offered=[p for p, _on in offered], ticked=ticked)
+
+
+def _installing(run_id):
+    """How far the run is, or what it couldn't install; the setup goes on once every process has loaded the plugins. Two seeks."""
+    run = get_db().get(PluginRun, run_id)
+    if run is None:
+        return None
+    done = [item for item in run.items if run.state == "finished" and not item["error"]]
+    failed = [item for item in run.items if item not in done]
+    if run.active:
+        return render_template("welcome/features_progress.html", items=run.items, step=run.step)
+    if done and run.step == "restart":
+        return render_template("welcome/features_failed.html", done=done, failed=failed, error=run.error, restart=True)
+    if done and not reload.everywhere({item["name"]: item["version"] for item in done}) and utcnow() - run.finished_at < LOADING_FOR:
+        return render_template("welcome/features_progress.html", items=done, step="load")
+    if failed:
+        return render_template("welcome/features_failed.html", done=done, failed=failed, error=run.error, restart=False)
+    return _settled()
+
+
+@welcome_bp.get("/welcome/plugins/approve")
+@_choosing
+def approve(found, error=None, status=200):
+    """What the ticked ones can do. With none ticked, the setup goes on."""
+    wanted = {value.partition(":")[0] for value in request.values.getlist("plugin")}
+    if not wanted:
+        return _settled()
+    chosen = [
+        {
+            "name": p.name, "label": p.label, "sha256": p.usable.sha256, "in_short": manifest.in_short(p.usable.said),
+            "uses": [(item["group"], item["text"]) for item in p.usable.said["access"]],
+        }
+        for p, _on in fetching.suggested(directory.copy()) if p.name in wanted
+    ]  # fmt: skip
+    if not chosen:
+        return redirect(url_for("welcome.features"))
+    return render_template("welcome/features_approve.html", chosen=chosen, error=error), status
+
+
+@welcome_bp.post("/welcome/plugins/install")
+@_choosing
+def install_features(found):
+    """Install those whose uses were shown (`plugin`: `name:SHA-256`)."""
+    wanted = dict(value.partition(":")[::2] for value in request.form.getlist("plugin"))
+    offered = {p.name for p, _on in fetching.suggested(directory.copy())}
+    get_db().rollback()
+    try:
+        if not wanted or not wanted.keys() <= offered:
+            raise lifecycle.PluginError(CHANGED)
+        run_id = fetching.start(wanted, user_id=g.user.id)
+    except lifecycle.PluginError:
+        return approve(error=CHANGED, status=409)
+    except runs.Busy:  # pressed twice: its page shows the first
+        run_id = runs.active_id(get_db(), PluginRun)
+        get_db().rollback()
+    if run_id is not None:
+        with write_transaction() as db:
+            welcome.note(db, plugins=run_id)
+    return redirect(url_for("welcome.features"))
+
+
+@welcome_bp.post("/welcome/plugins/ask")
+@limiter.limit("30 per minute")
+@_choosing
+def ask_for_features(found):
+    """Ask for the list again."""
+    get_db().rollback()
+    directory.refresh()  # the page says how it went
+    return redirect(url_for("welcome.features"))
+
+
+@welcome_bp.post("/welcome/plugins/skip")
+@_choosing
+def skip_features(found):
+    """Go on without them, or without those that failed."""
+    if runs.active_id(get_db(), PluginRun) is not None:  # from an older page
+        return redirect(url_for("welcome.features"))
+    return _settled()
 
 
 @welcome_bp.get("/welcome/ready")
 @superuser_required
 def intro():
-    if _pending(welcome.NEW) is None:
-        return redirect(url_for("browse.home"))
+    found = _pending(welcome.NEW)
+    if found is None or not found.get("settled"):
+        return redirect(url_for("browse.home" if found is None else "welcome.features"))
     return render_template("welcome/intro.html", files=first_scan(get_db()), profile=g.profile, remade=_remade(_plugins_on()))
 
 

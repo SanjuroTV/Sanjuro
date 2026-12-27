@@ -65,6 +65,8 @@ PLUGIN = Plugin(
     version="1",
     description="Corrects mistakes in a file’s header as Sanjuro sends it, without changing the file: a picture "
     "shown at the wrong shape, for a start.",
+    in_short={"files": "Only their headers, to correct them as they’re sent. The files aren’t changed."},
+    api="1.1",
     license="Apache-2.0",
     package=__name__,
     tables=("touchup_fixes", "touchup_headers"),

@@ -24,6 +24,11 @@ from sqlalchemy import event
 from ..migrate import version_table
 from .manifest import NEVER, NEVER_TABLES
 
+
+class AccessDenied(RuntimeError):
+    """A plugin asked for something its manifest doesn't name."""
+
+
 _scope = ContextVar("plugin_scope", default=None)
 _held = threading.local()
 
@@ -54,13 +59,15 @@ LOOKING_PRAGMAS = {"table_info", "table_xinfo", "index_list", "index_info", "ind
 class Policy:
     """What one plugin may touch: its own tables, and `reads` ({table: set of columns, or None for all})."""
 
-    def __init__(self, name, tables, reads, *, migrations=False, programs=(), media=False):
+    def __init__(self, name, tables, reads, *, migrations=False, programs=(), media=False, writes=()):
         self.name = name
         self.tables = set(tables)
         self.reads = {t: c for t, c in reads.items() if t not in NEVER_TABLES}
         self.migrations = migrations
         self.programs = set(programs)
         self.media = media
+        # What of the library it may change (`Write.what`), through `plugin_api.library` and `plugin_api.subtitles`.
+        self.writes = set(writes)
         # The columns its tables' foreign keys point at: SQLite reads them to check a row it writes.
         self.keys = _referenced(self.tables)
         # The last few things refused, for the log and the tests.
@@ -70,7 +77,7 @@ class Policy:
     def for_plugin(cls, plugin):
         """Its policy: what its manifest says it uses, all approved when it was installed."""
         reads = {read.table: set(read.columns) if read.columns else None for read in plugin.reads}
-        return cls(plugin.name, plugin.tables, reads, programs=plugin.programs, media=bool(plugin.media))
+        return cls(plugin.name, plugin.tables, reads, programs=plugin.programs, media=bool(plugin.media), writes=[w.what for w in plugin.writes])
 
     @classmethod
     def for_migrations(cls, plugin):
@@ -192,3 +199,23 @@ def core_api(fn):
 
     run.core_api = True
     return run
+
+
+def core_write(what):
+    """`core_api` for a function that changes the library: a plugin may call it when its manifest says it changes `what`
+    (`manifest.WRITES`)."""
+
+    def register(fn):
+        as_core = core_api(fn)
+
+        @wraps(fn)
+        def run(*args, **kwargs):
+            policy = _scope.get()
+            if policy is not None and what not in policy.writes:
+                raise AccessDenied(f"{policy.name} doesn't say it changes {what} (`Plugin.writes`).")
+            return as_core(*args, **kwargs)
+
+        run.core_api = True
+        return run
+
+    return register

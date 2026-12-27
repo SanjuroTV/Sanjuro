@@ -171,6 +171,7 @@ OPEN_BEFORE_AN_ACCOUNT = {
 }  # fmt: skip
 OPEN_UNTIL_SET_UP = {
     "static", "api.server", "auth.logout", "welcome.progress", "welcome.sign_in", "welcome.after", "welcome.joining",
+    "welcome.features", "welcome.approve", "welcome.install_features", "welcome.ask_for_features", "welcome.skip_features",
     "welcome.intro", "welcome.recap", "welcome.look_again", "welcome.done",
 }  # fmt: skip
 

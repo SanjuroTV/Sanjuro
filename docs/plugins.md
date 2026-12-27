@@ -66,6 +66,8 @@ plugin to it.
 |---|---|
 | `tables` | Its own tables. Its migrations make them; it reads and writes them. |
 | `reads` | `Read(table, why, columns=())`: core tables (or columns) it reads. Never passwords, sessions, API tokens, `settings` or `plugins`. |
+| `writes` | `Write(what, why)`: what of the library it changes, through `plugin_api`: `details` (videos’ and series’ titles, descriptions, fields, posters and spoken language: `set_spoken_language`, `change_video`, `change_series`, `store_poster`, `remove_art`) or `subtitles` (`add_track`, `remove_track`). Without it those raise `AccessDenied`. From plugin API 1.1. |
+| `in_short` | `{kind: line}`: a line, up to 200 characters, for each notable thing it does, shown before it’s installed on a new server. The kinds are `online` (it has `hosts`), `details` and `subtitles` (`writes`), `watching` (it reads what people watch), `people` (it reads accounts or profiles), `files` (`media`) and `programs` (`programs`, `children`). Sanjuro shows every kind it uses, under its own heading; one without a line gets the approval list’s words. Not access: changing it doesn’t need approving again. |
 | `scans` | `Scan(id, table, why, approved)`: a table scan the maintainer approved, in background work only. |
 | `events` | `Event(name, handler, why)`: `videos.added`, `videos.copied` (`video_id`, `source_id`: the video was given a copy of the other's metadata, so copy what the plugin keeps about it), `progress.saved`, `my_list.added`, `featured.built`, `videos.picture_changed` (`video_ids`: how their pictures are shown changed, `picture_changed` below). `handler(ctx, db, **data)` runs inside the core's write, in a SAVEPOINT. |
 | `changes` | `Change(before, after, why)`: when the core changes videos' details (edit pages, lookups, restores). `before(ctx, db, videos)` runs first; `after(ctx, db, videos, before, form)` once the change is made, with the edit page's form when there is one. |
@@ -118,7 +120,8 @@ plugin to it.
   `files_of_videos` and `file_entry` (how it names a file) and `videos_of_entries` (the videos here such entries
   are about), and whose profiles are (`owners_of`, `local_profile`, as the
   core's backup names people); and the core's writes:
-  `set_spoken_language`, `change_video`, `change_series`, `store_poster` (then `remove_art` once committed). The
+  `set_spoken_language`, `change_video`, `change_series`, `store_poster` (then `remove_art` once committed), for a plugin
+  whose manifest says it changes `details` (`writes`). The
   writes let other plugins take part (`changing`), but not the one making them. `display_shapes` (what plugins'
   `display_shape` say), `picture_shape` (the shape a file's probe says), and `picture_changed(db, video_ids)`, to say
   that how videos' pictures are shown changed: their stills are drawn again and plugins hear

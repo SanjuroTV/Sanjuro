@@ -129,7 +129,7 @@ def test_uninstalling_never_drops_a_core_table(site):  # noqa: F811
         (SystemExit(3), state.FAILED, "SystemExit: 3"),
         ("not a plugin", state.FAILED, "isn’t a plugin named broken"),
         (_plugin("another"), state.FAILED, "isn’t a plugin named broken"),
-        (_plugin("broken", api="99.0"), state.INCOMPATIBLE, "needs plugin API 99.0, and this server has 1.0"),
+        (_plugin("broken", api="99.0"), state.INCOMPATIBLE, "needs plugin API 99.0, and this server has 1.1"),
         (_plugin("broken", tables=("videos",)), state.FAILED, "Its table videos is already Sanjuro’s"),
         (_plugin("broken", tables=("example_notes",)), state.FAILED, "Its table example_notes is already example’s"),
         (_plugin("broken", scripts=("js/none.js",)), state.FAILED, "isn't a .js file"),

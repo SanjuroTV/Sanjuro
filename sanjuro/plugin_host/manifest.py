@@ -25,6 +25,20 @@ class Read:
     columns: tuple = ()
 
 
+# What of the library a plugin may change, through the core: {what: the install dialog's words}. "details" are videos' and
+# series' (titles, descriptions, fields, posters, spoken language).
+WRITES = {"details": "Changes videos’ and series’ details", "subtitles": "Adds and removes subtitle tracks"}
+
+
+@dataclass(frozen=True)
+class Write:
+    """Something of the library the plugin changes (`WRITES`), through `plugin_api.library` or `plugin_api.subtitles`,
+    which refuse one that doesn't say so."""
+
+    what: str
+    why: str
+
+
 @dataclass(frozen=True)
 class Scan:
     """A table scan the maintainer approved, in background work only, with the date (`.cursor/rules`, database
@@ -200,6 +214,9 @@ class Plugin:
     label: str
     version: str
     description: str
+    # A line for each notable thing it does, {kind: words} (`IN_SHORT`), for the short list shown before it's installed on
+    # a new server. Which kinds are shown is up to what it uses, not to this; one without a line gets the access's own words.
+    in_short: dict = field(default_factory=dict)
     # The lowest plugin API it works with, as major.minor (`sanjuro.plugin_api.API_VERSION`).
     api: str = "1.0"
     # Its own tables: it reads and writes them, and its migrations make them.
@@ -207,6 +224,8 @@ class Plugin:
     # Tables an earlier version kept, which its migrations may still read and drop (and make again going down).
     dropped: tuple = ()
     reads: tuple = ()
+    # What of the library it changes (`Write`).
+    writes: tuple = ()
     scans: tuple = ()
     events: tuple = ()
     services: tuple = ()
@@ -298,6 +317,7 @@ class Plugin:
         for read in self.reads:
             what = f"{', '.join(read.columns)} of {read.table}" if read.columns else f"the library’s {read.table.replace('_', ' ')}"
             items.append(AccessItem(":".join(["read", read.table, *sorted(read.columns)]), "data", f"Reads {what}: {read.why}"))
+        items += [AccessItem(f"write:{w.what}", "data", f"{WRITES[w.what]}: {w.why}") for w in self.writes]
         items += [AccessItem(f"scan:{s.id}", "data", f"Reads every row of {s.table}, in the background: {s.why}") for s in self.scans]
         items += [AccessItem(f"event:{e.name}", "background", f"Acts when {EVENT_TEXT.get(e.name, e.name)}: {e.why}") for e in self.events]
         if self.changes is not None:
@@ -326,6 +346,35 @@ class Plugin:
     def access_hash(self):
         """Changes when a version needs more (or different) access, which a plugin added later asks for again."""
         return hashlib.sha256("\n".join(sorted(i.key for i in self.access())).encode()).hexdigest()[:16]
+
+
+# What someone about to install a plugin should know first, in this order: (kind, words, whether a key of its access
+# (`Plugin.access`) is of that kind). The words are Sanjuro's, so a plugin can't leave one out or soften it.
+_WATCHED = {"watch_progress", "series_resume_points", "set_resume_points"}
+_PEOPLE = {"users", "profiles", "profile_prefs"}
+IN_SHORT = (
+    ("online", "Goes online", lambda key: key.startswith("host:")),
+    ("details", "Changes your videos’ details", lambda key: key == "write:details"),
+    ("subtitles", "Adds subtitles to your videos", lambda key: key == "write:subtitles"),
+    ("watching", "Reads what people watch", lambda key: _table_read(key) in _WATCHED),
+    ("people", "Reads people’s accounts and profiles", lambda key: _table_read(key) in _PEOPLE),
+    ("files", "Reads your video files", lambda key: key == "media"),
+    ("programs", "Runs other programs", lambda key: key.startswith(("program:", "child:"))),
+)
+
+
+def _table_read(key):
+    return key.split(":")[1] if key.startswith("read:") else None
+
+
+def in_short(said):
+    """The notable part of what a plugin uses, from its `plugin.json`: `[(kind, Sanjuro's words, its own line)]`."""
+    words, found = said.get("in_short") or {}, []
+    for kind, title, is_one in IN_SHORT:
+        of_it = [item["text"] for item in said["access"] if is_one(item["key"])]
+        if of_it:
+            found.append((kind, title, words.get(kind) or "; ".join(of_it)))
+    return found
 
 
 def queue_text(queue):

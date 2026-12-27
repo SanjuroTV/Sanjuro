@@ -21,11 +21,11 @@ and loads on the same major with that minor or a later one.
 
 from ..background import Service, still_working
 from ..plugin_host.context import AccessDenied, PluginContext, context, fetch, run_child, run_tool
-from ..plugin_host.manifest import Action, BackupSection, Change, Component, Event, NavItem, Plugin, Read, Row, Scan, Shelf, Slot
+from ..plugin_host.manifest import Action, BackupSection, Change, Component, Event, NavItem, Plugin, Read, Row, Scan, Shelf, Slot, Write
 from ..prefs import Pref
 from ..queues import Part, Queue, Reason, Walk, Weight
 
-API_VERSION = "1.0"
+API_VERSION = "1.1"
 
 __all__ = [
     "API_VERSION",
@@ -50,6 +50,7 @@ __all__ = [
     "Slot",
     "Walk",
     "Weight",
+    "Write",
     "context",
     "fetch",
     "run_child",

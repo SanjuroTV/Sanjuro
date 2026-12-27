@@ -1,0 +1,22 @@
+{#- A new library's plugins while the list of them isn't here: it's being asked for, or it can't be had. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_parts.html" import head, link_button %}
+{% block title %}Add some features{% endblock %}
+{% block styles %}{{ super() }}{% if asking %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+
+{% block card %}
+  {% if asking %}
+    <div role="status">
+      <h1>Add some features?</h1>
+      <p>Getting the list of plugins. This takes a few seconds.</p>
+    </div>
+    <div class="welcome-bar is-busy" aria-hidden="true"><i></i></div>
+    {{ link_button(url_for('welcome.skip_features'), 'Skip for now') }}
+  {% else %}
+    {% call head('warn', 'Can’t get the list of plugins') %}{{ problem or 'This server doesn’t have it yet.' }}{% if 'reached' in problem %} Is this server connected to the internet?{% endif %}{% endcall %}
+    <p>Sanjuro works without plugins, and you can add them later in <b>Library → Plugins</b>.</p>
+    <form method="post" action="{{ url_for('welcome.ask_for_features') }}">{{ csrf() }}<button type="submit">Try again</button></form>
+    {{ link_button(url_for('welcome.skip_features'), 'Continue without plugins') }}
+  {% endif %}
+{% endblock %}

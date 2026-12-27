@@ -95,7 +95,7 @@ def browse_plugins():
 @superuser_required
 def install_listed(name):
     try:
-        run_id = fetching.start(name, request.form.get("sha256", ""), user_id=g.user.id)
+        run_id = fetching.start({name: request.form.get("sha256", "")}, user_id=g.user.id)
     except (lifecycle.PluginError, runs.Busy) as error:
         flash(str(error))
         return redirect(url_for("admin.browse_plugins"))

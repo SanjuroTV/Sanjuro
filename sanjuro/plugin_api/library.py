@@ -12,7 +12,7 @@ from ..fold import fold
 from ..library import art, genres, loaders, meta, subtitles
 from ..library.probe import run_tool
 from ..plugin_host import access
-from ..plugin_host.access import core_api
+from ..plugin_host.access import core_api, core_write
 
 __all__ = [
     "KIND_FIELD", "LANGUAGE_CHOICES", "LANGUAGE_CODES", "NO_SPEECH", "art_token", "change_series", "change_video",
@@ -161,7 +161,7 @@ def local_profile(db, owner):
     return found[1] if found is not None else None
 
 
-@core_api
+@core_write("details")
 def set_spoken_language(db, owner, code):
     """Set a video's or a series' spoken language (`videos.spoken_language`, `series.spoken_language`): an ISO 639-1
     code, `NO_SPEECH`, or None for "as it would be anyway". Anything else is refused with ValueError."""
@@ -184,7 +184,7 @@ def change_video(db, video, changes, *, source, spoken_language=None):
     return _change_video(db, video, changes, source, spoken_language, _caller())
 
 
-@core_api
+@core_write("details")
 def _change_video(db, video, changes, source, spoken_language, caller):
     from .. import plugin_host
 
@@ -203,7 +203,7 @@ def change_series(db, series, *, description=None, spoken_language=None):
     return _change_series(db, series, description, spoken_language, _caller())
 
 
-@core_api
+@core_write("details")
 def _change_series(db, series, description, spoken_language, caller):
     from sqlalchemy import select
 
@@ -231,7 +231,7 @@ def resolve_genres(db, terms):
     return genres.resolve(db, terms)
 
 
-@core_api
+@core_write("details")
 def store_poster(db, owner, image):
     """A poster image (bytes) cropped to the library's poster shape and set on a video or a series. Returns
     `(written, old)`: whether it was, and the value it replaced, whose files go once the change commits
@@ -262,6 +262,7 @@ def store_poster(db, owner, image):
     return True, old
 
 
+@core_write("details")
 def remove_art(values):
     """Delete the files of images a committed change replaced (`store_poster`'s `old`)."""
     for value in values:

@@ -21,6 +21,7 @@ from ..models import PluginRun
 from . import directory, installer, lifecycle, packages, registry, reload, state
 
 DOWNLOAD_S = 600
+MAX_SUGGESTED = 6
 BUSY = "Another plugin is being installed. Try again when it’s done."
 CHANGED = "The list has changed since this page was opened. Look at what the plugin uses now, and install it again."
 CHANGED_UPDATE = "What there is to update has changed since this page was opened. Look at it again."
@@ -69,21 +70,36 @@ def updates():
     return sorted(filter(None, found), key=lambda u: (u.label.casefold(), u.name))
 
 
+def suggested(copy):
+    """What the directory suggests to a new server, in its order: `[(Listed, whether it's ticked to begin with)]`. Sanjuro's own
+    only, that this server can use and doesn't have. The directory allows six (its `suggested.json`)."""
+    found = [(copy.directory.plugins[name], ticked) for name, ticked in copy.directory.suggested] if copy is not None else []
+    return [
+        (p, ticked) for p, ticked in found
+        if p.ours and p.usable is not None and state.status(p.name) == state.AVAILABLE and p.name not in registry.available()
+    ][:MAX_SUGGESTED]  # fmt: skip
+
+
 def can_install(name):
     """Whether the directory's version may be installed: it isn't installed yet, or its code is gone."""
     return state.status(name) in (state.AVAILABLE, state.MISSING)
 
 
-def start(name, sha256, *, user_id=None):
-    """Start installing the listed version with this SHA-256. Returns the run's id. Raises PluginError and `runs.Busy`."""
-    copy = directory.copy()
-    listed = copy.directory.plugins.get(name) if copy is not None else None
-    release = listed.usable if listed is not None else None
-    if release is None or release.sha256 != sha256:
+def start(wanted, *, user_id=None):
+    """Start installing listed plugins, `{name: the SHA-256 of the version that was shown}`. Returns the run's id. Raises
+    PluginError and `runs.Busy`."""
+    copy, chosen = directory.copy(), []
+    for name, sha256 in wanted.items():
+        listed = copy.directory.plugins.get(name) if copy is not None else None
+        release = listed.usable if listed is not None else None
+        if release is None or release.sha256 != sha256:
+            raise lifecycle.PluginError(CHANGED)
+        if not can_install(name):
+            raise lifecycle.PluginError(f"{state.label(name)} is already installed.")
+        chosen.append((name, listed.label, None, release))
+    if not chosen:
         raise lifecycle.PluginError(CHANGED)
-    if not can_install(name):
-        raise lifecycle.PluginError(f"{state.label(name)} is already installed.")
-    return _start([(name, listed.label, None, release)], user_id)
+    return _start(chosen, user_id)
 
 
 def start_updates(wanted, *, approved=False, user_id=None):

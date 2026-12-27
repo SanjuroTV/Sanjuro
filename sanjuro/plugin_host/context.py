@@ -16,10 +16,7 @@ from ..library.probe import run_tool as _run_tool
 from ..models import Setting
 from ..settings import set_setting
 from . import access, registry, state
-
-
-class AccessDenied(RuntimeError):
-    """A plugin asked for something its manifest doesn't name."""
+from .access import AccessDenied
 
 
 class Settings:

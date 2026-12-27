@@ -1,0 +1,20 @@
+{#- A new library's plugins: those the directory suggests. The ticked ones are looked at next (`features_approve.html`). -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import link_button %}
+{% block title %}Add some features{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>Add some features?</h1>
+    <p>They’re plugins made by SanjuroTV. There are more in <b>Library → Plugins</b>, where you can add or remove them any time.</p>
+  </div>
+  <form action="{{ url_for('welcome.approve') }}" class="welcome-features" id="features">
+    <ul>
+      {% for p in offered %}
+        <li><label class="welcome-plugin"><input type="checkbox" name="plugin" value="{{ p.name }}"{% if p.name in ticked %} checked{% endif %}><span><b>{{ p.label }}</b><span>{{ p.description }}</span></span></label></li>
+      {% endfor %}
+    </ul>
+    <button type="submit"><span class="is-some">Continue</span><span class="is-none">Continue without plugins</span></button>
+  </form>
+  {{ link_button(url_for('welcome.skip_features'), 'Skip for now') }}
+{% endblock %}

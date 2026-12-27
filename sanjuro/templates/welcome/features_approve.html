@@ -1,0 +1,29 @@
+{#- What the plugins someone ticked can do, before they're installed: the notable part, and everything a tap away. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_plugins.html" import kind_icon, short_icon %}
+{% from "welcome/_parts.html" import error as say %}
+{% block title %}Before you install{% endblock %}
+
+{% block card %}
+  <div>
+    <h1>Before you install</h1>
+    <p>What {{ 'this plugin' if chosen | length == 1 else 'these ' ~ {2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six'}[chosen | length] ~ ' plugins' }} can do on your server.</p>
+  </div>
+  {{ say(error) }}
+  <form method="post" action="{{ url_for('welcome.install_features') }}">
+    {{ csrf() }}
+    <div class="welcome-can">
+      {% for p in chosen %}
+        <section aria-labelledby="can-{{ p.name }}">
+          <h2 id="can-{{ p.name }}">{{ p.label }}</h2>
+          <input type="hidden" name="plugin" value="{{ p.name }}:{{ p.sha256 }}">
+          {% if p.in_short %}<ul>{% for kind, title, line in p.in_short %}<li>{{ short_icon(kind) }}<span><b>{{ title }}</b><span>{{ line }}</span></span></li>{% endfor %}</ul>{% else %}<p class="hint">It keeps to its own data and pages.</p>{% endif %}
+          <details><summary>Everything it uses</summary><ul>{% for group, line in p.uses %}<li>{{ kind_icon(group) }}<span>{{ line }}</span></li>{% endfor %}</ul></details>
+        </section>
+      {% endfor %}
+    </div>
+    <button type="submit">Approve and install{% if chosen | length > 1 %} {{ chosen | length }}{% endif %}</button>
+  </form>
+  <a class="is-link" href="{{ url_for('welcome.features', plugin=chosen | map(attribute='name') | list) }}">Back</a>
+{% endblock %}

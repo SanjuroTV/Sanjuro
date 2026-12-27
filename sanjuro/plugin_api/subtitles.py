@@ -14,11 +14,11 @@ from ..library.subtitles import (
     track_info as _track_info,
     tracks_for as _tracks_for,
 )
-from ..plugin_host.access import core_api
+from ..plugin_host.access import core_api, core_write
 
 # These read and write the catalog, so they run in the core's scope whatever scope calls them.
-add_track = core_api(_add_track)
-remove_track = core_api(_remove_track)
+add_track = core_write("subtitles")(_add_track)
+remove_track = core_write("subtitles")(_remove_track)
 track_info = core_api(_track_info)
 tracks_for = core_api(_tracks_for)
 rows_for_many = core_api(_rows_for_many)

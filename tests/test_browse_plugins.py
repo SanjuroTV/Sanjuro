@@ -203,7 +203,7 @@ def test_one_at_a_time_and_not_during_a_restore(web):
             runs.end(db.get(PluginRun, run_id), "finished")
             db.add(BackupRun(kind="restore", state="running", active=1, started_at=utcnow(), heartbeat_at=utcnow()))
         with pytest.raises(runs.Busy, match="being restored"):
-            fetching.start("parcel", web.sha)
+            fetching.start({"parcel": web.sha})
 
 
 def test_the_page_follows_the_server_loading_it(web):

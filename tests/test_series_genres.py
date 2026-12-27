@@ -123,7 +123,7 @@ def test_a_change_a_plugin_asks_for_keeps_them(site):  # noqa: F811
     with site.app_context():
         with write_transaction() as db:
             video_id = episode(db, "Probe", 1).id
-        policy = access.Policy("probe", [], {"videos": None, "media_files": None})
+        policy = access.Policy("probe", [], {"videos": None, "media_files": None}, writes=["details"])
         with access.scope(policy), write_transaction() as db:
             plugin_library.change_video(db, db.get(Video, video_id), {"genre": ["Drama"]}, source="lookup:probe")
         assert not policy.refused, list(policy.refused)

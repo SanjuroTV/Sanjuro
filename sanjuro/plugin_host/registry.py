@@ -23,7 +23,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 
 from ..models import Base
 from . import packages
-from .manifest import Plugin, api_of
+from .manifest import WRITES, Plugin, api_of
 
 log = logging.getLogger(__name__)
 # The core's own tables, before any plugin adds its own to the same `Base`.
@@ -147,6 +147,8 @@ def _fault(name, plugin, taken):
         return Fault("Its name can’t be used in an address.")
     if why := api_fault(plugin.api):
         return Fault(why, api=True)
+    if unknown := [w.what for w in plugin.writes if w.what not in WRITES]:
+        return Fault(f"It says it changes {unknown[0]}, which a plugin can’t.")
     for table in plugin.tables:
         owner = "Sanjuro" if table in CORE_TABLES or table.startswith("alembic_version") else taken.get(table)
         if owner:

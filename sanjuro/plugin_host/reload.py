@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .. import background, channel, runs
 from ..db import engine
 from ..models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun
+from . import registry
 
 # How often it looks whether what it waits for has ended: a seek on each table's `active` index.
 POLL_S = 3.0
@@ -34,6 +35,23 @@ def reload():
         return _background() and web
     apart = current_app.config.get("BACKGROUND_APART")
     return web and (not apart or _told(channel.ask))
+
+
+def everywhere(versions):
+    """Whether the web server (this process) and background work have both loaded these plugins, `{name: version}`. Until
+    background work has, a scan would hold it up: it waits for one to end."""
+    if any(_loaded().get(name) != version for name, version in versions.items()):
+        return False
+    try:
+        there = channel.ask("loaded")
+    except channel.Unavailable:  # it's being started again
+        return False
+    return all(there.get(name) == version for name, version in versions.items())
+
+
+@channel.handles("loaded")
+def _loaded():
+    return {name: plugin.version for name, plugin in registry.available().items()}
 
 
 def _told(ask):

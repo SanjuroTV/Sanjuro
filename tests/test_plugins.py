@@ -204,6 +204,43 @@ def test_migrations_are_confined_to_the_plugins_tables(site):
                 conn.rollback()
 
 
+def test_a_plugin_changes_the_library_only_when_it_says_so(site):
+    from sanjuro.plugin_api import AccessDenied, Write, library, subtitles
+
+    plugin = registry.available()["example"]
+    assert not plugin.writes
+    calls = {
+        "details": [
+            lambda: library.change_video(None, None, {}, source="x"), lambda: library.change_series(None, None),
+            lambda: library.set_spoken_language(None, None, "en"), lambda: library.store_poster(None, None, None), lambda: library.remove_art([]),
+        ],
+        "subtitles": [lambda: subtitles.add_track(None), lambda: subtitles.remove_track(None)],
+    }  # fmt: skip
+    with site.app_context():
+        for what, asked in calls.items():
+            for call in asked:
+                with access.scope(access.Policy.for_plugin(plugin)), pytest.raises(AccessDenied, match=what):
+                    call()
+        told = replace(plugin, writes=(Write("details", "to tidy titles"),))
+        with access.scope(access.Policy.for_plugin(told)):
+            library.remove_art([])
+            with pytest.raises(AccessDenied):
+                subtitles.remove_track(None)
+        library.remove_art([])  # the core's own
+    assert "Changes videos’ and series’ details: to tidy titles" in [i.text for i in told.access()]
+    assert told.access_hash() != plugin.access_hash()  # approved again
+    assert "can’t" in registry._fault("example", replace(plugin, writes=(Write("users", "no"),)), {}).why
+
+
+def test_each_plugins_short_list_is_in_its_own_words():
+    from sanjuro.plugin_host import manifest, packages
+
+    for plugin in registry.available().values():
+        if plugin.name != "example":
+            said = packages.check_description(packages.describe(plugin))
+            assert {kind for kind, _title, _line in manifest.in_short(said)} == set(plugin.in_short), plugin.name
+
+
 # Installing, turning off, uninstalling
 
 

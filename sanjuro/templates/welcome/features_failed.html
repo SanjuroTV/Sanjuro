@@ -1,0 +1,27 @@
+{#- Some of a new library's plugins weren't installed, or the server has to be restarted by hand to load them. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import head, link_button %}
+{% from "_macros.html" import csrf %}
+{% block title %}Plugins{% endblock %}
+
+{% macro on_with(button) -%}
+  <form method="post" action="{{ url_for('welcome.skip_features') }}">{{ csrf() }}<button type="submit">{{ button }}</button></form>
+{%- endmacro %}
+
+{% block card %}
+  {% set labels = done | map(attribute='label') | join(', ') %}
+  {% if failed %}
+    {% set one = failed | length == 1 %}
+    {% call head('warn', (failed[0].label ~ ' wasn’t installed') if one else failed | length ~ ' plugins weren’t installed') %}{{ error }}{% endcall %}
+  {% else %}
+    {% call head('ok', 'Installed') %}Restart Sanjuro to load {{ 'it' if done | length == 1 else 'them' }}.{% endcall %}
+  {% endif %}
+  {% if done %}<div class="welcome-box"><p><b>{{ labels }}</b> {{ 'is' if done | length == 1 else 'are' }} installed{% if restart %}. Restart Sanjuro to load {{ 'it' if done | length == 1 else 'them' }}{% else %} and on{% endif %}.</p></div>{% endif %}
+  {% if failed %}
+    <p>Try again now, or add {{ 'it' if one else 'them' }} later in <b>Library → Plugins</b>.</p>
+    <a class="button" href="{{ url_for('welcome.approve', plugin=failed | map(attribute='name') | list) }}">Try again</a>
+    {{ link_button(url_for('welcome.skip_features'), 'Continue without ' ~ ('it' if one else 'them')) }}
+  {% else %}
+    {{ on_with('Continue') }}
+  {% endif %}
+{% endblock %}

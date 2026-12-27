@@ -156,6 +156,26 @@ html[data-theme="dark"] {
 .welcome-plugins details svg { flex: none; margin-top: 2px; color: var(--o-muted); }
 .welcome button:disabled { opacity: 0.5; cursor: default; }
 
+/* A new library's plugins: choosing them, then what they can do. */
+.welcome-features ul, .welcome-can { padding: 0 16px; border-radius: 14px; background: var(--o-soft); }
+.welcome-features li { padding: 14px 0; }
+.welcome-features li + li, .welcome-can section + section { border-top: 1px solid var(--w-line); }
+.welcome-features .welcome-plugin > span > span { font-size: 0.94rem; }
+.welcome-features .is-none, .welcome-features:not(:has(input:checked)) .is-some { display: none; }
+.welcome-features:not(:has(input:checked)) .is-none { display: inline; }
+.welcome-features:not(:has(input:checked)) + .welcome-link { visibility: hidden; }
+.welcome-can section { padding: 16px 0 4px; }
+.welcome-can h2 { margin: 0 0 12px; font-size: 1.0625rem; }
+.welcome-can ul { display: grid; gap: 12px; }
+.welcome-can li { display: flex; gap: 12px; }
+.welcome-can li > span { min-width: 0; overflow-wrap: anywhere; }
+.welcome-can section > ul > li > span { display: grid; gap: 1px; }
+.welcome-can section > ul b { font-weight: 600; }
+.welcome-can section > ul b + span { color: var(--o-muted); font-size: 0.94rem; }
+.welcome-can svg { flex: none; margin-top: 2px; color: var(--o-muted); }
+.welcome-can summary { display: flex; align-items: center; width: fit-content; min-height: 44px; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.welcome-can details ul { gap: 10px; padding: 2px 0 14px; font-size: 0.875rem; }
+
 /* Who can join. */
 .welcome fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .welcome legend { padding: 0; }

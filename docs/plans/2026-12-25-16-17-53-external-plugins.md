@@ -150,22 +150,30 @@ directory; a zip can be installed with `flask plugins install <file>`, for autho
 After **Who can join** and before the intro, for a new library: **Add some features**. A mockup comes first, in the
 welcome cards' look.
 
-- **What it offers:** the plugins the directory suggests for new servers, ours only, at most six: a box to tick, the name,
-  one line, and **What it uses**, which opens the approval list. The button names what it does (**Install 2 and
-  continue**), and says that pressing it approves what they use. **Skip** is beside it.
+- **What it offers:** the plugins the directory suggests for new servers (its `suggested.json`), ours only, at most six, in
+  its order: a box to tick, the name and one line. Nothing about which they are is in Sanjuro, so changing them needs no
+  release. We start with two, Lookups and Ratings & recommendations: neither reads the video files or runs other
+  programs. When there are none to suggest, there's no such step.
+- **Before you install**, a step of its own for the ticked ones, says what each can do: the notable part in plain words (goes
+  online, changes videos' details, reads what people watch…), and **Everything it uses**, which opens the approval list.
+  Sanjuro picks what's notable from what the plugin declares, and writes the headings; the plugin adds a line to each
+  (`Plugin.in_short`). **Approve and install** starts it; **Back** keeps what was ticked. **Skip for now** is on the first step.
+- **Changing the library is declared** (`Plugin.writes`, plugin API 1.1). Until now a plugin could change videos' details
+  or subtitles without its approval list saying so. Now it's refused.
 - **Ticked to begin with:** Lookups and Ratings & recommendations, so a new server still ends up as it does today unless
   someone chooses otherwise. Lookups calls no outside service by itself until **Automatic lookups** is turned on.
 - **Installing** shows progress on the same card, all of them as one run with one reload. One that fails is named and
   doesn't stop the others or the setup.
 - **The first scan waits for this step**, because the background process can't reload during a scan, which can take an hour
   on a large library. The plugins themselves are small, so it's a matter of seconds. Today the scan starts when the account is
-  made or **Who can join** is answered; it would start once plugins are in, or at **Skip**.
+  made or **Who can join** is answered; it would start once every process has loaded the plugins, or at **Skip**.
 - **Without internet**, or when the directory doesn't answer within a few seconds, it says so, and offers **Try again** and
   **Continue without**. The list is asked for as soon as the admin account exists, so it's usually here by this step.
 - The intro then points to **Library → Plugins** for more.
 - **A restore has no such step:** the backup says which plugins it had (Backups, below).
-- **Databases of new servers:** the first migration records both plugins as installed, so a new core migration takes their
-  rows away again when there are no accounts. It leaves every other server's alone.
+- **Databases of new servers:** the first migration records Lookups and Ratings as installed, so a new core migration takes their
+  rows away again when there are no accounts. It leaves every other server's alone. It comes with step 8, as they leave
+  the image: until then a new server still has both, and the step offers only what it doesn't have.
 
 ### Pages
 
@@ -231,10 +239,13 @@ can't download.
       reloads right after it. Tried under gunicorn on a new server: two plugins, their pages up three seconds after
       **Restore**, and none of about 310 requests failed. A plugin that's here in an older version than the backup's still
       has to be updated first, and the message says so.
-- [ ] **7. The welcome step**, after its mockup.
+- [x] **7. The welcome step**, after its mockup: choosing, then approving. The first scan waits until the web server and background
+      work both say they've loaded the plugins (`reload.everywhere`), or for two minutes. The list is asked for on **Who can join**.
+      Plugins now declare what of the library they change. `suggested.json` is empty until step 8, so the step isn't shown yet.
 - [ ] **8. Move them out**, one pull request each, with its tests and styles:
       Touch-ups first (the smallest), then Intros & credits, Seek previews, Captions (with its libraries), Ratings &
-      recommendations, and Lookups. The last one takes away `sanjuro/plugins/` and "bundled".
+      recommendations, and Lookups. The last two go into `suggested.json` as they're listed, and the migration for new servers
+      comes with them. The last one takes away `sanjuro/plugins/` and "bundled".
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.

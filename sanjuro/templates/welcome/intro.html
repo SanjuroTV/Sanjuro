@@ -1,4 +1,4 @@
-{#- The end of setting up a new library: the first scan and three tips, or what's wrong with the media folder. -#}
+{#- The end of setting up a new library: the first scan and four tips, or what's wrong with the media folder. -#}
 {% extends "welcome/_layout.html" %}
 {% from "welcome/_parts.html" import check_box, go_home, head, look_again, scanning, trouble_line, trouble_title %}
 {% block title %}Ready{% endblock %}
@@ -21,6 +21,8 @@
         <span><b>A profile for everyone</b><span>Each has its own history, <b>My List</b> and playlists. Add them from the account menu, in <b>Manage profiles</b>.</span></span></li>
       <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8h16v11H4zM4 8l2-3h12l2 3M10 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span><b>Keep a backup</b><span><b>Library → Backup &amp; restore</b> saves your library’s details, accounts and history. It doesn’t include video files, or things Sanjuro can make again, such as {{ remade }}.</span></span></li>
+      <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span><b>Add more features</b><span><b>Library → Plugins</b> shows what’s installed, and has more to browse.</span></span></li>
     </ul>
     {{ go_home() }}
   {% else %}

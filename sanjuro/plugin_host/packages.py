@@ -54,6 +54,7 @@ def describe(plugin):
         "tables": [*plugin.tables, *plugin.dropped],
         "access": [{"key": i.key, "group": i.group, "text": i.text} for i in plugin.access()],
         "access_hash": plugin.access_hash(),
+        **({"in_short": dict(plugin.in_short)} if plugin.in_short else {}),
     }
 
 
@@ -81,6 +82,9 @@ def check_description(said):
     for item in access:
         if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("key", "group", "text")) or item["group"] not in groups:
             raise BadPackage("Its plugin.json has a use it can’t name.")
+    short = said.get("in_short", {})  # not in one packed before there was any
+    if not isinstance(short, dict) or not all(isinstance(line, str) and len(line) <= 200 and line.isprintable() for line in short.values()):
+        raise BadPackage("Its plugin.json says what it does in short in a way that can’t be read.")
     if hash_of(item["key"] for item in access) != said["access_hash"]:
         raise BadPackage("Its plugin.json lists other uses than it was made with.")
     return said
