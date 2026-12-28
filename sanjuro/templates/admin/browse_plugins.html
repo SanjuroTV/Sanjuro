@@ -87,8 +87,8 @@
       <form method="post" action="{{ url_for('admin.directory_automatic') }}" class="cap-switch-row" data-autosave>
         {{ csrf() }}
         <div>
-          <h2 id="pb-auto-h">Look for new versions by itself</h2>
-          <p class="adm-sub" id="pb-auto-d">The server asks for the list when this page is opened, and once a day while a plugin that didn’t come with it is installed. Nothing about your server is sent. Updates wait for you.</p>
+          <h2 id="pb-auto-h">Check for updates automatically</h2>
+          <p class="adm-sub" id="pb-auto-d">Sanjuro will notify you when updates for your installed plugins are available. You will be prompted to update, and nothing about your server is sent.</p>
           <noscript><button type="submit" class="md-btn">Save</button></noscript>
         </div>
         <input type="checkbox" class="cap-switch" role="switch" name="automatic" value="1"{% if automatic %} checked{% endif %} aria-labelledby="pb-auto-h" aria-describedby="pb-auto-d">
