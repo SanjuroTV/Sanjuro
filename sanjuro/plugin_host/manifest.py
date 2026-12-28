@@ -261,6 +261,9 @@ class Plugin:
     # Its own stylesheet, a path under `static/` ("css/lookups.css"): on every page while it's on, so each rule is
     # about its own classes, which start with its name (`checks.style_problems`).
     stylesheet: str = ""
+    # What people call where its changes come from, {source: name} (`{"lookup:omdb": "OMDb"}`, the `source` it passes
+    # `library.change_video`), for the genres' mappings. Not access.
+    sources: dict = field(default_factory=dict)
     # When the core changes videos' details (`Change`).
     changes: Change | None = None
     # Page data it adds: {"watch": fn(ctx, db, video) -> dict, "series": fn(ctx, db, series) -> dict}.

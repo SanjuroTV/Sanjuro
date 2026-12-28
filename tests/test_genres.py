@@ -82,10 +82,19 @@ def test_a_term_can_become_a_genre(library):
     v = ids(library)
     with library.app_context(), write_transaction() as db:
         meta.apply_changes(db, db.get(Video, v["Ikiru"]), {"genre": ["Drama", "Kaiju"]}, source="lookup:omdb")
-    assert "OMDb" in library.alice.get("/library/genres").data.decode()
     library.alice.post("/library/genres", data={"action": "adopt", "fold": "kaiju"})
     assert values(library, v["Ikiru"]) == ["Drama", "Kaiju"]
     assert unmapped_rows(library) == {}
+
+
+def test_a_plugin_names_where_its_genres_come_from(library):
+    """`Plugin.sources`, on or off; a source no plugin here names shows its last part."""
+    v = ids(library)
+    with library.app_context(), write_transaction() as db:
+        meta.apply_changes(db, db.get(Video, v["Ikiru"]), {"genre": ["Kaiju"]}, source="notes:margin")
+        meta.apply_changes(db, db.get(Video, v["Rashomon"]), {"genre": ["Whodunit"]}, source="gone:almanac")
+    page = library.alice.get("/library/genres").data.decode()
+    assert "Margin notes" in page and ">almanac</span>" in page and "gone:almanac" not in page
 
 
 # Changing the list

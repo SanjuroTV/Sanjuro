@@ -660,3 +660,20 @@ def test_the_plugins_commands(app):
     assert runner.invoke(args=["plugins", "uninstall", "example", "--yes"]).exit_code == 0
     with app.app_context():
         assert select(PluginRow) is not None and not state.installed("example")
+
+
+def test_the_servers_environment_gives_a_setting(site, monkeypatch):
+    """`SANJURO_PLUGIN_<NAME>_<KEY>` is read instead of what's saved, which stays for when it's gone."""
+    with site.app_context():
+        lifecycle.install("example")
+        ctx = context("example")
+        with ctx.write() as db:
+            ctx.settings.set(db, "api-key", "typed")
+        monkeypatch.setenv("SANJURO_PLUGIN_EXAMPLE_API_KEY", "given")
+        monkeypatch.setenv("SANJURO_PLUGIN_EXAMPLE_OTHER", "")
+        with ctx.read() as db:
+            assert ctx.settings.many(db, ["api-key", "other", "third"]) == {"api-key": "given"}
+            assert ctx.settings.get(db, "api-key") == ctx.settings.given("api-key") == "given"
+        monkeypatch.delenv("SANJURO_PLUGIN_EXAMPLE_API_KEY")
+        with ctx.read() as db:
+            assert ctx.settings.get(db, "api-key") == "typed" and ctx.settings.given("api-key") is None

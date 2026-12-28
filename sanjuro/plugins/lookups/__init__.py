@@ -202,6 +202,7 @@ PLUGIN = Plugin(
         Action("fix_up", "Lookups", "lookups.queue",
                description="Metadata from OMDb and TVmaze: the queue, and the matches waiting for a choice."),
     ),  # fmt: skip
+    sources={"lookup:omdb": "OMDb", "lookup:tvmaze": "TVmaze"},
     page_data={"watch": _edits("watch_data")},
     scripts=("js/lookups.js",),
     backup=BackupSection(1, _export, _replace, "its settings and providers’ keys, and what each record and series was matched with"),

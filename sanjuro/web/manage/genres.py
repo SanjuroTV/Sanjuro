@@ -19,6 +19,7 @@ from ...db import get_db, write_transaction
 from ...library import edits, genres
 from ...library.paging import fetch_page
 from ...models import FieldValue, GenreMapping, GenreUnmapped
+from ...plugin_host import registry
 from ..common import editor_required, manage_bp
 
 SOURCE_LABELS = {
@@ -31,9 +32,12 @@ SOURCE_LABELS = {
 
 
 def source_label(source):
-    if source.startswith("lookup:"):
-        return {"omdb": "OMDb", "tvmaze": "TVmaze"}.get(source.removeprefix("lookup:"), source.removeprefix("lookup:"))
-    return SOURCE_LABELS.get(source, source)
+    """Where a genre came from, in words: the core's, else what the plugin it's from calls it (`Plugin.sources`), on or off.
+    Without that plugin, its last part ("omdb" of "lookup:omdb")."""
+    if source in SOURCE_LABELS:
+        return SOURCE_LABELS[source]
+    named = (plugin.sources[source] for plugin in registry.available().values() if source in plugin.sources)
+    return next(named, source.rpartition(":")[2])
 
 
 def _field_or_404(db):

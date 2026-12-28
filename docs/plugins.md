@@ -103,6 +103,7 @@ plugin to it.
 | `actions` | `Action(place, label, endpoint, who, fills, icon, description)`: a link or button in a core page: `series` (a series' ⋯ menu and edit page; `fills=("description",)` also offers it where a series has none), `metadata_bulk` (the Metadata list's More menu, posting the ticked videos to `endpoint`), `fix_up` (the Overview's Fix up list). |
 | `scripts` | Its own scripts, paths under `static/` (`"js/lookups.js"`), served at `/plugins/<name>/static/…` while it's on; nothing else there is served. A page puts one in with `{{ script('<name>', 'js/…') }}` from `_plugins.html`. |
 | `stylesheet` | Its own stylesheet, a path under `static/` (`"css/lookups.css"`), on every page while it's on, after the core's. Each rule names one of its own classes, which start with the plugin's name (`.lookups-poster`); it uses the core's colors and sizes (`var(--…)`), and loads nothing (no `@import`, fonts or images). Prefer the core's classes, which already work at every size. |
+| `sources` | `{source: name}`: what people call where its changes come from (`{"lookup:omdb": "OMDb"}`, for the `source` it passes `change_video`), shown beside the genres waiting for a mapping. From plugin API 1.3. Not access: changing it doesn't need approving again. |
 | `nav` | `NavItem(key, label, endpoint, who, views)`: its item in Library's Plugins group. `who`: `edit`, `scan`, `manage` or `admin`. |
 | `settings_page` | The endpoint of its settings: the gear on Manage. Installing, turning on and off and uninstalling are Manage's, so a settings page has no Uninstall of its own. It must also be its `NavItem`'s endpoint or one of its `views`: a plugin with any Library page has a sidebar item, and one whose only page is its settings opens them from there (`.cursor/rules/plugin-pages-in-the-sidebar.mdc`). |
 | `status` | `status(ctx, db)` → `(line, warning)`: Manage's line about it, from a read or two by key. |
@@ -121,7 +122,9 @@ plugin to it.
 
 - `ctx.read()`, `ctx.write()`: a session, or a write transaction, in the plugin's scope. SQLite refuses anything the
   manifest doesn't name; the refusal is shown on Manage.
-- `ctx.settings.get/set/many`: its own settings (`plugin.<name>.<key>`). `ctx.prefs.get/set`: a profile's
+- `ctx.settings.get/set/many`: its own settings (`plugin.<name>.<key>`). One the server is given as
+  `SANJURO_PLUGIN_<NAME>_<KEY>` (in capitals, `_` for anything else) is read instead of the saved one; `ctx.settings.given(key)` is
+  that, or None, so a settings page can say so. From plugin API 1.3. `ctx.prefs.get/set`: a profile's
   preferences, those its manifest declares (`<name>.<key>`), typed; `set` raises ValueError for a value that
   doesn't fit. `ctx.user_id`, `ctx.profile_id`: who's asking.
 - `ctx.files`: its folder, `DATA_DIR/plugins/<name>/`. `ctx.media`: the video files, read-only.
@@ -243,13 +246,14 @@ version. Anything not listed can change at any time.
 - **Page behavior:** `data-autosave`, `data-autosave-ignore`, `data-when-on`, `data-when-off`, `data-open-dialog`, `data-close-dialog`,
   `data-disclosure`.
 - **Classes:**
-  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `pl` (with `library` and `adm`, on a settings page), `admin-end`, `se-panel` and `se-row-end` (a panel on a series' edit page, and its row of buttons), `sr-only`
+  - pages and panels: `library`, `adm`, `adm-panel`, `adm-head`, `adm-sub`, `md` (with `library`, a page of an editor's) with `md-crumbs`, `md-head`, `md-actions` and `md-savebar`, `cap-list` and `cap-empty` (a panel that is a list, and the line in one with nothing), `pl` (with `library` and `adm`, on a settings page), `admin-end`, `se-panel` and `se-row-end` (a panel on a series' edit page, and its row of buttons), `sr-only`
   - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`, `cap-icon` (one that is only an icon)
   - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `md-collapse` (a `details` that opens to its fields), `cap-default` (the button Enter presses, unseen), `cap-settings`,
     `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`; for a choice shown as cards, `admin-choices`, `us-cards` and `us-pick`
   - the row under a video's or a series' title (the watch_bar and series_bar slots): `watch-actions`, which draws its buttons as pills, and a pressed one filled
   - a video's edit page: `ed-side` (the cards beside the form) with `ed-img` (its image) and `ed-card`
-  - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`
-- **Colors:** `--ink`, `--muted`, `--line`, `--adm-muted`, `--adm-warn`; on the pages people watch from, `--e-ink`, `--e-soft` (a quiet background) and `--act` (set it on a button of the row under a title, to color it).
+  - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-mono`, `md-sub`, `md-notice`, `bk-list`
+  - how something stands: `adm-status` with `adm-stat`, `adm-k` and `adm-s` (a label and its value), `cap-state` with `cap-dot` (and `is-on` or `is-warn`), `cap-blank` (where a picture would be)
+- **Colors:** `--ink`, `--muted`, `--line`, `--surface`, `--soft`, `--soft-2`, `--tint` (quiet backgrounds), `--adm-line`, `--adm-muted`, `--adm-warn`; on the pages people watch from, `--e-ink`, `--e-soft` (a quiet background) and `--act` (set it on a button of the row under a title, to color it).
 
 `tests/test_plugins.py` checks that all of the names under Templates, Pages it can link to, Page behavior, Classes and Colors are there.

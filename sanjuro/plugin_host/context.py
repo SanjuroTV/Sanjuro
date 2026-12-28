@@ -3,6 +3,7 @@ settings, preferences, files and programs are its own, and checked against its a
 
 import logging
 import os
+import re
 from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
@@ -19,17 +20,29 @@ from . import access, libraries, registry, state
 from .access import AccessDenied
 
 
+def _variable(name):
+    """A name as an environment variable has it: "omdb-key" is `OMDB_KEY`."""
+    return re.sub(r"[^A-Z0-9]", "_", name.upper())
+
+
 class Settings:
-    """The plugin's own settings, `plugin.<name>.<key>` in `settings`, read by primary key."""
+    """The plugin's own settings, `plugin.<name>.<key>` in `settings`, read by primary key. One given to the server as
+    `SANJURO_PLUGIN_<NAME>_<KEY>` in its environment is used instead of what's saved."""
 
     def __init__(self, name):
         self.prefix = f"plugin.{name}."
+        self.variables = f"SANJURO_PLUGIN_{_variable(name)}_"
+
+    def given(self, key):
+        """What the server's environment says a setting is, or None when it says nothing (or is empty)."""
+        return os.environ.get(self.variables + _variable(key)) or None
 
     @access.core_api
     def many(self, db, keys):
         """`{key: value}` for those that are set: one statement, primary keys `IN (...)`."""
         rows = db.execute(select(Setting.key, Setting.value).where(Setting.key.in_([self.prefix + k for k in keys])))
-        return {key[len(self.prefix):]: value for key, value in rows}
+        saved = {key[len(self.prefix):]: value for key, value in rows}
+        return saved | {key: value for key in keys if (value := self.given(key)) is not None}
 
     def get(self, db, key, default=None):
         return self.many(db, [key]).get(key, default)

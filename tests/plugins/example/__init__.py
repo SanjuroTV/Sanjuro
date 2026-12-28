@@ -186,6 +186,7 @@ PLUGIN = Plugin(
     scripts=("js/example.js",),
     children=("echo",),
     stylesheet="css/example.css",
+    sources={"notes:margin": "Margin notes"},
     page_data={"watch": _watch},
     backup=BackupSection(1, _export, _replace, "its notes"),
     blueprint=_blueprint,
