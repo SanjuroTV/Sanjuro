@@ -70,3 +70,17 @@ jobs:
         run: bin/dev test-plugin plugin -rs
       - name: Check it, and install and uninstall it
         run: bin/dev flask plugins pack plugin
+
+  # The one check a pull request needs before it's merged: every job above passed. A new job goes in `needs`
+  # (tests/test_workflows.py says so when it doesn't).
+  check:
+    if: always()
+    needs: [licenses, test, plugins]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ]; done
