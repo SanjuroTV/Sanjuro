@@ -33,8 +33,6 @@ def create_app(overrides=None):
     # Kept in the config, so a restore's staging app, whose data folder is another, has the same plugins.
     app.config.setdefault("PLUGIN_CODE", str(Path(app.config["DATA_DIR"]) / "plugin-code"))
     registry.look_in(app.config["PLUGIN_CODE"], app.config["PLUGIN_PATH"])
-    if app.config.get("DEV"):
-        registry.add_dev()
 
     proxies = app.config.get("PROXY_COUNT", 0)
     if proxies > 0:

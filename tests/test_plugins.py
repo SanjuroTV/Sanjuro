@@ -21,7 +21,7 @@ from .conftest import grant_to_role, new_client, signup
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "sanjuro"
-PLUGIN_FOLDERS = [ROOT / "tests" / "plugins", ROOT / "dev" / "plugins"]
+PLUGIN_FOLDERS = [ROOT / "tests" / "plugins"]
 PLAN = ROOT / "docs" / "plans" / "2026-12-08-19-25-00-plugins.md"
 
 @pytest.fixture
@@ -59,7 +59,7 @@ def test_the_plugins_here_pass_the_checks():
 def test_the_core_never_imports_a_plugin():
     for path in CORE.rglob("*.py"):
         for module in checks.imports(path, ".".join(path.relative_to(ROOT).parts[:-1])):
-            assert not module.startswith(("sanjuro_", "tests.", "dev.")), (path, module)
+            assert not module.startswith(("sanjuro_", "tests.")), (path, module)
 
 
 def test_a_plugin_serves_only_the_scripts_it_names(site):
@@ -308,42 +308,18 @@ def test_install_turn_off_and_uninstall(site):
     site.alice.post("/admin/plugins/example/uninstall", data={})
     with site.app_context():
         assert state.installed("example")
+        folder = lifecycle.files("example")
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "kept.txt").write_text("something it made")
     site.alice.post("/admin/plugins/example/uninstall", data={"confirm": "1"})
     with site.app_context():
-        assert not state.installed("example")
+        assert not state.installed("example") and not folder.exists()
         assert "example_notes" not in {r[0] for r in get_db().execute(text("SELECT name FROM sqlite_master"))}
         assert migrate.branch_head(get_db().get_bind(), "example") is None
 
 
 def _uninstall_dialog(page):
     return page.split('id="uninstall-example"')[1].split("</dialog>")[0] if 'id="uninstall-example"' in page else ""
-
-
-def test_the_sample_plugin_saves_what_it_can_and_uninstalls_cleanly(site):
-    """`bin/dev`'s sample plugin (dev/plugins/sample): a table, a settings page that refuses a bad value and saves
-    the rest, and a file in its folder, all gone when it's uninstalled."""
-    assert "Sample" in site.alice.get("/admin/plugins/browse").get_data(as_text=True)
-    site.alice.post("/admin/plugins/sample", data={"action": "install"})
-    page = site.alice.get("/plugins/sample/settings").get_data(as_text=True)
-    assert "No greetings yet" in page
-
-    site.alice.post("/plugins/sample/settings", data={"wave": "1", "greeting": "Hi", "times": "2"})
-    answer = site.alice.post("/plugins/sample/settings", data={"greeting": "Yo", "times": "99"}, headers={"X-Autosave": "1"})
-    assert answer.json == {"errors": {"times": "A whole number from 1 to 10."}, "fields": {}}
-    page = site.alice.get("/plugins/sample/settings").get_data(as_text=True)
-    assert 'value="Yo"' in page and 'value="2"' in page
-    assert "Greeting 2 is the latest." in site.alice.get("/admin/plugins").get_data(as_text=True)
-    with site.app_context():
-        texts = get_db().execute(text("SELECT text FROM sample_greetings ORDER BY id")).scalars().all()
-        assert texts == ["Hi Hi, waving", "Yo Yo"]
-        folder = lifecycle.files("sample")
-        assert (folder / "greetings.txt").read_text().splitlines() == texts
-
-    site.alice.post("/admin/plugins/sample/uninstall", data={"confirm": "1"})
-    with site.app_context():
-        assert not state.installed("sample")
-        assert "sample_greetings" not in {r[0] for r in get_db().execute(text("SELECT name FROM sqlite_master"))}
-        assert not folder.exists()
 
 
 def test_background_tasks_save_themselves(site):
@@ -363,19 +339,6 @@ def test_background_tasks_save_themselves(site):
     assert done.status_code == 302
     page = site.alice.get(done.headers["Location"]).get_data(as_text=True)
     assert "Give the window’s times" in page and "data-autosave" in page and "<noscript><div class=\"bk-actions\">" in page
-
-
-def test_dev_plugins_are_found_only_in_dev(make_app, monkeypatch):
-    monkeypatch.setattr(registry, "EXTRA", [p for p in registry.EXTRA if p not in registry.DEV])
-    registry.reset()
-    try:
-        make_app()
-        assert "sample" not in registry.available()
-        make_app(DEV=True)
-        assert "sample" in registry.available()
-    finally:
-        monkeypatch.undo()
-        registry.reset()
 
 
 def test_only_admins_manage_plugins(site):
@@ -455,20 +418,20 @@ def test_a_plugins_pages_cannot_take_a_core_address(site):
 def test_plugins_have_a_group_in_librarys_sidebar(site):
     grant_to_role(site, "user", "library.edit")
     _install(site)
-    _install(site, "sample")
+    _install(site, "second")
     admin = site.alice.get("/library").get_data(as_text=True)
     side = admin[admin.index('class="lib-side"') : admin.index("</nav>", admin.index('class="lib-side"'))]
     groups = re.findall(r'lib-group">([^<]+)', side)
     assert groups[-2:] == ["Plugins", "Server"]
     plugins = side[side.index('lib-group">Plugins') : side.index('lib-group">Server')]
-    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Sample"]
+    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Second"]
     # The menu on tablets and phones names the page "Plugins", not "Manage".
     manage = site.alice.get("/admin/plugins").get_data(as_text=True)
     assert 'lib-menu-here">Plugins<' in manage
     # An editor sees the plugin's page, not Manage.
     editor = site.bob.get("/library").get_data(as_text=True)
     assert ">Example</a>" in editor and ">Manage</a>" not in editor
-    assert ">Sample</a>" not in editor  # its only page is its settings, for admins
+    assert ">Second</a>" not in editor  # its only page is its settings, for admins
     # A plugin that's off leaves the sidebar.
     site.alice.post("/admin/plugins/example", data={"action": "disable"})
     assert ">Example</a>" not in site.alice.get("/library").get_data(as_text=True)

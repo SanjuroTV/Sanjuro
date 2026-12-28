@@ -26,10 +26,8 @@ CORE_TABLES = frozenset(Base.metadata.tables)
 # A plugin's name is the path segment under `/plugins/`. One slash, dot or space would let it leave that prefix.
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 GROUP = "sanjuro.plugins"
-# Packages of this checkout, for tests (`tests/plugins/`) and development (`DEV`): added before the first `available()`.
+# Packages of this checkout, for tests (`tests/plugins/`): added before the first `available()`.
 EXTRA = []
-# Found only under `bin/dev` (`SANJURO_DEV`): `dev/plugins/`, which the image doesn't carry.
-DEV = ("dev.plugins.sample",)
 # Where `look_in` looked, and what it found: `{name: (folder, whether it was installed there)}`.
 _place = None
 _outside = {}
@@ -221,21 +219,6 @@ def fail(name, error):
     log.error("The %s plugin couldn't be set up", name, exc_info=error)
     available().pop(name, None)
     faults()[name] = _failure(error)
-
-
-def add_dev():
-    """Find the development plugins too (`create_app`, when `DEV` is on). They live beside `sanjuro/`, in the
-    source folder, which `flask` already puts on the path; it's added here for any other way of starting."""
-    import sys
-
-    from ..migrate import ROOT
-
-    if str(ROOT) not in sys.path:
-        sys.path.append(str(ROOT))
-    added = [package for package in DEV if package not in EXTRA]
-    if added:
-        EXTRA.extend(added)
-        reset()
 
 
 def reset():

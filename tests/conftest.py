@@ -12,10 +12,9 @@ from sanjuro.models import Profile, Role, User, UserPermission, role_permissions
 from sanjuro.plugin_host import registry
 from sanjuro.settings import SIGNUP_ENABLED, set_setting
 
-# The tests' example plugin is on every test server, available to install (tests/plugins/example), and so are the
-# plugins `bin/dev` finds (dev/plugins/), so they're tested like the rest.
-registry.EXTRA.append("tests.plugins.example")
-registry.EXTRA.extend(registry.DEV)
+# The tests' example plugin is on every test server, available to install (tests/plugins/example), and so is a
+# small one for tests that need two (tests/plugins/second).
+registry.EXTRA.extend(["tests.plugins.example", "tests.plugins.second"])
 registry.reset()
 
 PASSWORD = "correct horse battery"

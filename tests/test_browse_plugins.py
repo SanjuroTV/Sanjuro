@@ -76,18 +76,18 @@ def test_opening_it_asks_for_the_list_once(web):
 
 def test_the_ones_here_are_listed_with_the_directorys_by_name(web):
     with web.app.app_context():
-        lifecycle.install("sample")
+        lifecycle.install("second")
     found = page(web)
-    labels = [name for name in names(found) if name in ("example", "parcel", "sample")]
-    assert labels == ["example", "parcel", "sample"]
-    row = found.split('id="plugin-sample"')[1].split("</li>")[0]
+    labels = [name for name in names(found) if name in ("example", "parcel", "second")]
+    assert labels == ["example", "parcel", "second"]
+    row = found.split('id="plugin-second"')[1].split("</li>")[0]
     assert "Installed</a>" in row and "By " not in row and "Install…" not in row
 
 
 def test_not_by_itself_when_thats_turned_off(web):
     assert web.alice.post("/admin/plugins/browse/automatic", data={}, headers={"X-Autosave": "1"}).json == {"errors": {}, "fields": {}}
     found = page(web)
-    assert web.asked == [] and "hasn’t asked for the list" in found and "sample" in names(found)
+    assert web.asked == [] and "hasn’t asked for the list" in found and "second" in names(found)
     assert "The list is up to date." in web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
     assert "parcel" in names(page(web))
     web.alice.post("/admin/plugins/browse/automatic", data={"automatic": "1"})

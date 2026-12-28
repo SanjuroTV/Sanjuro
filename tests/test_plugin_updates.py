@@ -199,9 +199,9 @@ def test_how_several_went(web):
     done = utcnow()
     with web.app.app_context():
         lifecycle.install("example")
-        lifecycle.install("sample")
+        lifecycle.install("second")
         with write_transaction() as db:
-            both = [item("example", "Example"), item("sample", "Sample")]
+            both = [item("example", "Example"), item("second", "Second")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
     assert "Installing 2 plugins" in text and "Make their tables" in text

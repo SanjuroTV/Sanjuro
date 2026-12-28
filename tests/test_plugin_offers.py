@@ -166,9 +166,9 @@ def test_its_offer_leads_the_carousel(site):
 
 def test_the_first_plugin_that_offers_wins(site, monkeypatch):
     with site.app_context():
-        lifecycle.install("sample")
-    other = registry.available()["sample"]  # after the example, by name
-    monkeypatch.setitem(registry.available(), "sample", replace(other, provides={"featured": lambda ctx, db, profile_id, page: [1, 2]}))
+        lifecycle.install("second")
+    other = registry.available()["second"]  # after the example, by name
+    monkeypatch.setitem(registry.available(), "second", replace(other, provides={"featured": lambda ctx, db, profile_id, page: [1, 2]}))
 
     def answer(example):
         site.says["featured"] = example

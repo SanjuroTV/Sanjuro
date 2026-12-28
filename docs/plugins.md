@@ -4,7 +4,6 @@ A plugin adds a feature to Sanjuro without the core knowing about it: its own ta
 Library, and its part of a backup. An admin installs it in Library → Plugins → Manage → Browse, approving everything it
 says it uses, and can turn it off or uninstall it there. The design and its decisions are in
 `docs/plans/2026-12-08-19-25-00-plugins.md`; `tests/plugins/example/` is a small plugin that uses every part.
-`dev/plugins/sample/` is the smallest one, found only under `bin/dev` (`SANJURO_DEV`), for trying Manage.
 
 ## The package
 

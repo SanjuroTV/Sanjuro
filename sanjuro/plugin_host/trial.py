@@ -35,7 +35,7 @@ def run(what, name, *, config=None, folder=None, user_id=None):
             given["PLUGIN_PATH"] = [str(folder), *given["PLUGIN_PATH"]]
         answer = Path(scratch) / "answer.json"
         asked = {"what": what, "name": name, "config": given, "user_id": user_id, "answer": str(answer)}
-        # Not a development run, whose sample plugin isn't on every server, nor gunicorn's.
+        # Not a development run, nor gunicorn's.
         env = {k: v for k, v in os.environ.items() if k not in ("SANJURO_DEV", "SERVER_SOFTWARE", "SANJURO_PLUGIN_PATH")}
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(root), env.get("PYTHONPATH")]))
         env["PYTHONDONTWRITEBYTECODE"] = "1"  # a version's folder is never changed

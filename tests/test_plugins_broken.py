@@ -169,7 +169,7 @@ def test_a_plugin_whose_pages_clash_is_off_and_the_core_keeps_its_own(make_app, 
 def test_migrations_that_fail_turn_only_that_plugin_off(site, monkeypatch):  # noqa: F811
     with site.app_context():
         lifecycle.install("example")
-        lifecycle.install("sample")
+        lifecycle.install("second")
         run = migrate.upgrade_branch
 
         def broken(engine, name):
@@ -185,7 +185,7 @@ def test_migrations_that_fail_turn_only_that_plugin_off(site, monkeypatch):  # n
         state.refresh_if_stale()
     row = _row(site.alice.get("/admin/plugins").get_data(as_text=True), "example")
     with site.app_context():
-        assert state.status("example") == state.FAILED and state.enabled("sample")
+        assert state.status("example") == state.FAILED and state.enabled("second")
         assert "Off: its tables couldn’t be updated" in row and 'role="switch"' not in row
         with pytest.raises(lifecycle.PluginError, match="can’t be turned on"):
             lifecycle.enable("example")

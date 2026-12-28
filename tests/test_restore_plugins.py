@@ -226,9 +226,9 @@ def test_a_backup_says_whose_plugins_it_has(web, make_app, tmp_path, monkeypatch
     with app.app_context():
         directory.refresh()
         lifecycle.install("example")
-        lifecycle.install("sample")
+        lifecycle.install("second")
         write_backup(tmp_path / "b.zip", data_dir=app.config["DATA_DIR"], source="x")
     with zipfile.ZipFile(tmp_path / "b.zip") as z:
         said = json.loads(z.read("manifest.json"))["plugins"]
     assert (said["example"]["label"], said["example"]["repo"]) == ("Example", "SanjuroTV/plugin-example")
-    assert "repo" not in said["sample"]
+    assert "repo" not in said["second"]
