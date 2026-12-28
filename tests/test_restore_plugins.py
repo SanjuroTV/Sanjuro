@@ -14,7 +14,7 @@ from sanjuro.backup import jobs
 from sanjuro.backup.export import write_backup
 from sanjuro.db import get_db
 from sanjuro.models import Base, BackupRun
-from sanjuro.plugin_host import directory, packages, registry, restoring, state, trial
+from sanjuro.plugin_host import directory, lifecycle, packages, registry, restoring, state, trial
 
 from .conftest import new_client, signup
 from .test_backup import make_backup, source, target  # noqa: F401  (fixtures)
@@ -226,8 +226,9 @@ def test_a_backup_says_whose_plugins_it_has(web, make_app, tmp_path, monkeypatch
     web.body = listing(entry("lookups", source={"type": "github", "repo": "SanjuroTV/plugin-lookups"}))
     with app.app_context():
         directory.refresh()
+        lifecycle.install("example")
         write_backup(tmp_path / "b.zip", data_dir=app.config["DATA_DIR"], source="x")
     with zipfile.ZipFile(tmp_path / "b.zip") as z:
         said = json.loads(z.read("manifest.json"))["plugins"]
     assert (said["lookups"]["label"], said["lookups"]["repo"]) == (plugin.label, "SanjuroTV/plugin-lookups")
-    assert "repo" not in said["ratings"]
+    assert "repo" not in said["example"]

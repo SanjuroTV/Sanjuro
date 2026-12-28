@@ -218,7 +218,7 @@ def test_a_backup_holds_everything_with_a_manifest_per_layer(source, tmp_path):
     assert manifest["format"] == "sanjuro-backup" and manifest["version"] == 3
     assert manifest["source"]["host"] == "source.local" and "time_zone" in manifest["source"]
     assert set(manifest["app"]) == {"version", "commit"}
-    assert manifest["schema"]["core"] and set(manifest["plugins"]) == {"lookups", "ratings"}  # on every server
+    assert manifest["schema"]["core"] and set(manifest["plugins"]) == {"lookups"}  # on every server
     assert set(manifest["sections"]) == set(NAMES)
     metadata = manifest["sections"]["metadata"]
     assert metadata["version"] == 2 and metadata["counts"] == {"records": 3, "fields": 7, "series": 1}
@@ -916,19 +916,27 @@ def test_a_plugin_whose_code_is_gone_is_kept_off_and_empty(source, target, tmp_p
         lifecycle.enable("example")
 
 
+def test_ratings_kept_with_the_history_are_left_out_with_a_note(source, target, tmp_path):
+    """They're a plugin's part of a backup now; a server from before kept them in the core's."""
+    rated = [{"fingerprint": "Ikiru.mp4", "value": "love", "updated_at": "2026-12-01T00:00:00Z"}]
+    older = lambda name, data: [{**person, "ratings": rated} for person in data] if name == "watch_history.json" else data  # noqa: E731
+    path = edit_backup(make_backup(source, tmp_path), tmp_path / "older.zip", older)
+    assert any("aren’t restored" in note for note in restore(target, path)["watch_history"]["notes"])
+
+
 def test_a_plugin_neither_here_nor_in_the_backup_isnt_installed(source, target, tmp_path):
-    """A new database starts with Ratings: uninstalled on both sides, a restore doesn't bring it back."""
+    """A new database starts with Lookups: uninstalled on both sides, a restore doesn't bring it back."""
     from sanjuro.plugin_host import lifecycle, state
 
     for app in (source, target):
         with app.app_context():
-            lifecycle.uninstall("ratings")
+            lifecycle.uninstall("lookups")
     restore(target, make_backup(source, tmp_path))
     with target.app_context():
         db = get_db()
         state.refresh(db)
-        assert state.status("ratings") == "available" and state.enabled("lookups")
-        assert db.scalar(text("SELECT count(*) FROM sqlite_master WHERE name = 'video_ratings'")) == 0
+        assert state.status("lookups") == "available"
+        assert db.scalar(text("SELECT count(*) FROM sqlite_master WHERE name = 'lookup_providers'")) == 0
     assert target.test_client().get("/").status_code in (200, 302)
 
 

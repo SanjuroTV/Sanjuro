@@ -223,12 +223,11 @@ def test_the_schedule_is_off_unless_nightly(make_app, monkeypatch):
     client = nightly.test_client()
     client.get("/login")
     client.get("/login")
-    # The media folder's watcher, plugins' services (the tests' example, Ratings) and every queue start the
+    # The media folder's watcher, plugins' services (the tests' example) and every queue start the
     # same way (each waits for its plugin to be turned on).
     assert started == [
-        "featured-schedule", "library-watch", "plugin-directory", "plugin-libraries", "example:example", "ratings:recommendations",
-        "queue:example.notes", "queue:lookups.lookups",
-        "queue:ratings.similar", "stuck-services",
+        "featured-schedule", "library-watch", "plugin-directory", "plugin-libraries", "example:example",
+        "queue:example.notes", "queue:lookups.lookups", "stuck-services",
     ]
 
 

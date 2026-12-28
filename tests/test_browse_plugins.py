@@ -76,8 +76,8 @@ def test_opening_it_asks_for_the_list_once(web):
 
 def test_the_ones_here_are_listed_with_the_directorys_by_name(web):
     found = page(web)
-    labels = [name for name in names(found) if name in ("lookups", "parcel", "ratings")]
-    assert labels == ["lookups", "parcel", "ratings"]
+    labels = [name for name in names(found) if name in ("example", "lookups", "parcel")]
+    assert labels == ["example", "lookups", "parcel"]
     row = found.split('id="plugin-lookups"')[1].split("</li>")[0]
     assert "Installed</a>" in row and "By SanjuroTV" in row and "Install…" not in row
 
@@ -228,8 +228,7 @@ def test_the_page_follows_the_server_loading_it(web):
 
 def test_nothing_installed(web):
     with web.app.app_context():
-        for name in ("lookups", "ratings"):
-            lifecycle.uninstall(name)
+        lifecycle.uninstall("lookups")
     found = page(web, "/admin/plugins")
     assert "Nothing is installed" in found and 'href="/admin/plugins/browse">Browse plugins' in found
 

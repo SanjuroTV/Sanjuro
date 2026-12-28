@@ -1140,17 +1140,6 @@ def test_a_deleted_field_is_skipped_and_a_single_one_gets_one_value(app, net):
         assert len(values["writer"]) == 2
 
 
-def test_recommendations_dont_count_the_certificate(app):
-    from sanjuro.plugins.ratings import recommend
-
-    with app.app_context():
-        db = get_db()
-        weights = recommend.weights_by_field(db)
-        by_key = {f.key: f.id for f in meta.all_fields(db)}
-        assert by_key["rated"] not in weights
-        assert weights[by_key["writer"]] == 1.2 and weights[by_key["country"]] == 0.4
-
-
 def test_fill_new_fields_reads_are_indexed(app):
     from .test_library_data import plan
 

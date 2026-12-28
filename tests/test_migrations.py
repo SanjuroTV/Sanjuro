@@ -42,22 +42,21 @@ def test_the_migrations_make_what_the_models_describe(engine):
         assert {i.name for i in table.indexes} <= indexes, table.name
 
 
-def test_a_new_server_starts_with_lookups_and_ratings(engine):
+def test_a_new_server_starts_with_lookups(engine):
     migrate.upgrade(engine)
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT name, state FROM plugins ORDER BY name")).all() == [("lookups", "enabled"), ("ratings", "enabled")]
+        assert conn.execute(text("SELECT name, state FROM plugins ORDER BY name")).all() == [("lookups", "enabled")]
         assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
-    assert not {"lookup_providers", "video_ratings"} & _names(engine)  # theirs to make
+    assert "lookup_providers" not in _names(engine)  # its own to make
     migrate.upgrade_installed(engine)
-    assert {"lookup_providers", "video_ratings"} <= _names(engine)
+    assert "lookup_providers" in _names(engine)
 
 
 def test_the_migrations_go_down_and_up(engine):
     migrate.upgrade(engine)
     migrate.upgrade_installed(engine)
     before = _names(engine)
-    for name in ("lookups", "ratings"):
-        migrate.downgrade_branch(engine, name)
+    migrate.downgrade_branch(engine, "lookups")
     migrate.downgrade(engine, "base")
     assert _names(engine) == {"alembic_version"}  # and none of a plugin's own
     migrate.upgrade(engine)

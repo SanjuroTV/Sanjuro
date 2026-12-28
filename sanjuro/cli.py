@@ -108,7 +108,9 @@ def library_watch_once():
     from flask import current_app
 
     from .library import scanning, watch
+    from .plugin_host import state
 
+    state.refresh()  # plugins hear of new videos
     app = current_app._get_current_object()
     app.config["JOB_RUNNER"] = "inline"
     if watch.read().full_at is None:
@@ -187,7 +189,9 @@ def featured_refresh():
     from . import runs
     from .library import featured
     from .models import FeaturedRun
+    from .plugin_host import state
 
+    state.refresh()  # plugins hear when it's built
     day = featured.today()
     try:
         run_id = runs.claim("featured", "Featured picks are already being built.", {"day": day, "counts": {}})

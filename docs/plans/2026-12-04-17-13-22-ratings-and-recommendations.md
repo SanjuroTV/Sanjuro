@@ -1,5 +1,8 @@
 # Ratings, recommendations, and the watch page's actions
 
+Since 2026-12-28 the code and tests of ratings and recommendations are in the `plugin-ratings` repository, as
+`sanjuro_ratings`. The row under the title is the core's.
+
 The watch page's actions were five equal pills after the description: My List beside editor tools, easy to miss
 under a long description. People couldn't say what they liked, so nothing could be recommended. Now one row sits
 under the title (rate, My List, Save to playlist, ⋯), each person rates what they watch, and Home has a For you

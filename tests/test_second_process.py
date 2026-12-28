@@ -54,7 +54,7 @@ def step(app):
         set_setting(db, "test_playing", str(activity.quiet_for() < 5))
     return 3600
 background.serve(app, [background.Service("test", step, start_delay_s=0)])
-problems.report("ratings", "failed in the background", ValueError())
+problems.report("lookups", "failed in the background", ValueError())
 with app.app_context(), write_transaction() as db:
     db.add(ScanRun(state="running", active=1, trigger="nightly", counts={}, heartbeat_at=utcnow()))
 long = background.Service("long", None, label="Long work")
@@ -115,11 +115,11 @@ def test_messages_reach_the_other_process(web, other, monkeypatch):
         with write_transaction() as db:
             assert db.scalar(select(ScanRun.state)) == "interrupted"  # left by the one before, as far as it knows
         # What went wrong there is shown here, the later of the two, and forgotten in both.
-        assert problems.last("ratings").what == "failed in the background"
-        problems.report("ratings", "failed on its status line")
-        assert problems.last("ratings").what == "failed on its status line"
-        problems.clear("ratings")
-        until(lambda: problems.last("ratings") is None)
+        assert problems.last("lookups").what == "failed in the background"
+        problems.report("lookups", "failed on its status line")
+        assert problems.last("lookups").what == "failed on its status line"
+        problems.clear("lookups")
+        until(lambda: problems.last("lookups") is None)
 
 
 def test_only_one_background_process_runs(web, other):

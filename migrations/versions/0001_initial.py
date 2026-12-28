@@ -1,7 +1,7 @@
 """The database: every table, index and trigger of the core, and what a new server starts with
 
-The tables of a plugin are its own (`migrations/` in its package). Lookups and Ratings & recommendations are recorded
-as installed here, so `migrate.upgrade_installed` makes theirs right after.
+The tables of a plugin are its own (`migrations/` in its package). Lookups is recorded as installed here, so
+`migrate.upgrade_installed` makes its own right after.
 
 Revision ID: 0001
 Revises:
@@ -917,15 +917,13 @@ def _seed(db):
         for name in targets:
             insert("genre_mapping_targets", fold=fold(term), value_id=genres[name])
 
-    for name in ("lookups", "ratings"):
-        db.execute(
-            sa.text(
-                "INSERT INTO plugins (name, version, state, changed_at, installed_at)"
-                " VALUES (:name, '1', 'enabled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
-            ),
-            {"name": name},
+    db.execute(
+        sa.text(
+            "INSERT INTO plugins (name, version, state, changed_at, installed_at)"
+            " VALUES ('lookups', '1', 'enabled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
         )
-    insert("settings", key="plugins_version", value="ratings")
+    )
+    insert("settings", key="plugins_version", value="lookups")
 
 
 def downgrade():

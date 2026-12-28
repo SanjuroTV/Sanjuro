@@ -16,8 +16,8 @@ More in [Screenshots](docs/screenshots.md).
   keep **playlists** of your own (hand-ordered, or smart ones built from rules).
 - **Profiles**: several people on one account, as on a streaming service, each with their own history, resume
   points, ratings, My List and playlists. Profiles can have a color or a picture.
-- **Ratings and recommendations**: rate titles Not for me, Like or Love; a nightly build turns ratings and what
-  you finish into **For you** and **Because you liked** rows.
+- **Ratings and recommendations** (a plugin a new server offers): rate titles Not for me, Like or Love; a nightly
+  build turns ratings and what you finish into **For you** and **Because you liked** rows.
 - **Library** (for editors and admins): edit metadata one video at a time or in bulk, define your own fields,
   set import rules by path, choose a frame as a custom image, and arrange Home's, Movies' and Series' rows and
   **shelves**. Metadata can be looked up from OMDb and TVmaze, and captions made for videos without any

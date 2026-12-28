@@ -51,7 +51,7 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 4
+    assert len(found) == 3
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
@@ -194,6 +194,18 @@ def test_a_statement_prepared_in_the_core_is_checked_again_in_a_plugin(site):
             db.execute(query).scalar()
         db.rollback()
         assert db.execute(query).scalar() == "alice@example.com"
+
+
+def test_a_plugin_may_be_the_first_to_need_a_public_id(site):
+    """The key is read once, by whoever needs it first after a start: a rating posted from a page opened before it, say."""
+    from sanjuro import public_ids
+
+    _install(site)
+    with site.app_context():
+        shown = public_ids.encode("video", 1)
+        site.extensions.pop(public_ids._EXTENSION)
+        with context("example").scope():
+            assert public_ids.decode("video", shown) == 1
 
 
 def test_migrations_are_confined_to_the_plugins_tables(site):
@@ -451,14 +463,14 @@ def test_plugins_have_a_group_in_librarys_sidebar(site):
     groups = re.findall(r'lib-group">([^<]+)', side)
     assert groups[-2:] == ["Plugins", "Server"]
     plugins = side[side.index('lib-group">Plugins') : side.index('lib-group">Server')]
-    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Lookups", "Ratings &amp; recommendations"]
+    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Lookups"]
     # The menu on tablets and phones names the page "Plugins", not "Manage".
     manage = site.alice.get("/admin/plugins").get_data(as_text=True)
     assert 'lib-menu-here">Plugins<' in manage
     # An editor sees the plugin's page, not Manage.
     editor = site.bob.get("/library").get_data(as_text=True)
     assert ">Example</a>" in editor and ">Manage</a>" not in editor
-    assert 'href="/plugins/ratings/queue">Ratings &amp; recommendations</a>' in editor  # its queue page is for editors
+    assert 'href="/plugins/lookups/queue">Lookups</a>' in editor  # its queue page is for editors
     # A plugin that's off leaves the sidebar.
     site.alice.post("/admin/plugins/example", data={"action": "disable"})
     assert ">Example</a>" not in site.alice.get("/library").get_data(as_text=True)
@@ -638,8 +650,12 @@ def test_the_hosts_reads_are_keyed(app):
 def test_the_plugins_commands(app):
     runner = app.test_cli_runner()
     assert "example\tavailable" in runner.invoke(args=["plugins", "list"]).output
+    assert "isn't on" in runner.invoke(args=["plugins", "run", "example"]).output
+    assert "no plugin called" in runner.invoke(args=["plugins", "run", "nothing"]).output
     out = runner.invoke(args=["plugins", "install", "example"]).output
     assert "Keeps its own tables" in out and "installed and on" in out
+    ran = runner.invoke(args=["plugins", "run", "example"])
+    assert ran.exit_code == 0 and "example: done" in ran.output
     assert "example is off" in runner.invoke(args=["plugins", "disable", "example"]).output
     assert runner.invoke(args=["plugins", "uninstall", "example", "--yes"]).exit_code == 0
     with app.app_context():

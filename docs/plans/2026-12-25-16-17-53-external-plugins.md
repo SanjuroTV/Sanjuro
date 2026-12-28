@@ -27,7 +27,7 @@ server sends a rating.
 | Styles only a plugin uses, in `app.css` (about 100 lines for Lookups, 40 for the others) | the plugin's own stylesheet (below) |
 | `SANJURO_OMDB_KEY` in `config.py` | a general rule: `SANJURO_PLUGIN_<NAME>_<SETTING>` sets a plugin's setting; the old name is read for Lookups until its next major version |
 | OMDb's and TVmaze's names, in the genre mappings (`web/manage/genres.py`) | the provider's label, given by the plugin |
-| The first migration, which records both as installed on every new server | "New servers" below |
+| The first migration, which recorded both as installed on every new server | gone from it ("New servers" below) |
 | "Bundled": found in `sanjuro/plugins/`, approved with the release | gone: an admin approves every plugin |
 
 ## What stood in the way (checked 2026-12-25)
@@ -174,9 +174,10 @@ welcome cards' look.
   **Continue without**. The list is asked for as soon as the admin account exists, so it's usually here by this step.
 - The intro then points to **Library → Plugins** for more.
 - **A restore has no such step:** the backup says which plugins it had (Backups, below).
-- **Databases of new servers:** the first migration records Lookups and Ratings as installed, so a new core migration takes their
-  rows away again when there are no accounts. It leaves every other server's alone. It comes with step 8, as they leave
-  the image: until then a new server still has both, and the step offers only what it doesn't have.
+- **Databases of new servers:** the first migration recorded Lookups and Ratings as installed. Each leaves it as it leaves the
+  image, in step 8, so a new server starts without it and the step offers it. A server that's already set up has run that
+  migration, so nothing changes there. (A second migration that took the rows away again was the first idea; the maintainer
+  wants no migrations that only serve old databases.)
 
 ### Pages
 
@@ -247,8 +248,8 @@ can't download.
       Plugins now declare what of the library they change. `suggested.json` is empty until step 8, so the step isn't shown yet.
 - [ ] **8. Move them out**, one pull request each, with its tests and styles:
       Touch-ups first (the smallest), then Intros & credits, Seek previews, Captions (with its libraries), Ratings &
-      recommendations, and Lookups. The last two go into `suggested.json` as they're listed, and the migration for new servers
-      comes with them. The last one takes away `sanjuro/plugins/` and "bundled".
+      recommendations, and Lookups. The last two go into `suggested.json` as they're listed, and out of the first
+      migration. The last one takes away `sanjuro/plugins/` and "bundled".
       - [x] **Touch-ups**: `plugin-touchups`. `bin/dev test-plugin` runs a plugin's tests on Sanjuro's test server, in its own
             **Check** and in Sanjuro's **Tests**. What the core does with a corrected file is tested here with the example plugin.
       - [x] **Intros & credits**: `plugin-skips`. **Skip intro**, **Skip intros** and counting an episode as watched from its
@@ -256,6 +257,9 @@ can't download.
       - [x] **Seek previews**: `plugin-previews`. Showing the frames is the player's, so it stays in the core.
       - [x] **Captions**: `plugin-captions`. Its 27 packages are in its `requirements.txt`, no longer in the image; the server
             downloads them once it's on (about 120 MB, 280 MB unpacked).
+      - [x] **Ratings & recommendations**: `plugin-ratings`, the first in `suggested.json`, so new servers now show the welcome
+            step. What the core does with a plugin's rows, shelves, carousel picks and buttons under a title is tested here with
+            the example plugin.
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.
@@ -276,7 +280,6 @@ Before its first push, its files and commit messages are read against them.
   `plugin.json` of each plugin that has one.
 - **Browse** reads no table for the list: the index is a file, held in memory, and searched and paged there. It's one entry per
   listed plugin, with a limit of 5 MB. Installed versions come from memory.
-- **The migration for new servers** finds out whether there are accounts by `max(users.id)`, one seek.
 
 ## Decided on 2026-12-25
 

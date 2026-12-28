@@ -82,7 +82,7 @@ def build_app(data_dir, overrides):
 
     with app.app_context():
         migrate.upgrade(engine())
-        # The plugins the core installs (Lookups, Ratings) to their newest, as a server starting up.
+        # The plugins the core installs (Lookups) to their newest, as a server starting up.
         migrate.upgrade_installed(engine())
         sync_permissions(get_db())
     return app

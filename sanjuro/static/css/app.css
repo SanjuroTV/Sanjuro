@@ -4480,21 +4480,13 @@ body.selecting li[data-select] .card-menu, body.selecting li[data-select] [data-
   .form-dialog > form { padding-bottom: max(22px, env(safe-area-inset-bottom)); }
 }
 
-/* The watch page's row under the title (docs/plans/2026-12-04-17-13-22-ratings-and-recommendations.md): rate, My
-   List, Save to playlist, ⋯. Pills, 40 px (44 px on touch). On a phone the ratings are icons, Save to playlist
-   moves into ⋯, and ⋯ opens as a sheet from the bottom. */
+/* The watch page's row under the title (docs/plans/2026-12-04-17-13-22-ratings-and-recommendations.md): what plugins put
+   there, My List, Save to playlist, ⋯. Pills, 40 px (44 px on touch). On a phone Save to playlist moves into ⋯, and ⋯
+   opens as a sheet from the bottom. */
 /* As wide as the box under it, so ⋯ lines up with the box's right edge. */
 .watch-bar { gap: 10px; margin-top: 10px; max-width: 860px; }
 .watch-bar > form > button, .watch-bar > a, .watch-bar > .frame-menu > summary { border-radius: 999px; min-height: 40px; }
 .watch-bar svg { flex: none; }
-.watch-actions .rating { display: inline-flex; align-items: stretch; margin: 0; border-radius: 999px; background: var(--e-soft); }
-.watch-actions .rating button { --act: transparent; border-radius: 0; min-height: 40px; padding: 0 12px; gap: 8px; }
-.watch-actions .rating button:first-of-type { border-radius: 999px 0 0 999px; padding-left: 16px; }
-.watch-actions .rating button:last-of-type { border-radius: 0 999px 999px 0; padding-right: 16px; }
-.watch-actions .rating button + button { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--e-ink) 16%, transparent); }
-.watch-actions .rating button[aria-pressed="true"] { --act: var(--e-ink); box-shadow: none; }
-.rating .rating-done { display: none; }
-.rating button[aria-pressed="true"] .rating-done { display: inline; }
 .wb-more { margin-left: auto; }
 .watch-actions .wb-more > summary { justify-content: center; width: 40px; padding: 0; }
 .watch-actions .wb-menu { left: auto; right: 0; min-width: 250px; }
@@ -4519,15 +4511,11 @@ body.selecting li[data-select] .card-menu, body.selecting li[data-select] [data-
 /* The line between the facts and the description spans the box (the description is narrower, at 70ch). */
 .watch .about .facts:not(:last-child) { padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--e-ink) 10%, transparent); }
 @media (hover: none) {
-  .watch-bar > form > button, .watch-bar > a, .watch-bar > .frame-menu > summary, .watch-actions .rating button { min-height: 44px; }
+  .watch-bar > form > button, .watch-bar > a, .watch-bar > .frame-menu > summary { min-height: 44px; }
   .watch-actions .wb-more > summary { width: 44px; }
 }
 @media (max-width: 760px) {
   .watch-bar { gap: 8px; flex-wrap: nowrap; }
-  .watch-actions .rating button { min-height: 44px; padding: 0 14px; }
-  .watch-actions .rating button:first-of-type { padding-left: 16px; }
-  .watch-actions .rating button:last-of-type { padding-right: 16px; }
-  .rating button[aria-pressed="true"] .rating-done { display: none; }
   .watch-bar > a.wb-save { display: none; }
   .watch-bar > form > button, .watch-bar > .frame-menu > summary { min-height: 44px; }
   .watch-actions .wb-more > summary { width: 44px; }
@@ -4556,9 +4544,6 @@ body.selecting li[data-select] .card-menu, body.selecting li[data-select] [data-
 .watch-bar > * , .watch-bar summary, .watch-bar button { white-space: nowrap; }
 @media (max-width: 640px) {
   .watch-bar { gap: 6px; }
-  .watch-actions .rating button { padding: 0 11px; }
-  .watch-actions .rating button:first-of-type { padding-left: 13px; }
-  .watch-actions .rating button:last-of-type { padding-right: 13px; }
   .watch-bar > form > button, .watch-bar > .my-list-menu > summary { padding: 0 12px; gap: 6px; }
 }
 

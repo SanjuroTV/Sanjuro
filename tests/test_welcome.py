@@ -243,7 +243,7 @@ def test_a_new_library(server):
     join(client)
     assert count(app, ScanRun.id) == 1 and count(app, Video.id) == 2
     page = text(client.get("/welcome/ready"))
-    assert "You’re all set, maya" in page and "recommendations" in page and "Keep a backup" in page
+    assert "You’re all set, maya" in page and "featured picks" in page and "Keep a backup" in page
     # Going back and on again doesn't scan again; nothing is left to show once it's left for Home.
     join(client)
     assert count(app, ScanRun.id) == 1
@@ -358,7 +358,7 @@ def test_restoring_onto_a_new_server(server, source, tmp_path):  # noqa: F811
     assert goes(upload(client, make_backup(source, tmp_path))) == "/welcome/restore/review"
     page = text(client.get("/welcome/restore/review"))
     assert "Ready to restore" in page and "nas.zip" in page and "2 accounts" in page and "3 records" in page
-    assert "Video files." in page and "recommendations" in page
+    assert "Video files." in page and "featured picks" in page
     progress = goes(client.post("/welcome/restore/start"))
     assert app.test_client().get(progress).status_code == 404  # only the browser that started it
     assert goes(client.get(progress)) == "/welcome/sign-in"
@@ -373,7 +373,7 @@ def test_restoring_onto_a_new_server(server, source, tmp_path):  # noqa: F811
     assert goes(client.get("/welcome/next")) == "/welcome/restored"
     page = text(client.get("/welcome/restored"))
     assert "Everything was restored" in page and "Every video in the backup was found" in page
-    assert "3 videos · 1 series" in page and "2 accounts · 2 profiles" in page and "recommendations" in page
+    assert "3 videos · 1 series" in page and "2 accounts · 2 profiles" in page and "featured picks" in page
     assert goes(client.post("/welcome/done")) == "/"
     assert "Ikiru" in text(client.get("/"))
     page = text(client.get("/admin/backup"))
@@ -401,7 +401,7 @@ def test_the_recap_says_what_didnt_come_across(server, source, tmp_path):  # noq
     assert "2 things need a look" in page
     assert "2 videos have no file here" in page and "30 days" in page
     assert "The trailers plugin isn’t on this server" in page
-    assert "recommendations and featured picks" in page
+    assert "such as featured picks" in page
 
 
 def test_the_recaps_advice_names_pages_that_open_after_the_setup(server, source, tmp_path):  # noqa: F811

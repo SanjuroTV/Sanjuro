@@ -51,8 +51,11 @@ def _floor(length):
 
 
 def _load_key():
-    """Read the key the first migration made. Never written here: the caller may hold a write transaction."""
-    with Session(engine()) as read:
+    """Read the key the first migration made. Never written here: the caller may hold a write transaction. In the core's scope:
+    the first to need it after a start may be a plugin."""
+    from .plugin_host import access
+
+    with access.scope(None), Session(engine()) as read:
         value = read.scalar(select(Setting.value).where(Setting.key == KEY_SETTING))
     if value is None:
         raise RuntimeError("The public id key is missing. Run `flask db upgrade`.")

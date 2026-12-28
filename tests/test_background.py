@@ -197,10 +197,10 @@ def test_manage_shows_a_stuck_service(app, monkeypatch):
     signup(app.test_client(), "alice")  # the first account is the admin
     client = new_client(app, "alice")
     assert "may be stuck" not in client.get("/admin/plugins").data.decode().lower()
-    _turn(monkeypatch, "ratings:recommendations", timedelta(hours=3), label="recommendations", owner="ratings")
-    _turn(monkeypatch, "queue:ratings.similar", timedelta(hours=1), label="More like this", owner="ratings")
+    _turn(monkeypatch, "lookups:fetching", timedelta(hours=3), label="fetching", owner="lookups")
+    _turn(monkeypatch, "queue:lookups.lookups", timedelta(hours=1), label="Looking up", owner="lookups")
     _turn(monkeypatch, "featured-schedule", timedelta(hours=2), label="Featured picks")
     page = client.get("/admin/plugins").data.decode()
-    row = page[page.index('id="pl-ratings"'):].split("</li>")[0]
-    assert "<b>recommendations</b> may be stuck" in row and "<b>More like this</b> may be stuck" in row
+    row = page[page.index('id="pl-lookups"'):].split("</li>")[0]
+    assert "<b>fetching</b> may be stuck" in row and "<b>Looking up</b> may be stuck" in row
     assert "<b>Featured picks</b> may be stuck" in page

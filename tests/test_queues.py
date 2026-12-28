@@ -13,7 +13,7 @@ from sanjuro.db import get_db, write_transaction
 from sanjuro.models import QueueJob, Video, utcnow
 from sanjuro.plugin_host import access, lifecycle, problems
 from sanjuro.plugin_host.context import context
-from sanjuro.queues import BAND, Done, Failed, Gone, Hold, Item, Later, Stopped, registry, runner, slots, store
+from sanjuro.queues import BAND, Done, Failed, Gone, Hold, Item, Later, Queue, Stopped, registry, runner, slots, store
 
 from .conftest import new_client, signup
 from .plugins import example
@@ -224,9 +224,8 @@ def _fail_for_good(app, *ids):
 
 def test_every_queue_tries_a_failed_job_again(make_app):
     from sanjuro.plugins.lookups import QUEUE as lookups
-    from sanjuro.plugins.ratings import QUEUE as similar
 
-    assert (similar.attempts, similar.backoff_s, similar.retry_failed_days) == (3, (3600, 86400), 14)
+    assert (Queue.attempts, Queue.backoff_s, Queue.retry_failed_days) == (3, (3600, 86400), 14)  # unless it says otherwise
     assert (lookups.attempts, lookups.backoff_s) == (3, (600, 1200))
 
 

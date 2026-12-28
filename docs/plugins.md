@@ -247,8 +247,9 @@ version. Anything not listed can change at any time.
   - buttons and links: `md-btn` (with `primary`, `small`, `ghost`, `danger`), `md-link`, `cap-icon` (one that is only an icon)
   - forms: `inp`, `fld`, `fld-head`, `fld-row`, `lbl`, `hint`, `seg`, `md-check`, `md-select`, `md-errors`, `md-collapse` (a `details` that opens to its fields), `cap-default` (the button Enter presses, unseen), `cap-settings`,
     `cap-field`, `cap-switch`, `cap-switch-row`, `cap-muted`; for a choice shown as cards, `admin-choices`, `us-cards` and `us-pick`
+  - the row under a video's or a series' title (the watch_bar and series_bar slots): `watch-actions`, which draws its buttons as pills, and a pressed one filled
   - a video's edit page: `ed-side` (the cards beside the form) with `ed-img` (its image) and `ed-card`
   - lists and tables: `md-table`, `md-scroll`, `md-muted`, `md-sub`, `md-notice`, `bk-list`
-- **Colors:** `--ink`, `--muted`, `--line`, `--adm-muted`, `--adm-warn`.
+- **Colors:** `--ink`, `--muted`, `--line`, `--adm-muted`, `--adm-warn`; on the pages people watch from, `--e-ink`, `--e-soft` (a quiet background) and `--act` (set it on a button of the row under a title, to color it).
 
 `tests/test_plugins.py` checks that all of the names under Templates, Pages it can link to, Page behavior, Classes and Colors are there.
