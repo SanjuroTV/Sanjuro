@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plugin: [touchups, skips, previews, captions, ratings]
+        plugin: [touchups, skips, previews, captions, ratings, lookups]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

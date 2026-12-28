@@ -169,6 +169,7 @@ def test_a_plugin_whose_pages_clash_is_off_and_the_core_keeps_its_own(make_app, 
 def test_migrations_that_fail_turn_only_that_plugin_off(site, monkeypatch):  # noqa: F811
     with site.app_context():
         lifecycle.install("example")
+        lifecycle.install("sample")
         run = migrate.upgrade_branch
 
         def broken(engine, name):
@@ -184,7 +185,7 @@ def test_migrations_that_fail_turn_only_that_plugin_off(site, monkeypatch):  # n
         state.refresh_if_stale()
     row = _row(site.alice.get("/admin/plugins").get_data(as_text=True), "example")
     with site.app_context():
-        assert state.status("example") == state.FAILED and state.enabled("lookups")
+        assert state.status("example") == state.FAILED and state.enabled("sample")
         assert "Off: its tables couldn’t be updated" in row and 'role="switch"' not in row
         with pytest.raises(lifecycle.PluginError, match="can’t be turned on"):
             lifecycle.enable("example")
@@ -214,7 +215,7 @@ def test_each_plugin_keeps_its_own_place(site):  # noqa: F811
         rows = {t: get_db().execute(text(f"SELECT version_num FROM {t}")).scalars().all() for t in _tables() if t.startswith("alembic_version")}
         assert rows["alembic_version"] == [migrate.newest()] and rows["alembic_version_example"] == ["example_0001"]
         policy = access.Policy.for_migrations(registry.available()["example"])
-        assert policy.own("alembic_version_example") and not policy.own("alembic_version") and not policy.own("alembic_version_lookups")
+        assert policy.own("alembic_version_example") and not policy.own("alembic_version") and not policy.own("alembic_version_sample")
 
 
 def test_a_plugins_queues_go_by_range(site):  # noqa: F811

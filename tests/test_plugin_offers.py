@@ -12,7 +12,7 @@ from sanjuro.db import get_db, write_transaction
 from sanjuro.library import featured, pages
 from sanjuro.library.thumbs import thumb_path
 from sanjuro.models import Video
-from sanjuro.plugin_api import Event, Row, Shelf, Slot
+from sanjuro.plugin_api import Action, Event, Row, Shelf, Slot
 from sanjuro.plugin_host import lifecycle, problems, registry
 
 from .conftest import PASSWORD, grant_to_role, new_client, profile_id, signup
@@ -165,8 +165,10 @@ def test_its_offer_leads_the_carousel(site):
 
 
 def test_the_first_plugin_that_offers_wins(site, monkeypatch):
-    lookups = registry.available()["lookups"]  # after the example, by name
-    monkeypatch.setitem(registry.available(), "lookups", replace(lookups, provides={"featured": lambda ctx, db, profile_id, page: [1, 2]}))
+    with site.app_context():
+        lifecycle.install("sample")
+    other = registry.available()["sample"]  # after the example, by name
+    monkeypatch.setitem(registry.available(), "sample", replace(other, provides={"featured": lambda ctx, db, profile_id, page: [1, 2]}))
 
     def answer(example):
         site.says["featured"] = example
@@ -202,6 +204,29 @@ def test_a_command_tells_plugins_too(site, monkeypatch):
     heard = []
     here = registry.available()["example"]
     monkeypatch.setitem(registry.available(), "example", replace(here, events=(Event("featured.built", lambda ctx, db, **data: heard.append(data), ""),)))
+    with site.app_context():
+        lifecycle.install("example")  # what it uses now, approved
     site.extensions.pop("sanjuro.plugins")
     assert site.test_cli_runner().invoke(args=["featured", "refresh"]).exit_code == 0
     assert [set(data) for data in heard] == [{"movie_ids", "series_ids"}]
+
+
+def test_its_links_and_buttons_sit_in_core_pages(site, monkeypatch):
+    """`Plugin.actions`: a series' ⋯ menu (and where its description would be), the Metadata list's menu, and Fix up."""
+    here = registry.available()["example"]
+    monkeypatch.setitem(registry.available(), "example", replace(here, actions=(
+        Action("series", "Annotate this series…", "example.page", fills=("description",)),
+        Action("metadata_bulk", "Annotate the ticked ones", "example.page"),
+        Action("fix_up", "Notes to finish", "example.page", description="Notes that stop halfway."),
+    )))  # fmt: skip
+    with site.app_context():
+        lifecycle.install("example")
+    series = f"/series/{ref(site, 'series', site.series_id)}"
+    shown = page(site.alice, series)
+    assert "Annotate this series…" in shown and ">Annotate this series</a> to fill it in" in shown
+    assert "Annotate this series" not in page(site.bob, series)  # not an editor
+    assert "Annotate the ticked ones" in page(site.alice, "/library/metadata")
+    assert "Notes that stop halfway." in page(site.alice, "/library")
+    with site.app_context():
+        lifecycle.disable("example")
+    assert "Annotate this series" not in page(site.alice, series)

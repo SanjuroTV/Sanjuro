@@ -20,8 +20,8 @@ More in [Screenshots](docs/screenshots.md).
   build turns ratings and what you finish into **For you** and **Because you liked** rows.
 - **Library** (for editors and admins): edit metadata one video at a time or in bulk, define your own fields,
   set import rules by path, choose a frame as a custom image, and arrange Home's, Movies' and Series' rows and
-  **shelves**. Metadata can be looked up from OMDb and TVmaze, and captions made for videos without any
-  (speech to text, on the server).
+  **shelves**. With plugins, metadata can be looked up from OMDb and TVmaze, and captions made for videos
+  without any (speech to text, on the server).
 - **Accounts** with roles and permissions. Sign-up can be open, or closed with admins adding accounts.
 - **Backup & restore** to move metadata, playlists, shelves, history and settings between servers.
 - **A JSON API** ([docs/api.md](docs/api.md)) for other clients, returning what the web's pages show.

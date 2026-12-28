@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sanjuro.db import get_db, write_transaction
 from sanjuro.library import watch
 from sanjuro.models import PluginRun, ScanRun, utcnow
-from sanjuro.plugin_host import directory, fetching, manifest, packages, reload, state
+from sanjuro.plugin_host import directory, fetching, lifecycle, manifest, packages, reload, state
 from sanjuro.settings import get_setting
 
 from .test_plugin_directory import URL, entry, listing, version
@@ -166,7 +166,7 @@ def test_where_nothing_can_load_them_it_says_to_restart(server, web):  # noqa: F
 def test_only_what_was_shown_is_installed(server, web):  # noqa: F811
     app = server(**web.config)
     client = begun(app)
-    for sent in ("parcel:" + "b" * 64, "parcel", "lookups:" + "b" * 64):
+    for sent in ("parcel:" + "b" * 64, "parcel", "example:" + "b" * 64):
         response = client.post("/welcome/plugins/install", data={"plugin": sent})
         assert response.status_code == 409 or goes(response) == "/welcome/plugins", sent
     page = client.post("/welcome/plugins/install", data={"plugin": "parcel:" + "b" * 64})
@@ -186,12 +186,13 @@ def test_which_are_offered(server, web):  # noqa: F811
     """Not another publisher's, one this server can't use, one it has, or more than six."""
     theirs = entry("theirs", versions=[version(name="theirs")])
     newer = entry("newer", source=OURS, versions=[version(name="newer", plugin=said(name="newer", api="9.0"))])
-    here = entry("lookups", source=OURS, versions=[version(name="lookups")])
+    here = entry("example", source=OURS, versions=[version(name="example")])
     many = [entry(f"more{n}", source=OURS, versions=[version(name=f"more{n}")]) for n in range(8)]
     plugins = [*web.plugins, theirs, newer, here, *many]
-    web.suggest("theirs", "newer", "lookups", "parcel", *[f"more{n}" for n in range(8)], plugins=plugins)
+    web.suggest("theirs", "newer", "example", "parcel", *[f"more{n}" for n in range(8)], plugins=plugins)
     app = server(**web.config)
     with app.app_context():
+        lifecycle.install("example")
         assert directory.refresh() == ""
         assert [p.name for p, _on in fetching.suggested(directory.copy())] == ["parcel", *[f"more{n}" for n in range(5)]]
 
@@ -236,10 +237,11 @@ def test_only_the_admin_and_only_during_the_setup(server, web):  # noqa: F811
 
 def test_every_process_has_to_have_loaded_it(app, monkeypatch):
     with app.app_context():
+        lifecycle.install("example")
         mine = reload._loaded()
-        some = {"lookups": mine["lookups"]}
-        assert reload.everywhere(some) and not reload.everywhere({"lookups": "0.1"}) and not reload.everywhere({"parcel": "1.0.0"})
-        monkeypatch.setattr(reload.channel, "ask", lambda name: {**mine, "lookups": "0"})
+        some = {"example": mine["example"]}
+        assert reload.everywhere(some) and not reload.everywhere({"example": "0.1"}) and not reload.everywhere({"parcel": "1.0.0"})
+        monkeypatch.setattr(reload.channel, "ask", lambda name: {**mine, "example": "0"})
         assert not reload.everywhere(some)
 
         def gone(name):

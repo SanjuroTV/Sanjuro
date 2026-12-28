@@ -438,10 +438,10 @@ def test_series_page_shows_its_facts_and_running_time(library):
         meta.apply_changes(db, last, {"year": 2004})
     page = library.bob.get(f"/series/{series_id}").data.decode()
     assert "<span>2002–2004</span>" in page and "<dt>Genre</dt>" in page and "Somebody" not in page
-    # Editors are offered a lookup for an empty description, and the series' tools in ⋯.
+    # Editors are told of an empty description, and have the series' tools in ⋯.
     assert "No description yet" not in page and "Edit series" not in page
     editor = library.alice.get(f"/series/{series_id}").data.decode()
-    assert "No description yet" in editor and "Edit series" in editor and "Look up this series…" in editor
+    assert "No description yet" in editor and "Edit series" in editor
     with library.app_context(), write_transaction() as db:
         db.get(Series, series_id).description = "A city, its police and its dealers."
     assert "A city, its police and its dealers." in library.bob.get(f"/series/{series_id}").data.decode()

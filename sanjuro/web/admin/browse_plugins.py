@@ -21,11 +21,10 @@ PER_PAGE = 24
 
 
 def _here(name, plugin):
-    """One whose code is already on this server: it came with Sanjuro, or from a folder someone works on it in."""
-    bundled = registry.bundled(name)
+    """One whose code is already on this server: from a folder someone works on it in, or a file."""
     return SimpleNamespace(
-        name=name, label=plugin.label, description=plugin.description, publisher=directory.PUBLISHER if bundled else "",
-        ours=bundled, version=plugin.version, license=plugin.license, homepage="", listed=False, sha256="", why="", notices=[],
+        name=name, label=plugin.label, description=plugin.description, publisher="",
+        ours=False, version=plugin.version, license=plugin.license, homepage="", listed=False, sha256="", why="", notices=[],
         uses=[(item.group, item.text) for item in plugin.access()],
     )  # fmt: skip
 

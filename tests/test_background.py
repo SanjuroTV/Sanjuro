@@ -11,6 +11,7 @@ import pytest
 from sanjuro import background, channel
 from sanjuro.db import after_commit, get_db, write_transaction
 from sanjuro.models import utcnow
+from sanjuro.plugin_host import lifecycle
 from sanjuro.settings import get_setting, set_setting
 
 from .conftest import new_client, signup
@@ -196,11 +197,13 @@ def test_still_working_is_about_the_services_own_turn(make_app):
 def test_manage_shows_a_stuck_service(app, monkeypatch):
     signup(app.test_client(), "alice")  # the first account is the admin
     client = new_client(app, "alice")
+    with app.app_context():
+        lifecycle.install("example")
     assert "may be stuck" not in client.get("/admin/plugins").data.decode().lower()
-    _turn(monkeypatch, "lookups:fetching", timedelta(hours=3), label="fetching", owner="lookups")
-    _turn(monkeypatch, "queue:lookups.lookups", timedelta(hours=1), label="Looking up", owner="lookups")
+    _turn(monkeypatch, "example:fetching", timedelta(hours=3), label="fetching", owner="example")
+    _turn(monkeypatch, "queue:example.notes", timedelta(hours=1), label="Looking up", owner="example")
     _turn(monkeypatch, "featured-schedule", timedelta(hours=2), label="Featured picks")
     page = client.get("/admin/plugins").data.decode()
-    row = page[page.index('id="pl-lookups"'):].split("</li>")[0]
+    row = page[page.index('id="pl-example"'):].split("</li>")[0]
     assert "<b>fetching</b> may be stuck" in row and "<b>Looking up</b> may be stuck" in row
     assert "<b>Featured picks</b> may be stuck" in page

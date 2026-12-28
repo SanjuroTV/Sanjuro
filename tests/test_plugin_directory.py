@@ -181,7 +181,7 @@ def test_a_copy_from_another_address_isnt_used(web, app):
     assert "https" in directory.refresh() and len(web.asked) == 1
 
 
-def test_the_server_asks_by_itself_only_with_a_plugin_from_outside(web, app, monkeypatch):
+def test_the_server_asks_by_itself_only_with_a_plugin_installed(web, app, monkeypatch):
     directory.step(app)
     assert web.asked == []
     with write_transaction() as db:

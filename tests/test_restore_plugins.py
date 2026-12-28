@@ -221,14 +221,14 @@ def test_which_can_be_had(app, backup, listed, why):
 def test_a_backup_says_whose_plugins_it_has(web, make_app, tmp_path, monkeypatch):
     app = make_app(**web.config)
     signup(app.test_client(), "alice")
-    plugin = registry.available()["lookups"]
-    monkeypatch.setattr(registry, "installed_here", lambda name: name == "lookups")
-    web.body = listing(entry("lookups", source={"type": "github", "repo": "SanjuroTV/plugin-lookups"}))
+    monkeypatch.setattr(registry, "installed_here", lambda name: name == "example")
+    web.body = listing(entry("example", source={"type": "github", "repo": "SanjuroTV/plugin-example"}))
     with app.app_context():
         directory.refresh()
         lifecycle.install("example")
+        lifecycle.install("sample")
         write_backup(tmp_path / "b.zip", data_dir=app.config["DATA_DIR"], source="x")
     with zipfile.ZipFile(tmp_path / "b.zip") as z:
         said = json.loads(z.read("manifest.json"))["plugins"]
-    assert (said["lookups"]["label"], said["lookups"]["repo"]) == (plugin.label, "SanjuroTV/plugin-lookups")
-    assert "repo" not in said["example"]
+    assert (said["example"]["label"], said["example"]["repo"]) == ("Example", "SanjuroTV/plugin-example")
+    assert "repo" not in said["sample"]

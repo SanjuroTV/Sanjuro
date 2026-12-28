@@ -1,8 +1,8 @@
 """Installing, turning on and off, and uninstalling plugins. Each is quick (a plugin's migrations make a few
 tables), so it runs in the request or the command that asked for it.
 
-Installing approves everything the plugin's manifest says it uses: there's nothing to pick item by item. A plugin
-that didn't come with Sanjuro is approved again, the same way, when a new version needs more.
+Installing approves everything the plugin's manifest says it uses: there's nothing to pick item by item. It's
+approved again, the same way, when a new version needs more.
 """
 
 import json
@@ -75,11 +75,8 @@ def _set_state(name, wanted, user_id):
             raise PluginError(f"{plugin.label} can’t be turned on. {row.problem}")
         if wanted == state.ENABLED and state.status(name) == state.BLOCKED:
             raise PluginError(f"{plugin.label} can’t be turned on. {state.why(name)}")
-        if wanted == state.ENABLED and row.access_hash != plugin.access_hash() and not registry.bundled(name):
+        if wanted == state.ENABLED and row.access_hash != plugin.access_hash():
             raise PluginError(f"This version of {plugin.label} needs more than was approved: install it again to approve it.")
-        if registry.bundled(name):
-            # A bundled plugin's access is approved with the release.
-            row.version, row.access_hash = plugin.version, plugin.access_hash()
         row.state, row.changed_at, row.changed_by = wanted, utcnow(), user_id
         state.bump(db)
     problems.clear(name)

@@ -23,8 +23,7 @@ from ..models import Plugin as PluginRow, Setting
 from . import access, packages, registry
 
 VERSION = "plugins_version"
-# Not installed; on; off; and installed but a newer version needs more access, approved again before it runs
-# (a plugin that didn't come with Sanjuro).
+# Not installed; on; off; and installed but a newer version needs more access, approved again before it runs.
 AVAILABLE, ENABLED, DISABLED, REAPPROVE = "available", "enabled", "disabled", "reapprove"
 # Installed, but it can't run: its code isn't here; it was made for another plugin API; or it, or its migrations,
 # failed; or the directory blocked its version. It's off and its data stays.
@@ -149,7 +148,7 @@ def status(name, app=None):
         return RELOADING
     if name in _known(app).blocked:
         return BLOCKED
-    if row.access_hash != plugin.access_hash() and not registry.bundled(name):
+    if row.access_hash != plugin.access_hash():
         return REAPPROVE
     return ENABLED if row.state == ENABLED else DISABLED
 
@@ -186,9 +185,9 @@ def without_code(app=None):
     return [name for name in _known(app).rows if name not in registry.available()]
 
 
-def from_outside(app=None):
-    """The installed plugins that didn't come with Sanjuro, in name order, with or without their code."""
-    return [name for name in _known(app).rows if not registry.bundled(name)]
+def names(app=None):
+    """The installed plugins, in name order, with or without their code."""
+    return list(_known(app).rows)
 
 
 def installed(name, app=None):

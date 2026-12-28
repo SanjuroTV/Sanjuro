@@ -1,5 +1,8 @@
 # Metadata lookups
 
+Since 2026-12-28 the code and tests of lookups are in the `plugin-lookups` repository, as `sanjuro_lookups`. The genres, their
+list and their mappings are the core's.
+
 Fill in what a video is (year, description, genres, director, cast, a series' poster) from online metadata
 providers, OMDb first, through one framework that any provider plugs into. Lookups run by hand from a video's
 metadata page and, if turned on, in a background queue that works through videos missing metadata, pacing

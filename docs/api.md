@@ -67,8 +67,7 @@ Sanjuro's version, and the licenses of what it's made with. For every account, w
 - `GET /api/v1/about/core-licenses`: `{"families": [{"key", "label", "count"}], "software": [item]}`. Each item has its
   group's key in `family`.
 - `GET /api/v1/about/plugin-licenses`: `{"plugins": [{"name", "label", "version", "license", "license_url",
-  "with_sanjuro", "uses": [item]}]}`, the installed plugins that say anything about licenses. `with_sanjuro`: it came
-  with Sanjuro, under the same license.
+  "uses": [item]}]}`, the installed plugins that say anything about licenses.
 - An item is `{"owner", "key", "name", "version", "license", "what", "about", "url", "license_url"}`: `what` it's for,
   `about` the credit to show. `owner` is `core`, or the plugin's `name`. Any but `owner`, `key`, `name` and `license`
   can be empty.

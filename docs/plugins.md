@@ -9,7 +9,7 @@ says it uses, and can turn it off or uninstall it there. The design and its deci
 ## The package
 
 ```
-sanjuro_<name>/                in a repository of its own (in Sanjuro's: sanjuro/plugins/<name>/)
+sanjuro_<name>/                in a repository of its own
   __init__.py                  PLUGIN = Plugin(...)
   models.py                    its tables, on `plugin_api.models.Base`
   migrations/<name>_0001_*.py  its migrations, with a version table of their own
@@ -164,7 +164,7 @@ work: use its tables, settings or files, and `ctx.wake` to have a service look a
 A plugin doesn't run its own queue. It declares one (`plugin_api.Queue`, in `Plugin.queues`) and the core keeps the
 jobs (`queue_jobs`, every queue's), runs a thread per queue, follows the server's schedule, hands out heavy slots,
 walks the library for backfills, and draws the queue's page, its line on Manage and its panel on the Overview
-(docs/plans/2026-12-09-21-40-27-plugin-queues.md). Lookups is an example, and so is Captions, in `plugin-captions`.
+(docs/plans/2026-12-09-21-40-27-plugin-queues.md). Lookups (`plugin-lookups`) and Captions (`plugin-captions`) are examples.
 
 - **What a job is about** (`subjects`): one of the library's (`video`, `series`, `season` with the season's number
   as `part`, `work`) or its own (`"<name>:<kind>"`, an integer id it gives). A deleted video, series or work leaves

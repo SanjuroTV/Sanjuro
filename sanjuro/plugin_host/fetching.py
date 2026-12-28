@@ -44,8 +44,8 @@ class Update:
 
 
 def update_of(name, copy=None):
-    """The `Update` there is for an installed plugin, or None. Only for one installed from a file: Sanjuro's own come with
-    it, and a checkout's versions are its author's. Reads its plugin.json when there is one."""
+    """The `Update` there is for an installed plugin, or None. Only for one installed from a file: a
+    checkout's versions are its author's. Reads its plugin.json when there is one."""
     copy, row = copy or directory.copy(), state.recorded(name)
     listed = copy.directory.plugins.get(name) if copy is not None else None
     release = listed.usable if listed is not None else None
@@ -66,7 +66,7 @@ def update_of(name, copy=None):
 def updates():
     """Every `Update` there is, by label."""
     copy = directory.copy()
-    found = [update_of(name, copy) for name in state.from_outside()] if copy is not None else []
+    found = [update_of(name, copy) for name in state.names()] if copy is not None else []
     return sorted(filter(None, found), key=lambda u: (u.label.casefold(), u.name))
 
 

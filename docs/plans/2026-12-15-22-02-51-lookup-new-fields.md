@@ -1,5 +1,7 @@
 # Lookups keep more: writers, countries and the certificate
 
+Since 2026-12-28 the code is in the `plugin-lookups` repository, as `sanjuro_lookups`.
+
 Lookups keeps more of what OMDb already sends: a title's writers, its countries and its rating certificate, as
 three new fields. The titles already looked up get them from the answers Lookups still has cached, before those
 are forgotten. This is the first half of **More like this** (a shelf of titles that share the most people with a

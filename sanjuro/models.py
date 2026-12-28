@@ -270,7 +270,7 @@ class Video(Base):
     poster_path: Mapped[str | None] = mapped_column(Text)
     # A frame someone chose (see `library.art`); NULL keeps the automatic image.
     art_still: Mapped[str | None] = mapped_column(Text)
-    # A provider's poster (`lookups.apply`), for movies and other videos.
+    # A provider's poster (Lookups fills it), for movies and other videos.
     art_poster: Mapped[str | None] = mapped_column(Text)
     # The language spoken, an ISO 639-1 code or "none" for no speech (NULL: the series', then the audio track's
     # tag). Lookups fill it; Captions reads it.
@@ -974,9 +974,6 @@ class GenreWaiting(Base):
 
     fold: Mapped[str] = mapped_column(ForeignKey("genre_unmapped.fold", ondelete="CASCADE"))
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
-
-
-# Metadata lookups (`sanjuro.lookups`)
 
 
 class LibraryStats(Base):

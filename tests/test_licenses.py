@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from sanjuro import licenses
-from sanjuro.plugin_api import Component
+from sanjuro.plugin_api import Component, Plugin
 from sanjuro.plugin_host import lifecycle, registry
 
 from .conftest import new_client, signup
@@ -60,10 +60,9 @@ def test_a_license_s_group(name, family):
     assert licenses.Software("x", "1", name).family == family
 
 
-def test_every_bundled_plugin_says_its_license():
+def test_every_plugin_here_says_its_license():
     for name, plugin in registry.available().items():
-        if registry.bundled(name):
-            assert plugin.license == "Apache-2.0", name
+        assert plugin.license == "Apache-2.0", name
         for item in plugin.components:
             assert item.name and item.what and item.license, (name, item)
             assert item.package or (item.url and (item.license_url or item.text)), (name, item)
@@ -119,14 +118,14 @@ def test_core_licenses_show_one_group_at_a_time(bob):
 
 
 def test_plugins_say_what_they_use_once_installed(app, bob, monkeypatch):
-    uses = replace(registry.available()["example"], components=(Component("Word list", "Finds words", "MIT", "https://example.com", text="Its license"),))
+    uses = replace(registry.available()["example"], components=(Component("Word list", "Finds words", "MIT", "https://example.com", about="From the word people.", text="Its license"),))
     monkeypatch.setitem(registry.available(), "example", uses)
     page = bob.get("/about/plugin-licenses").data.decode()
-    assert "TVmaze" in page and "endorsed by or affiliated with IMDb" in page and "Word list" not in page
+    assert "Word list" not in page
     with app.app_context():
         lifecycle.install("example")
     page = bob.get("/about/plugin-licenses").data.decode()
-    assert "Word list" in page
+    assert "Word list" in page and "From the word people." in page
 
 
 def test_a_plugin_without_licenses_is_left_out_but_an_admin_sees_so(app, bob, monkeypatch):
@@ -160,13 +159,14 @@ def test_a_license_is_fetched_when_its_row_is_opened(app, bob, monkeypatch):
 
 
 def test_the_same_name_on_two_lists_has_two_licenses(app, bob, monkeypatch):
-    lookups = registry.available()["lookups"]
-    monkeypatch.setitem(registry.available(), "lookups", replace(
-        lookups, components=(Component("Flask", "Another Flask", "MIT", "https://example.com", text="Its own license"),)
+    monkeypatch.setitem(registry.available(), "example", replace(
+        registry.available()["example"], components=(Component("Flask", "Another Flask", "MIT", "https://example.com", text="Its own license"),)
     ))  # fmt: skip
     licenses._plugin_uses.cache_clear()
+    with app.app_context():
+        lifecycle.install("example")
     try:
-        assert bob.get("/about/license-text/lookups/flask").data == b"Its own license"
+        assert bob.get("/about/license-text/example/flask").data == b"Its own license"
         assert b"Redistribution and use" in bob.get("/about/license-text/core/flask").data
     finally:
         licenses._plugin_uses.cache_clear()
@@ -179,17 +179,24 @@ def test_paragraphs_join_wrapped_lines_only():
     assert paragraphs(text) == ["Copyright 2010 One", "Copyright 2011 Two", "* Keep this notice.", "* And this.", "Plain text."]
 
 
-def test_the_api_has_the_same(app, bob):
+def test_the_api_has_the_same(app, bob, tmp_path, monkeypatch):
+    (tmp_path / "LICENSE").write_text("Its own license, in full")
+    monkeypatch.setitem(registry.available(), "example", replace(
+        registry.available()["example"], components=(Component("Word list", "Finds words", "MIT", "https://example.com", text="Its license"),)
+    ))  # fmt: skip
+    with app.app_context():
+        lifecycle.install("example")
+    monkeypatch.setattr(Plugin, "root", property(lambda plugin: tmp_path))
     token = _bearer(_token(app, "bob"))
     get = lambda path: app.test_client().get(f"/api/v1{path}", headers=token)  # noqa: E731
     assert get("/about").json == {"name": "Sanjuro", "version": licenses.version(), "license": "Apache-2.0"}
     assert re.search(r"Version 2\.0, January 2004", get("/about/license").json["text"])
     core = get("/about/core-licenses").json
     assert sum(f["count"] for f in core["families"]) == len(core["software"])
-    lookups = next(p for p in get("/about/plugin-licenses").json["plugins"] if p["name"] == "lookups")
-    assert [item["name"] for item in lookups["uses"]] == ["TVmaze", "OMDb"]
+    (example,) = get("/about/plugin-licenses").json["plugins"]
+    assert example["name"] == "example" and [item["name"] for item in example["uses"]] == ["Word list"]
     assert "Redistribution and use" in get("/about/license-text/core/flask").json["text"]
-    assert get("/about/license-text/lookups").json["text"] == licenses.own_text()
+    assert get("/about/license-text/example").json["text"] == "Its own license, in full"
     assert get("/about/license-text/core/nothing").status_code == 404
     for path in (*PAGES, "/about/license-text/core/flask"):
         assert app.test_client().get(f"/api/v1{path}").status_code == 401, path

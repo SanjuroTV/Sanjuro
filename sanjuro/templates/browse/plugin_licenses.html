@@ -20,7 +20,6 @@
             </summary>
             <div class="ab-text">
               {% if not p.license %}<p>{{ p.label }} doesn’t say what its license is.</p>
-              {% elif p.with_sanjuro %}<p>{{ p.label }} is licensed under the Apache License 2.0, as Sanjuro is.</p><p><a href="{{ url_for('browse.own_license') }}">Read the full license</a></p>
               {% else %}
                 <p>{{ p.label }}’s license is {{ p.license }}.</p>
                 {% if p.license_url %}<p>{{ out(p.license_url) }}</p>{% endif %}

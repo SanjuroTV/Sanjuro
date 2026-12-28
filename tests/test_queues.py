@@ -222,11 +222,8 @@ def _fail_for_good(app, *ids):
         assert _job(app, video_id).outcome == "failed"
 
 
-def test_every_queue_tries_a_failed_job_again(make_app):
-    from sanjuro.plugins.lookups import QUEUE as lookups
-
+def test_every_queue_tries_a_failed_job_again():
     assert (Queue.attempts, Queue.backoff_s, Queue.retry_failed_days) == (3, (3600, 86400), 14)  # unless it says otherwise
-    assert (lookups.attempts, lookups.backoff_s) == (3, (600, 1200))
 
 
 def test_a_job_that_fails_once_waits_then_succeeds_and_holds_nothing_up(site, monkeypatch):

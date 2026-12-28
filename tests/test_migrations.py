@@ -42,25 +42,26 @@ def test_the_migrations_make_what_the_models_describe(engine):
         assert {i.name for i in table.indexes} <= indexes, table.name
 
 
-def test_a_new_server_starts_with_lookups(engine):
+def test_a_new_server_starts_without_plugins(engine):
     migrate.upgrade(engine)
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT name, state FROM plugins ORDER BY name")).all() == [("lookups", "enabled")]
+        assert conn.execute(text("SELECT name, state FROM plugins ORDER BY name")).all() == []
         assert conn.execute(text("PRAGMA foreign_key_check")).all() == []
-    assert "lookup_providers" not in _names(engine)  # its own to make
+    before = _names(engine)
     migrate.upgrade_installed(engine)
-    assert "lookup_providers" in _names(engine)
+    assert _names(engine) == before
 
 
 def test_the_migrations_go_down_and_up(engine):
     migrate.upgrade(engine)
-    migrate.upgrade_installed(engine)
+    migrate.upgrade_branch(engine, "example")
     before = _names(engine)
-    migrate.downgrade_branch(engine, "lookups")
+    assert "example_notes" in before
+    migrate.downgrade_branch(engine, "example")
     migrate.downgrade(engine, "base")
     assert _names(engine) == {"alembic_version"}  # and none of a plugin's own
     migrate.upgrade(engine)
-    migrate.upgrade_installed(engine)
+    migrate.upgrade_branch(engine, "example")
     assert _names(engine) == before
 
 
@@ -75,7 +76,7 @@ def test_reband_moves_waiting_jobs_to_their_reasons_bands(engine):
         for sid, state, rank, reason in rows:
             conn.execute(
                 text("INSERT INTO queue_jobs (queue, subject_kind, subject_id, state, rank, reason, queued_at)"
-                     " VALUES ('lookups.lookups', 'video', :i, :s, :r, :reason, '2026-01-01')"),
+                     " VALUES ('example.notes', 'video', :i, :s, :r, :reason, '2026-01-01')"),
                 {"i": sid, "s": state, "r": rank, "reason": reason},
             )  # fmt: skip
 
@@ -84,8 +85,8 @@ def test_reband_moves_waiting_jobs_to_their_reasons_bands(engine):
             return dict(conn.execute(text("SELECT subject_id, rank FROM queue_jobs")).all())
 
     with engine.begin() as conn:
-        reband(conn, "lookups", "lookups", ("series", "new", "watched", "fill", "library", "other"))
+        reband(conn, "example", "notes", ("series", "new", "watched", "fill", "library", "other"))
     assert ranks() == {1: 5 * band + 7, 2: 6 * band + 8, 3: 3 * band + 9, 4: 2.0, 5: 4 * band + 1}
     with engine.begin() as conn:
-        reband(conn, "lookups", "lookups", ("series", "new", "watched", "library", "other"))
+        reband(conn, "example", "notes", ("series", "new", "watched", "library", "other"))
     assert ranks() == {sid: rank for sid, _s, rank, _r in rows}

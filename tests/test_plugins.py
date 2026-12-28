@@ -21,7 +21,7 @@ from .conftest import grant_to_role, new_client, signup
 
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "sanjuro"
-PLUGIN_FOLDERS = [CORE / "plugins", ROOT / "tests" / "plugins", ROOT / "dev" / "plugins"]
+PLUGIN_FOLDERS = [ROOT / "tests" / "plugins", ROOT / "dev" / "plugins"]
 PLAN = ROOT / "docs" / "plans" / "2026-12-08-19-25-00-plugins.md"
 
 @pytest.fixture
@@ -51,17 +51,15 @@ def _packages():
 def test_the_plugins_here_pass_the_checks():
     """What `flask plugins check` says of any plugin (`tests/test_plugin_packages.py` tests the checks)."""
     found = list(_packages())
-    assert len(found) == 3
+    assert len(found) == 2
     for folder, package in found:
         assert checks.problems(folder, package, folder.name) == [], package
 
 
 def test_the_core_never_imports_a_plugin():
     for path in CORE.rglob("*.py"):
-        if (CORE / "plugins") in path.parents:
-            continue
         for module in checks.imports(path, ".".join(path.relative_to(ROOT).parts[:-1])):
-            assert not module.startswith("sanjuro.plugins."), (path, module)
+            assert not module.startswith(("sanjuro_", "tests.", "dev.")), (path, module)
 
 
 def test_a_plugin_serves_only_the_scripts_it_names(site):
@@ -285,7 +283,7 @@ def test_install_turn_off_and_uninstall(site):
     # Without script, the chevron opens the page with the details open.
     about = _row(site.alice.get("/admin/plugins?about=example").get_data(as_text=True), "example")
     assert 'aria-expanded="true"' in about and 'data-open="true"' in about and "inert" not in about
-    assert "By SanjuroTV · Version 1" in about and "Keeps its own tables, and its part of every backup" in about
+    assert ">Version 1 · " in about and "Keeps its own tables, and its part of every backup" in about
     assert "Acts when a scan finds new or changed videos" in about
     row = _row(site.alice.get("/admin/plugins").get_data(as_text=True), "example")
     assert 'data-disclosure="about-example"' in row and 'aria-expanded="false"' in row and "inert" in row
@@ -427,9 +425,8 @@ def test_a_plugins_pages_cannot_take_a_core_address(site):
 
     rules = {(rule.rule, rule.endpoint) for rule in site.url_map.iter_rules()}
     assert ("/admin/users", "admin.users") in rules
-    assert ("/plugins/lookups/settings", "lookups.settings") in rules
-    assert ("/plugins/lookups/queue", "lookups.queue") in rules
-    assert ("/plugins/lookups/", "lookups.queue_home") in rules
+    assert ("/plugins/example/settings", "example.settings") in rules
+    assert ("/plugins/example/queue", "example.queue") in rules
 
     app = Flask(__name__)
     core = Blueprint("admin", __name__)
@@ -458,28 +455,28 @@ def test_a_plugins_pages_cannot_take_a_core_address(site):
 def test_plugins_have_a_group_in_librarys_sidebar(site):
     grant_to_role(site, "user", "library.edit")
     _install(site)
+    _install(site, "sample")
     admin = site.alice.get("/library").get_data(as_text=True)
     side = admin[admin.index('class="lib-side"') : admin.index("</nav>", admin.index('class="lib-side"'))]
     groups = re.findall(r'lib-group">([^<]+)', side)
     assert groups[-2:] == ["Plugins", "Server"]
     plugins = side[side.index('lib-group">Plugins') : side.index('lib-group">Server')]
-    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Lookups"]
+    assert re.findall(r">([^<]+)</a>", plugins) == ["Manage", "Example", "Sample"]
     # The menu on tablets and phones names the page "Plugins", not "Manage".
     manage = site.alice.get("/admin/plugins").get_data(as_text=True)
     assert 'lib-menu-here">Plugins<' in manage
     # An editor sees the plugin's page, not Manage.
     editor = site.bob.get("/library").get_data(as_text=True)
     assert ">Example</a>" in editor and ">Manage</a>" not in editor
-    assert 'href="/plugins/lookups/queue">Lookups</a>' in editor  # its queue page is for editors
+    assert ">Sample</a>" not in editor  # its only page is its settings, for admins
     # A plugin that's off leaves the sidebar.
     site.alice.post("/admin/plugins/example", data={"action": "disable"})
     assert ">Example</a>" not in site.alice.get("/library").get_data(as_text=True)
 
 
-def test_a_plugin_added_later_asks_again_when_a_version_needs_more(site, monkeypatch):
+def test_a_plugin_asks_again_when_a_version_needs_more(site):
     _install(site)
     with site.app_context():
-        monkeypatch.setattr(registry, "bundled", lambda name: False)
         with write_transaction() as db:
             db.get(PluginRow, "example").access_hash = "an older one"
             state.bump(db)
@@ -492,16 +489,6 @@ def test_a_plugin_added_later_asks_again_when_a_version_needs_more(site, monkeyp
     site.alice.post("/admin/plugins/example", data={"action": "install"})
     with site.app_context():
         assert state.enabled("example")
-
-
-def test_a_bundled_plugin_is_approved_with_the_release(site):
-    _install(site)
-    with site.app_context():
-        with write_transaction() as db:
-            db.get(PluginRow, "example").access_hash = "an older one"
-            state.bump(db)
-        state.refresh()
-        assert state.enabled("example")  # the tests' example counts as bundled
 
 
 # Events, page parts, problems
@@ -556,6 +543,7 @@ def test_a_failing_plugin_is_rolled_back_and_shown(site, monkeypatch):
     changed = {**registry.available(), "example": replace(plugin, events=(type(plugin.events[0])("videos.added", broken, "to break"),))}
     monkeypatch.setattr(registry, "available", lambda: changed)
     with site.app_context():
+        lifecycle.install("example")  # what it uses now, approved
         with write_transaction() as db:
             db.add(Setting(key="core_wrote", value="yes"))
             emit(db, "videos.added", video_ids=[1])

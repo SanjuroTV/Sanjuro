@@ -222,13 +222,13 @@ def plugins_list():
 @click.option("--automatic", type=click.Choice(["on", "off"]), help="Whether the server asks for it by itself, once a day.")
 def plugins_browse(refresh, automatic):
     """The plugins that can be installed, from this server's copy of the directory. It's asked for when there's none yet."""
-    from .plugin_host import directory, registry, state
+    from .plugin_host import directory, state
 
     if automatic:
         with write_transaction() as db:
             directory.set_automatic(db, automatic == "on")
         if automatic == "on":
-            click.echo("The server asks for the list by itself once a day, while a plugin that didn't come with it is installed.")
+            click.echo("The server asks for the list by itself once a day, while a plugin is installed.")
         else:
             click.echo("The server asks for the list only when an admin does.")
         if not refresh:
@@ -244,7 +244,7 @@ def plugins_browse(refresh, automatic):
     for plugin in copy.directory.plugins.values():
         release, row = plugin.usable, state.recorded(plugin.name)
         if row is not None:
-            why = plugin.blocked_why(row.version) if not registry.bundled(plugin.name) else ""
+            why = plugin.blocked_why(row.version)
             what = f"{row.version} is installed" + (f", and blocked: {why}" if why else "")
         elif release is None:
             what = plugin.releases[0].why if plugin.releases else "It has no version to install."

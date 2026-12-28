@@ -93,21 +93,20 @@ def check(field):
             continue
         schema = entry.get("schema")
         if schema is not None and not (isinstance(schema, str) and migrate.known(schema, branch=name)):
-            raise ValueError(*_newer(name, plugin))
+            raise ValueError(*_newer(plugin))
         section = entry.get("section")
         if section is not None:
             version = section.get("version") if isinstance(section, dict) else None
             if not isinstance(version, int) or version < 1:
                 raise ValueError(f"its {plugin.label} can’t be read")
             if plugin.backup is None or version > plugin.backup.version:
-                raise ValueError(*_newer(name, plugin))
+                raise ValueError(*_newer(plugin))
         restorable[name] = entry
     return restorable, left_out
 
 
-def _newer(name, plugin):
-    what = "this server" if registry.bundled(name) else f"{plugin.label} in Library → Plugins"
-    return f"its {plugin.label} is newer than this server’s", f"Update {what}, then upload it again."
+def _newer(plugin):
+    return f"its {plugin.label} is newer than this server’s", f"Update {plugin.label} in Library → Plugins, then upload it again."
 
 
 def absent(field):

@@ -1,10 +1,6 @@
 """The plugins whose code is here: those installed from a file (`packages`) and the checkouts `SANJURO_PLUGIN_PATH` names
-(`look_in`), those bundled in `sanjuro/plugins/` (each package's `PLUGIN`), and any other package's `sanjuro.plugins`
-entry points. Of two with one name, the first found is used. The Docker image runs from its source folder without installing
-Sanjuro, so the bundled ones can't rely on entry points.
-
-A bundled plugin comes with the release, and what it uses is approved with it. One from elsewhere is approved
-when it's installed, and again when a new version needs more.
+(`look_in`), and any other package's `sanjuro.plugins` entry points. Of two with one name, the first found is used. None
+comes with Sanjuro: each is approved when it's installed, and again when a new version needs more.
 
 A plugin that can't be used (it doesn't import, it was made for another plugin API, what it adds clashes with what's
 there) is left out of `available()` and kept in `faults()` with the reason: it's off, its data stays, and the server
@@ -13,7 +9,6 @@ starts without it.
 
 import importlib
 import logging
-import pkgutil
 import re
 import sys
 from dataclasses import dataclass
@@ -31,8 +26,7 @@ CORE_TABLES = frozenset(Base.metadata.tables)
 # A plugin's name is the path segment under `/plugins/`. One slash, dot or space would let it leave that prefix.
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 GROUP = "sanjuro.plugins"
-# Packages found as if bundled, for tests (`tests/plugins/`) and development (`DEV`): added before the first
-# `available()`.
+# Packages of this checkout, for tests (`tests/plugins/`) and development (`DEV`): added before the first `available()`.
 EXTRA = []
 # Found only under `bin/dev` (`SANJURO_DEV`): `dev/plugins/`, which the image doesn't carry.
 DEV = ("dev.plugins.sample",)
@@ -74,7 +68,7 @@ def look_in(code, checkouts):
 
 
 def folder(name):
-    """The folder a plugin from outside was loaded from, or None for one that came with Sanjuro or through pip."""
+    """The folder a plugin from outside was loaded from, or None for one of this checkout or from pip."""
     return _outside[name][0] if name in _outside else None
 
 
@@ -124,21 +118,17 @@ def api_fault(needs):
 
 
 def _sources():
-    """`(name, how to get its PLUGIN, whether it's bundled)` of each plugin here. Nothing of them is imported yet."""
-    from .. import plugins as bundled
+    """`(name, how to get its PLUGIN)` of each plugin here. Nothing of them is imported yet."""
 
     def package(path):
         return lambda: importlib.import_module(path).PLUGIN
 
     for name, (place, installed) in _outside.items():
-        yield name, partial(_load_from, name, place, installed), False
-    for module in pkgutil.iter_modules(bundled.__path__):
-        if module.ispkg:
-            yield module.name, package(f"{bundled.__name__}.{module.name}"), True
+        yield name, partial(_load_from, name, place, installed)
     for path in EXTRA:
-        yield path.rpartition(".")[2], package(path), True
+        yield path.rpartition(".")[2], package(path)
     for point in entry_points(group=GROUP):
-        yield point.name, point.load, False
+        yield point.name, point.load
 
 
 def _fault(name, plugin, taken):
@@ -160,12 +150,10 @@ def _fault(name, plugin, taken):
 
 @cache
 def _found():
-    found, faults, bundled, taken = {}, {}, set(), {}
-    for name, load, ours in _sources():
+    found, faults, taken = {}, {}, {}
+    for name, load in _sources():
         if name in found or name in faults:
             continue
-        if ours:
-            bundled.add(name)
         try:
             plugin = load()
         except (Unusable, packages.BadPackage) as error:
@@ -183,7 +171,7 @@ def _found():
         else:
             log.error("The %s plugin can't be used. %s", name, fault.why)
             faults[name] = fault
-    return dict(sorted(found.items())), faults, frozenset(bundled)
+    return dict(sorted(found.items())), faults
 
 
 def load(name, folder):
@@ -233,11 +221,6 @@ def fail(name, error):
     log.error("The %s plugin couldn't be set up", name, exc_info=error)
     available().pop(name, None)
     faults()[name] = _failure(error)
-
-
-def bundled(name):
-    """Whether a plugin came with Sanjuro (its access is approved with the release)."""
-    return name in _found()[2]
 
 
 def add_dev():

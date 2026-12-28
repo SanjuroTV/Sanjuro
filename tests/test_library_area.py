@@ -94,7 +94,6 @@ def test_pages_mark_their_item(site):
         ("/library/fields", "Fields"),
         ("/admin/users", "Users"),
         ("/plugins/hearing/settings", "Hearing"),
-        ("/plugins/lookups/settings", "Lookups"),
         ("/library/genres", "Fields"),
     ):
         page = site.alice.get(path)
@@ -123,7 +122,6 @@ def test_settings_sit_beside_their_queue(site):
     queue = site.alice.get("/plugins/hearing/queue").data.decode()
     assert 'href="/plugins/hearing/settings">Settings</a>' in queue
     assert 'href="/plugins/hearing/settings">Settings</a>' not in site.bob.get("/plugins/hearing/queue").data.decode()
-    assert 'href="/plugins/lookups/queue">Queue</a>' in site.alice.get("/plugins/lookups/settings").data.decode()
     # Genres are Library's, for library editors: the Genre field's values, a page under Fields (no tabs).
     fields = site.carol.get("/library/fields").data.decode()
     assert 'href="/library/genres">Values</a>' in fields and "page-tabs" not in fields
@@ -139,7 +137,7 @@ def test_a_pages_title_is_its_sidebar_item(site):
     """Whatever tab is open, a Library page's title names the sidebar item it's under, and no page has a back
     arrow: the sidebar (or its menu) is the way around. Pages under another (a user, a rule) say so in breadcrumbs."""
     for path in (
-        "/library", "/library/metadata", "/library/review", "/plugins/lookups/queue", "/plugins/lookups/settings",
+        "/library", "/library/metadata", "/library/review",
         "/plugins/hearing/queue", "/plugins/hearing/settings", "/library/unplayable", "/arrange/home",
         "/arrange/movies", "/arrange/series", "/library/collections", "/library/fields",
         "/library/rules", "/admin/users", "/admin/signup", "/admin/roles", "/admin/backup",

@@ -75,17 +75,19 @@ def test_opening_it_asks_for_the_list_once(web):
 
 
 def test_the_ones_here_are_listed_with_the_directorys_by_name(web):
+    with web.app.app_context():
+        lifecycle.install("sample")
     found = page(web)
-    labels = [name for name in names(found) if name in ("example", "lookups", "parcel")]
-    assert labels == ["example", "lookups", "parcel"]
-    row = found.split('id="plugin-lookups"')[1].split("</li>")[0]
-    assert "Installed</a>" in row and "By SanjuroTV" in row and "Install…" not in row
+    labels = [name for name in names(found) if name in ("example", "parcel", "sample")]
+    assert labels == ["example", "parcel", "sample"]
+    row = found.split('id="plugin-sample"')[1].split("</li>")[0]
+    assert "Installed</a>" in row and "By " not in row and "Install…" not in row
 
 
 def test_not_by_itself_when_thats_turned_off(web):
     assert web.alice.post("/admin/plugins/browse/automatic", data={}, headers={"X-Autosave": "1"}).json == {"errors": {}, "fields": {}}
     found = page(web)
-    assert web.asked == [] and "hasn’t asked for the list" in found and "lookups" in names(found)
+    assert web.asked == [] and "hasn’t asked for the list" in found and "sample" in names(found)
     assert "The list is up to date." in web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
     assert "parcel" in names(page(web))
     web.alice.post("/admin/plugins/browse/automatic", data={"automatic": "1"})
@@ -227,8 +229,6 @@ def test_the_page_follows_the_server_loading_it(web):
 
 
 def test_nothing_installed(web):
-    with web.app.app_context():
-        lifecycle.uninstall("lookups")
     found = page(web, "/admin/plugins")
     assert "Nothing is installed" in found and 'href="/admin/plugins/browse">Browse plugins' in found
 

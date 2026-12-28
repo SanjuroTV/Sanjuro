@@ -75,7 +75,7 @@ def server_overview(db):
         "blind": blind_role(db),
         "outage": _outage_panel(db),
         "updates": fetching.updates(),
-        "blocked": [(plugin_state.label(name), plugin_state.why(name)) for name in plugin_state.from_outside() if plugin_state.status(name) == plugin_state.BLOCKED],
+        "blocked": [(plugin_state.label(name), plugin_state.why(name)) for name in plugin_state.names() if plugin_state.status(name) == plugin_state.BLOCKED],
     }
 
 

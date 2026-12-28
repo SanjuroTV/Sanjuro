@@ -128,13 +128,6 @@ def test_nothing_older_or_the_same(web, number):
         assert fetching.updates() == []
 
 
-def test_not_one_that_came_with_sanjuro(web):
-    web.body = listing(entry("lookups", versions=[version("9.0.0", name="lookups")]))
-    with web.app.app_context():
-        directory.refresh()
-        assert fetching.updates() == []
-
-
 def test_what_it_newly_uses_is_shown_and_approved(web, tmp_path):
     checkout(tmp_path / "three", "1.2.0", more=', programs=("ffmpeg",)')
     # As pack writes it.
@@ -206,8 +199,9 @@ def test_how_several_went(web):
     done = utcnow()
     with web.app.app_context():
         lifecycle.install("example")
+        lifecycle.install("sample")
         with write_transaction() as db:
-            both = [item("example", "Example"), item("lookups", "Lookups")]
+            both = [item("example", "Example"), item("sample", "Sample")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
     assert "Installing 2 plugins" in text and "Make their tables" in text
@@ -241,6 +235,8 @@ def test_an_installed_version_thats_blocked_is_off_until_it_isnt(web, loaded):
         assert recorded(web).state == "enabled"
         with pytest.raises(lifecycle.PluginError, match="blocked. It loses notes."):
             lifecycle.enable("parcel")
+    assert "By someone · Version" in page(web).split('id="pl-parcel"')[1].split("</li>")[0]  # whose it is, from the list
+    with web.app.app_context():
         again = state.refresh().version
         directory.refresh()
         assert state.refresh().version == again

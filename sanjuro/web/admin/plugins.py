@@ -124,7 +124,6 @@ def entry(name, installed=None, stuck=()):
         "label": plugin.label,
         "description": plugin.description,
         "version": plugin.version,
-        "bundled": registry.bundled(name),
         "license": plugin.license,
         "state": state.status(name),
         "status": status_text,
@@ -138,7 +137,6 @@ def entry(name, installed=None, stuck=()):
         "installed": installed,
         "backup_what": plugin.backup.what if plugin.backup else "",
         "why": state.why(name),
-        "publisher": directory.PUBLISHER if registry.bundled(name) else "",
     }
 
 
@@ -146,9 +144,9 @@ def entry_without_code(name, installed=None):
     """The same for an installed plugin this server has no usable code of: what was recorded of it, and why."""
     return {
         "name": name, "label": state.label(name), "description": "", "version": state.recorded(name).version,
-        "bundled": False, "license": None, "state": state.status(name), "status": None, "warning": None, "stuck": (),
+        "license": None, "state": state.status(name), "status": None, "warning": None, "stuck": (),
         "home_url": None, "has_settings": False, "settings_url": None, "uses": [], "summary": [], "installed": installed,
-        "backup_what": "", "why": state.why(name), "publisher": "",
+        "backup_what": "", "why": state.why(name),
     }  # fmt: skip
 
 
@@ -248,8 +246,8 @@ def plugins_page():
         # Its code is gone, and the directory has it.
         p["again"] = p["state"] == state.MISSING and p["name"] in listed and listed[p["name"]].usable is not None
         p["newer"] = waiting.get(p["name"])
-        ours = p["name"] in listed and not p["bundled"]
-        p["notices"] = listed[p["name"]].notices_of(p["version"]) if ours else []
+        p["publisher"] = listed[p["name"]].publisher if p["name"] in listed and registry.installed_here(p["name"]) else ""
+        p["notices"] = listed[p["name"]].notices_of(p["version"]) if p["name"] in listed else []
     return render_template(
         "admin/plugins.html",
         installed=every,

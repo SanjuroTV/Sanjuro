@@ -4,7 +4,7 @@ Sanjuro ships without any plugin. A new server offers a few while it's being set
 page of their own, installs them while the server is up, and updates them apart from Sanjuro. This is the last layer of `2026-12-08-19-25-00-plugins.md`
 ("Downloading and installing from elsewhere"), and builds on two repositories started on 2026-12-14: `plugin-directory`
 (a file per plugin, and a script that checks them and builds the list) and `plugin-sample` (a plugin in a repository of
-its own, with a release workflow). Status: **being built**, a step at a time (Order of work). What's decided is at the end.
+its own, with a release workflow). Status: **built** (Order of work). What's decided is at the end.
 
 ## What moves
 
@@ -246,7 +246,7 @@ can't download.
 - [x] **7. The welcome step**, after its mockup: choosing, then approving. The first scan waits until the web server and background
       work both say they've loaded the plugins (`reload.everywhere`), or for two minutes. The list is asked for on **Who can join**.
       Plugins now declare what of the library they change. `suggested.json` is empty until step 8, so the step isn't shown yet.
-- [ ] **8. Move them out**, one pull request each, with its tests and styles:
+- [x] **8. Move them out**, one pull request each, with its tests and styles:
       Touch-ups first (the smallest), then Intros & credits, Seek previews, Captions (with its libraries), Ratings &
       recommendations, and Lookups. The last two go into `suggested.json` as they're listed, and out of the first
       migration. The last one takes away `sanjuro/plugins/` and "bundled".
@@ -260,6 +260,9 @@ can't download.
       - [x] **Ratings & recommendations**: `plugin-ratings`, the first in `suggested.json`, so new servers now show the welcome
             step. What the core does with a plugin's rows, shelves, carousel picks and buttons under a title is tested here with
             the example plugin.
+      - [x] **Lookups**: `plugin-lookups`, first in `suggested.json`. `sanjuro/plugins/` and "bundled" are gone, so an admin
+            approves every plugin, and a new database has none. Plugin API 1.3 has what it needed: a setting from the server's
+            environment, and names for where genres come from (`sources`).
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
 plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.

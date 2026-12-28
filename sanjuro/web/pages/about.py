@@ -53,7 +53,6 @@ def plugin_licenses():
             "version": plugin.version,
             "license": plugin.license,
             "license_url": plugin.license_url,
-            "with_sanjuro": registry.bundled(name) and plugin.license == licenses.LICENSE,
             "uses": [_software(item, name) for item in licenses.plugin_uses(plugin)],
         })
     return {"plugins": sorted(found, key=lambda p: p["label"].lower())}

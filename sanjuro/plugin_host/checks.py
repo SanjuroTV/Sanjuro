@@ -60,7 +60,7 @@ def problems(folder, package, name):
             own = module == package or module.startswith(package + ".")
             if own or module == "sanjuro" or module == "sanjuro.plugin_api" or module.startswith("sanjuro.plugin_api."):
                 continue
-            if module.startswith(("sanjuro.plugins.", "tests.plugins.", "sanjuro_")):
+            if module.startswith(("tests.plugins.", "sanjuro_")):
                 wrong(path, f"imports another plugin, {module}")
             elif module.startswith("sanjuro."):
                 wrong(path, f"imports {module}; of Sanjuro, only sanjuro.plugin_api is for plugins")

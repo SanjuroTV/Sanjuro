@@ -6,7 +6,7 @@ The list is one file, built and published by the `plugin-directory` repository. 
 commands read the copy, held in memory, so they never wait and work without internet. Asking (`refresh`) is one
 request, answered without the file when nothing changed, and says nothing about this server.
 
-The server asks by itself once a day while a plugin that didn't come with Sanjuro is installed (`SERVICE`), unless that's
+The server asks by itself once a day while a plugin is installed (`SERVICE`), unless that's
 turned off (`set_automatic`).
 """
 
@@ -413,7 +413,7 @@ def wait_s():
 
 def step(app):
     state.refresh()
-    if state.from_outside() and automatic(get_db()):
+    if state.names() and automatic(get_db()):
         if wait_s() == 0:
             refresh()
         return min(max(wait_s(), 60), RETRY.total_seconds())

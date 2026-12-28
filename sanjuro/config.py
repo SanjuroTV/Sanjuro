@@ -40,8 +40,6 @@ def from_env():
         "SESSION_IDLE_DAYS": int(os.environ.get("SANJURO_SESSION_IDLE_DAYS", "30")),
         # How many reverse proxies sit in front of the app; their X-Forwarded-* headers are trusted.
         "PROXY_COUNT": int(os.environ.get("SANJURO_PROXY_COUNT", "0")),
-        # OMDb's API key for metadata lookups; overrides the one set in Library → Lookups → Settings.
-        "OMDB_KEY": os.environ.get("SANJURO_OMDB_KEY") or None,
         # Flask's signed-cookie session only carries flash messages and the CSRF token.
         "SESSION_COOKIE_NAME": "sanjuro_state",
         "AUTH_COOKIE_NAME": "sanjuro_session",

@@ -218,7 +218,7 @@ def test_a_backup_holds_everything_with_a_manifest_per_layer(source, tmp_path):
     assert manifest["format"] == "sanjuro-backup" and manifest["version"] == 3
     assert manifest["source"]["host"] == "source.local" and "time_zone" in manifest["source"]
     assert set(manifest["app"]) == {"version", "commit"}
-    assert manifest["schema"]["core"] and set(manifest["plugins"]) == {"lookups"}  # on every server
+    assert manifest["schema"]["core"] and manifest["plugins"] == {}  # a new server has none
     assert set(manifest["sections"]) == set(NAMES)
     metadata = manifest["sections"]["metadata"]
     assert metadata["version"] == 2 and metadata["counts"] == {"records": 3, "fields": 7, "series": 1}
@@ -646,19 +646,6 @@ def test_rows_follow_the_backups_order(source, target, tmp_path):
     assert rows == [("Kurosawa", True), ("Recently added", True), ("Every other genre", False), ("Everything else", True)]
 
 
-def test_api_keys_travel(source, target, tmp_path):
-    from sanjuro.plugins.lookups import client as lookup_client
-    from sanjuro.plugins.lookups.models import LookupProvider
-
-    with source.app_context(), write_transaction() as db:
-        lookup_client.state(db, "omdb").api_key = "abc123"
-    with target.app_context(), write_transaction() as db:
-        lookup_client.state(db, "omdb").api_key = "mine"
-    restore(target, make_backup(source, tmp_path))  # with Lookups' part
-    with target.app_context():
-        assert get_db().get(LookupProvider, "omdb").api_key == "abc123"
-
-
 def test_the_ui_replaced_these_commands(source):
     runner = source.test_cli_runner()
     for args in (["backup", "create", "x.zip"], ["captions", "status"], ["lookups", "status"], ["lookups", "video", "1"]):
@@ -819,33 +806,6 @@ def test_a_version_1_subtitle_backup_is_converted(source, target, tmp_path):
         assert stream.origin == "0" and stream.language == "en.2"
 
 
-def test_lookup_matches_and_settings_travel(source, target, tmp_path):
-    from sanjuro.plugins.lookups import config as lookup_config
-    from sanjuro.plugins.lookups.models import LookupProvider, SeriesSource, VideoSource
-
-    with source.app_context(), write_transaction() as db:
-        ran = by_path(db, "Movies/Ran.mp4")
-        db.add(VideoSource(video_id=ran.id, provider="omdb", ref="tt0089881", filled=["description"]))
-        pilot = by_path(db, "Shows/Wire/S01E01.mp4")
-        db.add(SeriesSource(series_id=pilot.series_id, provider="tvmaze", ref="7"))
-        cfg = lookup_config.load(db)
-        cfg.enabled = True
-        lookup_config.save(db, cfg)
-        db.get(LookupProvider, "omdb").daily_budget = 450
-    restore(target, make_backup(source, tmp_path))
-    with target.app_context():
-        db = get_db()
-        ran = by_path(db, "Movies/Ran.mp4")
-        assert db.get(VideoSource, (ran.id, "omdb")).filled == ["description"]
-        pilot = by_path(db, "Shows/Wire/S01E01.mp4")
-        assert db.get(SeriesSource, (pilot.series_id, "tvmaze")).ref == "7"
-        assert lookup_config.load(db).enabled
-        assert db.get(LookupProvider, "omdb").daily_budget == 450
-        # The lookups queue is planned again: the records here without a match wait for a lookup; Ran has one.
-        queued = set(db.scalars(text("SELECT subject_id FROM queue_jobs WHERE queue = 'lookups.lookups' AND subject_kind = 'video'")))
-        assert queued == {by_path(db, path).id for path in (FILES[0], FILES[2], FILES[3])}
-
-
 def _note(app, video_id, text):
     """The example plugin, on, with a note about a video."""
     from sanjuro.plugin_host import lifecycle
@@ -922,22 +882,6 @@ def test_ratings_kept_with_the_history_are_left_out_with_a_note(source, target, 
     older = lambda name, data: [{**person, "ratings": rated} for person in data] if name == "watch_history.json" else data  # noqa: E731
     path = edit_backup(make_backup(source, tmp_path), tmp_path / "older.zip", older)
     assert any("aren’t restored" in note for note in restore(target, path)["watch_history"]["notes"])
-
-
-def test_a_plugin_neither_here_nor_in_the_backup_isnt_installed(source, target, tmp_path):
-    """A new database starts with Lookups: uninstalled on both sides, a restore doesn't bring it back."""
-    from sanjuro.plugin_host import lifecycle, state
-
-    for app in (source, target):
-        with app.app_context():
-            lifecycle.uninstall("lookups")
-    restore(target, make_backup(source, tmp_path))
-    with target.app_context():
-        db = get_db()
-        state.refresh(db)
-        assert state.status("lookups") == "available"
-        assert db.scalar(text("SELECT count(*) FROM sqlite_master WHERE name = 'lookup_providers'")) == 0
-    assert target.test_client().get("/").status_code in (200, 302)
 
 
 def test_videos_are_those_of_the_backup(source, target, tmp_path):

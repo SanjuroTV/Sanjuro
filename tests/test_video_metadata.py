@@ -2,6 +2,7 @@
 
 import os
 import re
+from dataclasses import replace
 
 import pytest
 from sqlalchemy import func, select, text
@@ -10,6 +11,7 @@ from sanjuro.db import get_db, write_transaction
 from sanjuro.library import meta
 from sanjuro.library.scan import purge
 from sanjuro.models import FieldValue, MediaFile, Video
+from sanjuro.plugin_api import Event
 
 from .library_helpers import add_video, assert_counters_match_recount, review_kinds
 from .test_scan import Probe, put, run_scan
@@ -40,28 +42,28 @@ def check_counters():
         assert_counters_match_recount(db)
 
 
-def test_a_copy_starts_with_the_others_metadata(app, content):
-    from sanjuro.plugin_host import lifecycle
-    from sanjuro.plugins.lookups.models import VideoSource
+def test_a_copy_starts_with_the_others_metadata(app, content, monkeypatch):
+    """Plugins hear of it (`videos.copied`), to copy what they keep about the other."""
+    from sanjuro.plugin_host import lifecycle, registry
 
+    told = []
+    heard = Event("videos.copied", lambda ctx, db, **data: told.append(data), "")
+    monkeypatch.setitem(registry.available(), "example", replace(registry.available()["example"], events=(heard,)))
     with app.app_context():
-        lifecycle.install("lookups")
+        lifecycle.install("example")
         put(content, "Alien (1979).mp4", b"alien bytes")
         scan(content)
         edit("Alien (1979).mp4", {"title": "Alien", "genre": ["Horror"], "description": "In space"})
         with write_transaction() as db:
             first = video_at(db, "Alien (1979).mp4")
             first.spoken_language = "en"
-            db.add(VideoSource(video_id=first.id, provider="omdb", ref="tt0078748", filled=["description"]))
         put(content, "Backup/Alien copy.mp4", b"alien bytes")
         scan(content)
         db = get_db()
         copy = video_at(db, "Backup/Alien copy.mp4")
         assert (copy.title, copy.description, copy.spoken_language) == ("Alien", "In space", "en")
         assert meta.values_of(db, [copy.id])[copy.id]["genre"] == ["Horror"] and review_kinds(db, copy.id) == []
-        # What plugins keep about the other is the copy's too.
-        source = db.get(VideoSource, (copy.id, "omdb"))
-        assert (source.ref, source.filled) == ("tt0078748", ["description"])
+        assert told == [{"video_id": copy.id, "source_id": video_at(db, "Alien (1979).mp4").id}]
         db.rollback()
         # From then on each is edited on its own.
         edit("Backup/Alien copy.mp4", {"year": 1979, "genre": ["Horror", "Sci-Fi"]})
@@ -214,8 +216,8 @@ def test_deleting_a_video_takes_everything_about_it(app):
             add_video(db, "b.mp4", "Ikiru", values={"genre": ["Drama"]})
             meta.apply_changes(db, video, {"genre": ["Spy comedy"]}, source="restore")
             video.art_still = art.new_value("video", video.id, "still")
-            db.execute(text("INSERT OR IGNORE INTO queue_status (queue, state) VALUES ('lookups.lookups', 'idle')"))
-            db.add(QueueJob(queue="lookups.lookups", subject_kind="video", subject_id=video.id, state="queued", rank=1, reason="new", queued_at=video.added_at))
+            db.execute(text("INSERT OR IGNORE INTO queue_status (queue, state) VALUES ('example.notes', 'idle')"))
+            db.add(QueueJob(queue="example.notes", subject_kind="video", subject_id=video.id, state="queued", rank=1, reason="new", queued_at=video.added_at))
             video_id = video.id
         folder = art.root(app.config["DATA_DIR"]) / "video" / str(video_id)
         folder.mkdir(parents=True)

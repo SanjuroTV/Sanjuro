@@ -305,12 +305,8 @@ def plugin_uses(plugin):
 
 
 def plugin_text(plugin):
-    """A plugin's own license in full: the `LICENSE` file in its package, or Sanjuro's when it came with Sanjuro
-    under the same one."""
-    from .plugin_host import registry
-
-    text = _read(plugin.root / "LICENSE")
-    return text or (own_text() if plugin.license == LICENSE and registry.bundled(plugin.name) else "")
+    """A plugin's own license in full: the `LICENSE` file in its package, or "" without one."""
+    return _read(plugin.root / "LICENSE")
 
 
 # The check.
