@@ -4687,10 +4687,11 @@ body.selecting li[data-select] .card-menu, body.selecting li[data-select] [data-
    44 px tall for touch. */
 .ab { max-width: 920px; padding-top: 8px; padding-bottom: 64px; }
 .ab-picture img { display: block; width: 100%; height: auto; -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 84%, transparent); mask-image: linear-gradient(transparent, #000 9%, #000 84%, transparent); }
-.ab-head { margin: 16px 0 28px; text-align: center; }
+.ab-head { margin: 16px 0; text-align: center; }
 .ab-head p { margin: 8px 0 0; color: var(--e-muted); }
 .ab-head p b { color: var(--e-ink); }
-.ab-head .ab-line { font-size: 1.06rem; text-wrap: pretty; }
+.ab-out { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-top: 8px; font-weight: 600; text-underline-offset: 3px; }
+.ab-foot { margin: 28px 0 0; color: var(--e-muted); text-align: center; }
 .library.ab h1 { margin: 0; line-height: 1.15; }
 .ab h1 .brand { justify-content: center; font-size: 2.1rem; }
 .ab-cards { display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; }

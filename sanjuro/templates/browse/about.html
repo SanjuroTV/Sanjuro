@@ -23,7 +23,7 @@
       {#- The name as the top bar has it (`.brand`), larger. -#}
       <h1><span class="brand">{{ brand_mark() }}Sanjuro</span></h1>
       <p>Version <b>{{ about.version }}</b></p>
-      <p class="ab-line">Built with AI, open source</p>
+      <a class="ab-out" href="https://github.com/SanjuroTV" target="_blank" rel="noopener">SanjuroTV on GitHub{{ icon('M8 7h9v9M17 7L7 17', 16) }}</a>
     </header>
     <div class="ab-cards">
       <section class="ab-card" aria-labelledby="ab-licenses">
@@ -33,5 +33,6 @@
         {{ go('browse.plugin_licenses', 'Plugin licenses', 'Installed plugins, and what they use') }}
       </section>
     </div>
+    <p class="ab-foot">© 2026 Akop Karapetyan</p>
   </main>
 {% endblock %}

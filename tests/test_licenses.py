@@ -105,7 +105,8 @@ def test_about_is_for_everyone_signed_in(app, bob):
     home = bob.get("/account").data.decode()
     assert home.index("About Sanjuro") < home.index("Sign out")
     page = bob.get("/about").data.decode()
-    assert f"Version <b>{licenses.version()}</b>" in page and "Built with AI, open source" in page
+    assert f"Version <b>{licenses.version()}</b>" in page and "© 2026 Akop Karapetyan" in page
+    assert 'href="https://github.com/SanjuroTV"' in page
     assert page.index("Sanjuro’s license") < page.index("Core licenses") < page.index("Plugin licenses")
 
 
