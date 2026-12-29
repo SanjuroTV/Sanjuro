@@ -1,12 +1,12 @@
 """Featured picks: the titles the Movies and Series carousels show. Once they're stored, the `featured.built`
-event tells plugins (Ratings builds each person's recommendations then).
+event tells plugins.
 
 A background run (`build`) walks every visible movie and every listed series in keyset batches, scores each
 title that can make a header, and stores a ranked pool per page for the day (`featured_picks`). It runs nightly
 in the container (`schedule`, behind `NIGHTLY`), or by `flask featured refresh`. No request reads the whole
 library: a page view reads the newest pool (at most `POOL` rows by key) and leaves out what the viewer has
 started (`for_viewer`). With no pool yet it falls back to the first page of Recently added, filtered the same way.
-An enabled plugin may offer each person's own titles first (`plugin_host.featured`; Ratings' recommendations): those
+An enabled plugin may offer each person's own titles first (`plugin_host.featured`): those
 that can make a header (`can_feature`) lead, and the pool fills the rest.
 
 Reads, by statement:
@@ -18,7 +18,7 @@ Reads, by statement:
 - a plugin's offer (at most `POOL` ids), whether each can make a header: `videos` by primary key `IN`, and the
   movie kind on `video_values`' primary key `(video_id, value_id)`; `series` by primary key `IN`.
 - the viewer's movies: `watch_progress` by primary key `(profile_id, video_id)` for the pool's ids, and what
-  enabled plugins say they don't want (`plugin_host.not_wanted`; Ratings' Not for me, by primary key).
+  enabled plugins say they don't want (`plugin_host.not_wanted`).
 - the viewer's series: per pool series, its episodes on `ix_videos_series`, each joined to `watch_progress` by
   primary key. One statement for the pool, a column per series.
 """
@@ -299,8 +299,8 @@ def _store(day, movies, series, data_dir=None, daily=()):
         db.add_all(FeaturedPick(page="movies", day=day, rank=n, video_id=i) for n, i in enumerate(movies))
         db.add_all(FeaturedPick(page="series", day=day, rank=n, series_id=i) for n, i in enumerate(series))
         db.add_all(FeaturedPick(page=DAILY, day=day, rank=n, series_id=i) for n, i in enumerate(daily))
-        # The first few of each pool are the likeliest to be shown: plugins may act on them (Captions moves them up
-        # its queue).
+        # The first few of each pool are the likeliest to be shown: plugins may act on them (move them up
+        # a queue).
         plugin_host.emit(db, "featured.built", movie_ids=movies[:FEATURED_FIRST], series_ids=series[:FEATURED_FIRST])
 
 
@@ -415,7 +415,7 @@ def for_viewer(db, page, profile_id, limit=SHOWN):
         pool = list(dict.fromkeys([i for i in offered if i in able] + pool))
     if profile_id is not None and pool:
         started = (_started_videos if page == "movies" else _started_series)(db, profile_id, pool)
-        # And what enabled plugins say they don't want (Ratings' Not for me).
+        # And what enabled plugins say they don't want.
         started |= plugin_host.not_wanted(db, profile_id, "video" if page == "movies" else "series", pool)
         pool = [i for i in pool if i not in started]
     return pool[:limit]

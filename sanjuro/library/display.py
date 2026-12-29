@@ -1,5 +1,4 @@
-"""The shape a video's picture is shown at when a plugin corrects its file's own (Touch-ups' Picture shape:
-docs/plans/2026-12-14-22-34-04-touchups.md), for the pictures Sanjuro draws from the file and what clients are told.
+"""The shape a video's picture is shown at when a plugin corrects its file's own, for the pictures Sanjuro draws from the file and what clients are told.
 
 Plugins answer through `provides["display_shape"]` (`plugin_host.display_shapes`); with none, a video is shown at
 its file's own shape and nothing here changes how a picture is drawn.

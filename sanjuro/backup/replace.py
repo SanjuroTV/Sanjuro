@@ -18,7 +18,7 @@
    A plugin installed here whose code is gone keeps its tables, emptied.
 6. The staging files move in: artwork and pictures replace this server's; stills and subtitles replace those of
    the same video or file.
-7. Plugins hear of every video (`videos.added`: Captions and Lookups plan their queues), and the featured picks
+7. Plugins hear of every video (`videos.added`, to plan their queues), and the featured picks
    rebuilt on the schedule's next turn.
 
 Approved table scans, in this job only: the walk of `media_files` (step 3), and emptying and filling the replaced

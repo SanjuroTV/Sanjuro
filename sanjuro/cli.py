@@ -502,7 +502,7 @@ def background_run():
     default_handler.setFormatter(logging.Formatter("[%(asctime)s] background %(levelname)s in %(module)s: %(message)s"))
     app = current_app._get_current_object()
     background.keep_log(app)
-    # Playback goes first when every core is busy. What this starts (ffmpeg, the transcriber) inherits it.
+    # Playback goes first when every core is busy. What this starts (ffmpeg, a plugin's programs) inherits it.
     os.nice(10)
     app.logger.info("Background work started")
     try:

@@ -30,7 +30,7 @@ from ..fold import fold
 
 KINDS = ("movie", "episode", "video")
 KIND_FIELD = "kind"
-# The fields Sanjuro comes with. Lookups, recommendations and the featured picks find them by key, so they can't be
+# The fields Sanjuro comes with. Plugins and the featured picks find them by key, so they can't be
 # deleted; their labels can be changed, and they can be left out of browsing.
 BUILT_IN_FIELDS = frozenset({KIND_FIELD, "genre", "director", "cast", "writer", "country", "rated"})
 # The kind link of a video in a visible set (`library.sets`, `videos.set_id`) is on this value instead of
@@ -688,7 +688,7 @@ def apply_changes(db, video, changes, source=None):
     list of values (or a string for single-value fields).
 
     `source` None means a person wrote it: a closed field's unknown value is refused. Otherwise it names where
-    the values came from ("scan", "restore", "lookup:omdb"…), and unknown ones wait for an admin.
+    the values came from ("scan", "restore", a plugin's "example:site"…), and unknown ones wait for an admin.
     """
     changed = False
     if "title" in changes or "year" in changes:

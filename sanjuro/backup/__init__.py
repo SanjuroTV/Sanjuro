@@ -15,7 +15,6 @@ SECTIONS = [
     ("settings", "Site settings and roles", 1),
     # 2: accounts without usernames (an email, and profiles named uniquely across the server).
     ("users", "Users and profiles", 2),
-    ("api_keys", "API keys", 1),
     # 2: a record for each video, naming its file by path as well as by fingerprint.
     ("metadata", "Metadata", 2),
     ("thumbnails", "Thumbnails", 1),
@@ -25,6 +24,8 @@ SECTIONS = [
     ("personal_collections", "Playlists", 1),
     ("watch_history", "Watch history", 1),
 ]
+# Sections earlier versions wrote, which hold nothing this one restores: not read, and no reason to refuse a backup.
+RETIRED = {"api_keys"}
 LABELS = {name: label for name, label, _version in SECTIONS}
 VERSIONS = {name: version for name, _label, version in SECTIONS}
 # The oldest version of a section this server still reads, and why an older one is refused.

@@ -233,7 +233,7 @@ def step(app):
     return wait
 
 
-# Started once per process when `NIGHTLY` is on (the container), like the caption and lookup workers.
+# Started once per process when `NIGHTLY` is on (the container), like every other service.
 SERVICE = background.Service(NAME, step, start_delay_s=START_DELAY_S, error_wait_s=60, label="Watch for new files")
 
 

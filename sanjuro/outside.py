@@ -1,4 +1,4 @@
-"""Calls to outside services (OMDb, TVmaze, …), which features someone turns on make in the background or on
+"""Calls to outside services, which features someone turns on make in the background or on
 request; a page never waits on one it didn't ask for. One way out: `get`, with the server's User-Agent, a timeout
 and a size limit; an https address is never followed to one that isn't. Tests put their own transport in `OUTSIDE_TRANSPORT`."""
 

@@ -13,7 +13,6 @@ from ..common import admin_bp, superuser_required
 DESCRIPTIONS = {
     "settings": "Sign-up, the default role, roles and their permissions, and the schedule",
     "users": "Accounts, with their password hashes, roles, profiles and their preferences",
-    "api_keys": "None: plugins keep their keys in their own parts",
     "metadata": "Every video’s metadata with its field values, fields, genres, series and chosen images",
     "thumbnails": "Card and header stills",
     "subtitles": "Subtitle files imported from beside videos, tracks taken out of them, and generated captions",

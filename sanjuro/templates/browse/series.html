@@ -57,8 +57,8 @@
         {%- if series.episodes %}<span>{{ series.episodes }} episode{{ '' if series.episodes == 1 else 's' }}</span>{% endif -%}
         {%- if series.seconds | running_time %}<span>{{ series.seconds | running_time }}</span>{% endif -%}
       </p>
-      {#- One row, as the watch page's: what plugins put there (Ratings' buttons), My List, Save to playlist, and ⋯
-          for the rest. Play is the picture above. On a phone the ratings are icons and Save to playlist moves into ⋯. -#}
+      {#- One row, as the watch page's: what plugins put there, My List, Save to playlist, and ⋯
+          for the rest. Play is the picture above. On a phone plugins' buttons are icons and Save to playlist moves into ⋯. -#}
       <div class="watch-actions watch-bar">
         {{ plugin_slot("series_bar", series=series) }}
         {% if lists_ok %}

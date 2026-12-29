@@ -21,7 +21,7 @@ from .access import AccessDenied
 
 
 def _variable(name):
-    """A name as an environment variable has it: "omdb-key" is `OMDB_KEY`."""
+    """A name as an environment variable has it: "api-key" is `API_KEY`."""
     return re.sub(r"[^A-Z0-9]", "_", name.upper())
 
 

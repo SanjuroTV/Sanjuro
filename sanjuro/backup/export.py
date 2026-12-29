@@ -571,12 +571,6 @@ def _settings(db, out, report):
     return {"roles": len(roles)}
 
 
-def _api_keys(db, out, report):
-    """Kept for the backup's format: keys are now in their plugins' parts (Lookups' providers'), so this is empty."""
-    out.json("api_keys.json", {"providers": {}})
-    return {"keys": 0}
-
-
 def _users(db, out, report):
     granted = {}
     for rows in _walk(db, User):
@@ -636,7 +630,6 @@ def _profile_entry(out, profile, prefs=None):
 WRITERS = {
     "settings": _settings,
     "users": _users,
-    "api_keys": _api_keys,
     "metadata": _metadata,
     "subtitles": _subtitles,
     "import_rules": _import_rules,

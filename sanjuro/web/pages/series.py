@@ -214,7 +214,7 @@ def series_page(db, series, season=None, *, rows=False):
 
     `seasons` lists `{"number", "title"}`. `episodes` is one season's first 25, as `season_episodes`: `season`
     when it has episodes, else the resume episode's season, else the first. `shelves` are what enabled plugins show
-    after the seasons (Ratings' **More like this**), as `Cards.shelves`; none for an unlisted series.
+    after the seasons, as `Cards.shelves`; none for an unlisted series.
     """
     numbers = lists.season_numbers(db, series.id)
     ends = lists.series_ends(db, series.id)
@@ -237,7 +237,7 @@ def series_page(db, series, season=None, *, rows=False):
     shelves = plugin_host.shelves("series", db, series, g.profile.id) if series.listed else []
     shelf_videos = [i for shelf in shelves for kind, i in shelf["items"] if kind == "video"]
     shelf_series = [i for shelf in shelves for kind, i in shelf["items"] if kind == "series"]
-    # Posters for the shelves (More like this); episodes are never posters.
+    # Posters for the shelves; episodes are never posters.
     cards = Cards(db, episode_ids + ([resume_id] if resume_id is not None else []) + shelf_videos, [series.id] + shelf_series, posters=True)
     resume = None
     if resume_id is not None:

@@ -1,5 +1,6 @@
 """Backup & restore: a zip of everything on one server, and a restore that replaces another's data with it."""
 
+import hashlib
 import io
 import json
 import zipfile
@@ -876,12 +877,23 @@ def test_a_plugin_whose_code_is_gone_is_kept_off_and_empty(source, target, tmp_p
         lifecycle.enable("example")
 
 
-def test_ratings_kept_with_the_history_are_left_out_with_a_note(source, target, tmp_path):
-    """They're a plugin's part of a backup now; a server from before kept them in the core's."""
-    rated = [{"fingerprint": "Ikiru.mp4", "value": "love", "updated_at": "2026-12-01T00:00:00Z"}]
-    older = lambda name, data: [{**person, "ratings": rated} for person in data] if name == "watch_history.json" else data  # noqa: E731
-    path = edit_backup(make_backup(source, tmp_path), tmp_path / "older.zip", older)
-    assert any("aren’t restored" in note for note in restore(target, path)["watch_history"]["notes"])
+def test_a_section_no_longer_kept_doesnt_refuse_a_backup(source, target, tmp_path):
+    """Backups made until 2026-12-28 have an empty section for API keys, which are in plugins' own parts."""
+    path, older = make_backup(source, tmp_path), tmp_path / "older.zip"
+    with zipfile.ZipFile(path) as old, zipfile.ZipFile(older, "w") as new:
+        for item in old.infolist():
+            data = old.read(item)
+            if item.filename == "manifest.json":
+                manifest = json.loads(data)
+                assert "api_keys" not in manifest["sections"]
+                keys = b'{"providers": {}}'
+                files = {"api_keys.json": {"size": len(keys), "sha256": hashlib.sha256(keys).hexdigest()}}
+                manifest["sections"]["api_keys"] = {"version": 1, "files": files, "counts": {"keys": 0}}
+                new.writestr("api_keys.json", keys)
+                data = json.dumps(manifest)
+            new.writestr(item, data)
+    done = restore(target, older)
+    assert "api_keys" not in done and "watch_history" in done
 
 
 def test_videos_are_those_of_the_backup(source, target, tmp_path):

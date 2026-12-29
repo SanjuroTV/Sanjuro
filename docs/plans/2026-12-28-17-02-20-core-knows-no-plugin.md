@@ -4,7 +4,7 @@ Sanjuro sets an API, and plugins follow it. It shouldn't know that any particula
 settings, its data or its tests. The plugins moved to repositories of their own (`2026-12-25-16-17-53-external-plugins.md`),
 but some knowledge of them stayed behind. This removes it, and changes the API where the API caused it.
 
-Status: **proposed**. Nothing is built.
+Status: **step 1 is built**.
 
 ## What Sanjuro still knows (checked 2026-12-28)
 
@@ -15,7 +15,7 @@ Status: **proposed**. Nothing is built.
 | Restoring a backup | Reads the captions' old window, and has notes about Lookups' keys and old ratings | Backups from before plugins had parts of their own |
 | Making a backup | Writes an empty `api_keys.json`, where Lookups' keys were | The same |
 | Permissions | `library.scan` is described by "the caption queue" | Written when captions had the only queue |
-| `app.css` | A section headed as the Captions pages' | Some of its classes are now part of the API; the rest may be unused |
+| `app.css` | A section headed as the Captions pages' | It's now for every queue's page and for settings, and part of it is in the API |
 | Comments and docs | Name our plugins as examples, in about twenty files of `sanjuro/`, `AGENTS.md`, `docs/plugins.md` and `docs/api.md` | They were built in |
 
 The first two come from the API itself, so cleaning up the lines isn't enough: the next plugin would bring them back.
@@ -67,35 +67,32 @@ restoring already refuses backups made before 2026-12-25, so nothing that reache
 ### The rest
 
 - **Permissions:** "the caption queue" becomes "background queues".
-- **`app.css`:** keep the classes the API lists, under a heading that says what they are; remove what nothing uses, after
-  checking Sanjuro and all six plugins.
+- **`app.css`:** the heading says what the section is now: queues' and settings' pages. Nothing in it is unused.
 - **Comments and docs:** say what a part of the API is for ("a plugin that knows where the intro is"), not who uses it.
-  What `AGENTS.md` says about running each plugin moves to that plugin's repository. The README may still say which
-  plugins exist, as a page for people choosing what to install. Older plans stay as they were.
+  What `AGENTS.md` says about running each plugin moves to that plugin's repository. The README names a couple of plugins as examples, not all of them. Older plans stay as they were.
 
-## The plugin API becomes 2.0
+## The plugin API becomes 1.4
 
-Moving `page_data`'s keys and removing `skip_intros` would break plugins made for 1.x, so by the API's own rule the major
-goes up. A server with 2.0 turns a 1.x plugin off, keeps its data, and says why, until it's updated.
+Moving `page_data`'s keys and removing `skip_intros` would break plugins made for 1.3, which by the API's own rule raises the
+major. That rule protects servers and plugins that aren't ours, and there are none yet: one server runs Sanjuro, with our
+six plugins. So this is 1.4, without the old way beside the new one, and no plugin is turned off. The new releases ask for
+1.4, so a server that still has 1.3 isn't offered them.
 
-All six plugins need a release for 2.0:
+Three plugins need a release; the other three stay as they are:
 
 | Plugin | What changes |
 |---|---|
 | Intros & credits | Drops the preference, its page data and its route |
 | Ratings & recommendations | Its buttons read `plugins.ratings` |
-| Lookups | Its `imdb_id` is in `plugins.lookups` |
-| Captions, Seek previews, Touch-ups | Only the API version they ask for |
+| Lookups | Nothing in its code but where its `imdb_id` ends up, which its tests and its docs say |
 
-**The other way** is 1.4: keep merging, and add `plugins` beside it. Only two or three plugins would need a release, but
-Sanjuro would keep the behavior this plan is about, for plugins nobody has written. With one server and six plugins, all
-ours, this is the cheapest time to break it.
+Once others write plugins, a change like this raises the major.
 
 ## The server that runs today
 
 - Nobody there has turned **Skip intros** on (checked 2026-12-28), so there's no preference to convert, and no migration.
-- After the deploy, its six plugins are off until they're updated, so their releases come first and both happen in one
-  visit. The rehearsal checks that a plugin that's off for its API can be updated from **Installed**.
+- Between the deploy and the updates, the rating buttons are missing and everything else works. The three are updated right
+  after the deploy, on **Installed**.
 
 ## Keeping it this way
 
@@ -109,14 +106,16 @@ None. No query is added; `core.skip_intros` is read with the profile's other pre
 
 ## Order of work
 
-- [ ] **1. What needs no API change:** backups, the permission's text, `app.css`, comments and docs.
-- [ ] **2. API 2.0:** `core.skip_intros`, `plugins` in the page data, the tests above, `docs/plugins.md` and `docs/api.md`.
+- [x] **1. What needs no API change:** backups, the permission's text, `app.css`, comments, `docs/plugins.md`
+      and the README.
+- [ ] **2. API 1.4:** `core.skip_intros`, `plugins` in the page data, the tests above, `docs/plugins.md` and `docs/api.md`.
       The example plugin in `tests/` follows it.
-- [ ] **3. The six plugins,** a pull request and a release each, once 2 is on master. Until then a server with 1.3 keeps
+- [ ] **3. The three plugins,** a pull request and a release each, once 2 is on master. What `AGENTS.md` and
+      `docs/api.md` say about running each of the six, and about what it adds to the API, moves to its own repository. Until then a server with 1.3 keeps
       using the versions it has.
-- [ ] **4. Rehearse** on a copy of the server's database, then deploy and update the six plugins when asked.
+- [ ] **4. Rehearse** on a copy of the server's database, then deploy and update the three plugins when asked.
 
-## To decide
+## Decided on 2026-12-28
 
-1. **2.0, or 1.4 with both ways.** Proposed: 2.0.
-2. **The README naming our plugins.** Proposed: keep it there, and nowhere else.
+- **1.4, not 2.0:** the only live server is ours.
+- **The README** names a couple of plugins as examples, never the whole list.

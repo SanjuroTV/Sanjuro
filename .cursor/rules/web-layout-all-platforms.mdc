@@ -32,7 +32,7 @@ uses on a phone. They're laid out for tablets (768 px) and up, and on phones
 they only have to work, without a layout of their own:
 
 - Metadata: the list, bulk edit, Review changes and edit runs
-- Lookup and compare, for a video and for a series
+- A plugin's pages for looking up and comparing, for a video and for a series
 - A series' edit page
 - Genres and their mappings, Fields and field values, Import rules
 - Rows (arranging rows and shelves)
@@ -44,7 +44,7 @@ nothing needs hover. They don't need phone-specific reflow. Their templates say
 so in a comment at the top (`Tablet and up`).
 
 Every other page, including every page a viewer sees and the back office's
-quick jobs (users, sign-up, roles, backup, scan, the captions and lookups
+quick jobs (users, sign-up, roles, backup, scan, background
 queues, Needs review's folder questions, unplayable and unlinked files, a single
 video's edit page), keeps the full rule above.
 

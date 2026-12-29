@@ -270,10 +270,10 @@ class Video(Base):
     poster_path: Mapped[str | None] = mapped_column(Text)
     # A frame someone chose (see `library.art`); NULL keeps the automatic image.
     art_still: Mapped[str | None] = mapped_column(Text)
-    # A provider's poster (Lookups fills it), for movies and other videos.
+    # A poster from outside (a plugin fills it), for movies and other videos.
     art_poster: Mapped[str | None] = mapped_column(Text)
     # The language spoken, an ISO 639-1 code or "none" for no speech (NULL: the series', then the audio track's
-    # tag). Lookups fill it; Captions reads it.
+    # tag). Plugins may fill it and read it.
     spoken_language: Mapped[str | None] = mapped_column(String(16))
     duration_s: Mapped[float | None] = mapped_column(Float)
     added_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -956,7 +956,7 @@ class GenreUnmapped(Base):
     fold: Mapped[str] = mapped_column(Text, primary_key=True)
     field_id: Mapped[int] = mapped_column(ForeignKey("fields.id", ondelete="CASCADE"))
     term: Mapped[str] = mapped_column(String(255))
-    # Where it came from: "restore", "scan", "lookup:omdb", …
+    # Where it came from: "restore", "scan", a plugin's "example:site", …
     sources: Mapped[list] = mapped_column(JSON, default=list)
     waiting: Mapped[int] = mapped_column(Integer, default=0)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -100,7 +100,7 @@ def save_progress(video, position, param=None):
     completed = bool(video.duration_s) and position >= finished_at(db, video)
     context = _progress_context(db, param)
     video_id, duration_s = video.id, video.duration_s
-    # What the caption queue needs, taken before the rollback expires the row.
+    # What plugins hear of, taken before the rollback expires the row.
     episode = SimpleNamespace(
         id=video.id, series_id=video.series_id, season_no=video.season_no, episode_no=video.episode_no
     )

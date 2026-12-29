@@ -265,7 +265,8 @@ can't download.
             environment, and names for where genres come from (`sources`).
 
 About 4,300 lines of tests go with the six. The core's own tests that use them as examples change to the tests' example
-plugin. Sanjuro's workflow runs the six's tests before a change to the plugin API is merged.
+plugin. Each plugin's own workflow runs its tests when it changes, not Sanjuro's
+(2026-12-28); for a change to the plugin API, `bin/dev test-plugin` runs them by hand.
 
 Everything is public, so a plugin's workflow checks Sanjuro out for `flask plugins pack` and `check` and to run its tests, and
 the directory's does for `check`. Each plugin's repository starts with a fresh history, and with Sanjuro's privacy rules: the

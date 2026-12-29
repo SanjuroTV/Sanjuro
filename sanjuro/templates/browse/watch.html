@@ -108,8 +108,8 @@
         {%- if video.year %}<span>{{ video.year }}</span>{% endif -%}
         {%- if video.duration_s %}<span>{{ video.duration_s | duration }}</span>{% endif -%}
       </p>
-      {#- One row under the title: what plugins put there (Ratings' buttons), My List, Save to playlist, and ⋯ for
-          the rest. On a phone the ratings are icons and Save to playlist moves into ⋯, so the row fits without
+      {#- One row under the title: what plugins put there, My List, Save to playlist, and ⋯ for
+          the rest. On a phone plugins' buttons are icons and Save to playlist moves into ⋯, so the row fits without
           scrolling (docs/plans/2026-12-04-17-13-22-ratings-and-recommendations.md). -#}
       {% set editor = can('library.edit') %}
       {% set lists_ok = can_create_collections() and video.playable %}

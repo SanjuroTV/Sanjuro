@@ -57,7 +57,7 @@ def make_for(app):
     def make(video_id, source, duration_s, box=None):
         from .display import dar_by_id
 
-        # A file a plugin already corrects (a moved file keeps its fingerprint, and its touch-ups).
+        # A file a plugin already corrects (a moved file keeps its fingerprint, and what plugins keep by it).
         if _write(thumb_path(data_dir, video_id), source, duration_s, CARD_WIDTH, box, dar_by_id(video_id)):
             wide_path(data_dir, video_id).unlink(missing_ok=True)
 

@@ -13,7 +13,7 @@ thread for them starts here:
   services. `next_at` finds the next time a daily one is due. A long turn says it's getting on with `still_working`;
   one that gets no further for half an hour is logged and shown on Plugins › Manage (`stuck`).
 - **Children**: `run_child` runs a program and hands its lines to the caller's thread, keeping both pipes
-  drained. Captions runs the transcriber this way.
+  drained. A plugin runs its programs this way.
 
 `start_thread` is the only place a thread is made (a test checks): it runs the function in the app's context,
 so it can read and write the database, names the thread, and logs anything it raises instead of letting the

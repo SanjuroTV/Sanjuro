@@ -661,7 +661,7 @@
   // The page's tracks are `metadata` (watch.html), so the browser never paints them over ours.
   const trackEls = Array.from(video.querySelectorAll("track"));
   const tracks = trackEls.map((el) => el.track);
-  // Captions made on the server say so above their first few lines (the <track> carries data-auto).
+  // Subtitles made on the server say so above their first few lines (the <track> carries data-auto).
   const autoTracks = trackEls.map((el) => el.dataset.auto === "1");
   const AUTO_NOTICE_CUES = 3;
   let autoCues = 0;
