@@ -22,20 +22,24 @@ def main(args):
     env = version.environment()
     if args[:1] == ["--flask"]:
         os.execve(sys.executable, [sys.executable, "-P", "-m", "flask", *args[1:]], env)
+    # `web` puts background work in the web server's process, so there's only that one.
+    apart = (env.get("SANJURO_BACKGROUND") or "process").strip().lower() != "web"
+    background = version.command("background") if apart else None
+    servers_env = {**env, "SANJURO_BACKGROUND": "process" if apart else "web"}
+    # Made before preparing, so a signal to stop counts from now on. A migration isn't cut off by one: it finishes if it can.
+    supervisor = Supervisor(version.command("web"), background, env=servers_env, cwd=version.code)
     prepared = subprocess.run(version.command("prepare"), env=env, cwd=version.code).returncode
     if prepared:
         return prepared if prepared > 0 else 128 - prepared
+    if supervisor.stopping:
+        return 0
     if args:
         try:
             os.execvpe(args[0], args, env)
         except OSError as error:
             print(f"launcher: can't run {args[0]}: {error.strerror}", file=sys.stderr)
             return 127
-    # `web` puts background work in the web server's process, so there's only that one.
-    apart = (env.get("SANJURO_BACKGROUND") or "process").strip().lower() != "web"
-    env["SANJURO_BACKGROUND"] = "process" if apart else "web"
-    background = version.command("background") if apart else None
-    return Supervisor(version.command("web"), background, env=env, cwd=version.code).run()
+    return supervisor.run()
 
 
 if __name__ == "__main__":

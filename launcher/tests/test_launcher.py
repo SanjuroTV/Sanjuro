@@ -126,6 +126,19 @@ def test_nothing_starts_when_it_can_t_be_prepared(stand):
     assert not stand.pids("web") and not stand.pids("background")
 
 
+def test_a_stop_while_preparing_lets_it_finish_and_starts_nothing(stand):
+    stand.does("prepare", "while not (d / 'go').exists(): time.sleep(0.02)\n(d / 'finished').touch()")
+    main = stand.launch()
+    until(lambda: stand.pids("prepare"))
+    main.send_signal(signal.SIGTERM)
+    time.sleep(0.3)
+    assert main.poll() is None
+    (stand.data / "go").touch()
+    main.communicate(timeout=15)
+    assert main.returncode == 0 and (stand.data / "finished").exists()
+    assert not stand.pids("web") and not stand.pids("background")
+
+
 def test_the_key_is_made_once_and_kept(stand):
     key = stand.data / "secret_key"
     first = stand.launch("true")

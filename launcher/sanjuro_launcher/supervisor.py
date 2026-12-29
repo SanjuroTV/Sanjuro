@@ -26,7 +26,8 @@ def say(text):
 
 class Supervisor:
     def __init__(self, web, background=None, *, env=None, cwd=None):
-        """Their commands, and the environment and the folder they start in. Without `background`, there's only the web server."""
+        """Their commands, and the environment and the folder they start in. Without `background`, there's only the web server.
+        From here on, a signal to stop is noted (`stopping`)."""
         self.commands = {"web": web} if background is None else {"web": web, "background": background}
         self.env, self.cwd = env, cwd
         self.pids = {}  # name: pid, while it runs
@@ -111,6 +112,6 @@ class Supervisor:
             os.kill(pid, signal.SIGTERM)
         until = time.monotonic() + GRACE_S
         while self.pids and time.monotonic() < until:
-            self.wait(until - time.monotonic())
+            self.wait(max(0, until - time.monotonic()))
         for pid in self.pids.values():
             self.kill_group(pid)
