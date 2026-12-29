@@ -57,8 +57,20 @@ server beyond the User-Agent that every outside call has. It asks once a day by 
 **Updates**. The answer is kept in the data folder, so no page waits for it.
 
 An admin sees a new version on Library's **Overview**, where plugin updates are already announced, and on a new **Updates**
-page. **Check now** asks right away. A bad release is withdrawn by making the one before it the newest again. Servers that
-already run it aren't moved back.
+page. **Check now** asks right away.
+
+### Withdrawing a bad release
+
+The release before it is made the newest again on GitHub, and the image's `latest` tag is put back on that release's image. So
+servers that don't have the bad one aren't offered it, and don't pull it. Its own files and its `X.Y.Z` tag stay.
+
+**A server that already runs it stays on it,** as its database may have moved on: "the newest" in **Which one runs** doesn't
+look at what was withdrawn. When the version it runs is newer than the newest release, **Updates** says that it was withdrawn
+and that a fixed one will be offered. The fix is always a release with a higher number.
+
+**Someone who runs it from the image** and pulls `latest` again gets the older one. If the bad release changed the database, that
+one doesn't start, and the log names the version to use (below): its `X.Y.Z` tag brings the server back until the fix is out. So a fix
+matters more than withdrawing, and follows as soon as it can.
 
 ## Where versions live
 
@@ -113,8 +125,7 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
 
 **If 4, 5 or 6 fails**, the supervisor starts the old version again. If the new one's migrations had begun, it first puts the
 database's copy back, and deletes `sanjuro.db-wal` and `sanjuro.db-shm`, or SQLite would add the new version's changes to it. The
-page then says that the
-update failed and why. The version isn't offered again by itself, but an admin can retry it.
+page then says that the update failed and why. The version isn't offered again by itself, but an admin can retry it.
 
 **A plugin whose migrations fail** doesn't undo the update. It's turned off and says why, as at any start today.
 
@@ -130,9 +141,18 @@ What people and apps get meanwhile:
 | 6, confirming | The outage page, for admins too | `503 outage` |
 
 So nobody can change anything that going back would lose. `docs/api.md` will tell apps to keep trying when the connection is
-refused, as they do after a 503. Once it's
-confirmed there's no way back from a page: the copy of the database would drop everything done since. It stays until the next
-update, for going back by hand, and `AGENTS.md` will say how.
+refused, as they do after a 503.
+
+### Going back later, by hand
+
+Once a version is confirmed there's no way back from a page: the copy of the database would drop everything done since. The copy
+stays until the next update, for going back by hand, and `AGENTS.md` will say how, and this:
+
+- **It's the database as it was just before the update,** and nothing changes it afterwards, not even restoring a backup.
+  Going back to it drops everything since, a restored backup included.
+- **A backup made after the update may not restore on the older version.** Sanjuro refuses one from a newer database. One made
+  before the update does restore, so a backup to go back with is made before updating. That goes for the
+  `before-restore-*.zip` that a restore leaves, too.
 
 ## What changes in the container
 
