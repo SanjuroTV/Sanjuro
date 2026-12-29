@@ -34,6 +34,7 @@ You need Python 3.13 or newer, and FFmpeg (for `ffprobe` and stills).
 
 ```sh
 ln -s /path/to/videos media   # the folder to scan
+# or: export SANJURO_MEDIA_DIR=/path/to/videos
 bin/dev run                   # sets up .venv, migrates, and serves on http://127.0.0.1:8080
 ```
 

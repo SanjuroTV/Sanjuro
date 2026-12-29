@@ -24,12 +24,13 @@ COPY sanjuro ./sanjuro
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/sanjuro-entrypoint
 COPY docker/supervise.py /usr/local/lib/sanjuro-supervise.py
 
-# The app scans /app/media (bind-mounted from the host) and writes only to /data.
+# The app scans SANJURO_MEDIA_DIR (/app/media, bind-mounted from the host) and writes only to /data.
 # A fresh named volume copies /data's ownership from the image.
 RUN mkdir -p /app/media /data && chown sanjuro:sanjuro /data
 
 ENV FLASK_APP=sanjuro \
     SANJURO_DATA_DIR=/data \
+    SANJURO_MEDIA_DIR=/app/media \
     SANJURO_NIGHTLY=1 \
     SANJURO_BACKGROUND=process \
     PYTHONPATH=/app \
