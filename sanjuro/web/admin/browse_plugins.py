@@ -44,11 +44,12 @@ def _listed(plugin):
 def directory_shown():
     """What both tabs say of the list: when it was last had (`checked`, None before there's one), whether this process is
     asking for the first one now, and what was wrong the last time."""
-    copy = directory.copy()
+    asking, copy = directory.asking(), directory.copy()  # in this order: one that ends in between has left its copy
+    asking = asking and copy is None
     return {
         "checked": copy.checked if copy is not None else None,
-        "asking": copy is None and directory.asking(),
-        "problem": directory.problem(),
+        "asking": asking,
+        "problem": "" if asking else directory.problem(),
     }
 
 

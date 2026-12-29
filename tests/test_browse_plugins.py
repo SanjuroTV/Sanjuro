@@ -106,6 +106,7 @@ def test_without_the_list_it_says_so(web):
 
 def test_both_tabs_say_how_things_stand_and_can_check(web):
     installed = "/admin/plugins"
+    web.alice.post("/admin/plugins/browse/automatic", data={})  # so it doesn't ask by itself
     first = page(web, installed)
     assert "Not checked for updates yet" in first and "Check now" in first and "Everything is up to date" not in first
     checked = web.alice.post("/admin/plugins/browse/check", data={"back": "installed"}, follow_redirects=True).get_data(as_text=True)
@@ -116,6 +117,19 @@ def test_both_tabs_say_how_things_stand_and_can_check(web):
     for text in (page(web), page(web, installed)):
         assert "Couldn’t check for updates" in text and "couldn’t be reached" in text and "Try again" in text and "Last checked: " in text
         assert "Everything is up to date" not in text
+
+
+def test_opening_installed_asks_for_the_list(web, monkeypatch):
+    with monkeypatch.context() as during:
+        during.setattr(directory, "ask_if_old", lambda db: None)
+        during.setattr(directory, "asking", lambda: True)
+        text = page(web, "/admin/plugins")
+        assert "Checking for updates…" in text and 'http-equiv="refresh"' in text
+    assert not web.asked
+    text = page(web, "/admin/plugins")
+    assert len(web.asked) == 1 and "Everything is up to date" in text and 'http-equiv="refresh"' not in text
+    page(web, "/admin/plugins")
+    assert len(web.asked) == 1  # the copy is new
 
 
 def test_checking_by_itself_is_set_on_either_tab(web):

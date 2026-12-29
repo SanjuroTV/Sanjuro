@@ -228,6 +228,7 @@ def notes_parts(text):
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
+    directory.ask_if_old(get_db())
     names = [n for n in registry.available() if state.installed(n)]
     gone = state.without_code()
     known = _installed(get_db(), [*names, *gone])
