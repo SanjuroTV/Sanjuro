@@ -75,8 +75,11 @@ stops if the tag and the version differ or the tests fail. It publishes:
 - its plugin API version
 
 **Packages are locked.** `requirements.txt` lists exact versions with their hashes, and everything installs from it. All of
-today's packages come ready-made for Intel and ARM on Python 3.12 and 3.13 (checked 2026-12-29: 34 packages, 10 MB). The tests
-check that this stays true, since a server never compiles anything. They also start running on 3.13.
+today's packages come ready-made for Intel and ARM on Python 3.13 (checked 2026-12-29: 34 packages, 10 MB). The tests
+check that this stays true, since a server never compiles anything.
+
+**One Python everywhere.** Sanjuro moves from 3.12 to 3.13 before anything is published, and that's the only one it's tested on:
+the image has it, and so does the system that small computers will run. The plugins' workflows move first, as they install Sanjuro.
 
 ### Withdrawing a bad release
 
@@ -92,7 +95,7 @@ higher number.
 `ghcr.io/sanjurotv/sanjuro`, for Intel and ARM, 64-bit. It has numbers of its own, which have nothing to do with Sanjuro's:
 
 - **`1.1`, `1.2`:** Debian's, Python's and FFmpeg's fixes, or a change to the launcher.
-- **`2`:** a new Python. `compose.yaml` names `1`, so nobody gets a new Python by surprise. Release notes say when to move.
+- **`2`:** a new Python, after 3.13. `compose.yaml` names `1`, so nobody gets a new Python by surprise. Release notes say when to move.
 
 The `launcher` repository's workflow builds it when a tag such as `v1.1` is pushed there. It's rebuilt by hand for security fixes: updating
 Sanjuro doesn't bring those. **Updates** says how old the image is, and suggests pulling a new one after six months.
@@ -131,7 +134,7 @@ it can do here is install the newest release.
 /data/app/state.json                 which version runs, which is being tried, which came before, how it's going
 /data/app/release.json               the newest release, as last heard
 /data/app/0.3.0/code                 a version
-/data/app/0.3.0/packages-3.12        its Python packages, for this Python
+/data/app/0.3.0/packages-3.13        its Python packages, for this Python
 /data/app/before-0.3.0.db            the database as it was before that update
 ```
 
@@ -198,7 +201,9 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
    only, with hashes
 2. tries it in a process of its own, on an empty data folder made for it: it runs its migrations there and loads. It never sees
    this server's data
-3. writes in `state.json` that it's to be tried, and that the database hasn't been copied yet
+3. asks Sanjuro to get ready to stop. If a backup or a restore is running, or a plugin is being installed, the update ends here
+   and says so. Otherwise none can start from then on. Then it writes in `state.json` that the version is to be tried, and that the
+   database hasn't been copied yet
 4. stops both processes, then copies the database. SQLite keeps the latest changes in a log beside it (`sanjuro.db-wal`), so the
    log is merged into the database first; if that can't be done, the update stops here. The copy is made under another name,
    checked, written out to the disk and renamed, and only then does `state.json` say that it's there
@@ -285,9 +290,9 @@ and SQLite's log merged into it, not a query.
 
 ## Order of work
 
-Each step is a pull request.
+Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), the README and `docs/` in line with what it changes.
 
-- [ ] **1. Locked packages** and Python 3.13 in the tests.
+- [ ] **1. Locked packages,** and Python 3.13 instead of 3.12.
 - [ ] **2. `SANJURO_MEDIA_DIR`.**
 - [ ] **3. The launcher, in `launcher/`, runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
       it's started. For a server that's deployed by hand, nothing changes.
@@ -295,7 +300,7 @@ Each step is a pull request.
       its mockup.
 - [ ] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
-      internet, a database from a newer version, a request for a version that isn't the newest, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
+      internet, a database from a newer version, a request for a version that isn't the newest, a backup or a restore that starts during the download, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
 - [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests. Then the
       image's workflow and `compose.yaml` there, and the short Dockerfile and the README here. From then on servers can
       update with the command.
@@ -312,5 +317,6 @@ Steps 4 and 5 are tried with releases from a folder, before anything is publishe
 - **The launcher and the image get a repository of their own,** at the start of step 6.
 - **Servers look for new versions by themselves,** once a day, with a switch to turn it off. It's the first outside request a
   running server makes without anyone asking: the plugin list is only asked for daily once a plugin is installed.
+- **Python 3.13 is the oldest supported and the only one tested.**
 - **The first release is 0.2.0,** so it can't be mistaken for today's 0.1.0. 1.0.0 waits until updating has been through a few
   releases.
