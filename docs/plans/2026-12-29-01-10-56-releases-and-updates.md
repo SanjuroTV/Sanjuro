@@ -103,19 +103,34 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
 
 1. *Sanjuro is still up.* The file is downloaded and its SHA-256 checked, and it's unpacked. Its packages are installed from
    pypi.org as plugins' are: ready-made only, with hashes. Anything that fails here changes nothing.
-2. The new version is started once by itself to see that it loads, without the database, as is done for plugins.
+2. The new version is tried in a process of its own, on an empty data folder made for it: it runs its migrations there and
+   loads. It never sees this server's data.
 3. `state.json` says it's to be tried, and the web server asks the supervisor to switch.
-4. The supervisor stops both processes and copies the database.
-5. It runs the new version's migrations, then starts it.
+4. The supervisor stops both processes, then copies the database. SQLite keeps the latest changes in a log beside it
+   (`sanjuro.db-wal`), so the log is merged into the database first; if that can't be done, the update stops here.
+5. It runs the new version's migrations, Sanjuro's and then each installed plugin's, as every start does, and starts it.
 6. The new version is **confirmed** when the web server answers and background work has stayed up for 30 seconds.
 
-**If 4, 5 or 6 fails**, the supervisor puts the database's copy back and starts the old version. The page then says that the
+**If 4, 5 or 6 fails**, the supervisor starts the old version again. If the new one's migrations had begun, it first puts the
+database's copy back, and deletes `sanjuro.db-wal` and `sanjuro.db-shm`, or SQLite would add the new version's changes to it. The
+page then says that the
 update failed and why. The version isn't offered again by itself, but an admin can retry it.
+
+**A plugin whose migrations fail** doesn't undo the update. It's turned off and says why, as at any start today.
 
 **If the power goes out**, the next start reads `state.json`. A version that was being tried and never confirmed is undone in
 the same way.
 
-Until the new version is confirmed, everyone sees the outage page, so nobody's changes are lost by going back. Once it's
+What people and apps get meanwhile:
+
+| Steps | Pages | The API |
+|---|---|---|
+| 1 to 3, downloading and trying | Everything works | Everything works |
+| 4 and 5, both processes stopped | Nothing answers. A page that's open stays, and asks until the server is back | The connection is refused |
+| 6, confirming | The outage page, for admins too | `503 outage` |
+
+So nobody can change anything that going back would lose. `docs/api.md` will tell apps to keep trying when the connection is
+refused, as they do after a 503. Once it's
 confirmed there's no way back from a page: the copy of the database would drop everything done since. It stays until the next
 update, for going back by hand, and `AGENTS.md` will say how.
 
@@ -155,13 +170,16 @@ folder. What such a computer's image has to do besides (drives, the network, its
 ## Pages and sizes
 
 The **Updates** page is one of the back office's quick jobs, so it gets the full layout rule: phones, tablets and desktops, one
-column, 44 px targets. Mockups come before it's built. The page shown during the switch can't come from Sanjuro, which is
-stopped then: the browser keeps the last page, asks until the server answers, and says so if that takes over ten minutes.
+column, 44 px targets. Mockups come before it's built. While
+Sanjuro is stopped, the **Updates** page stays in the browser, asks until the server answers, and says so if that takes over ten
+minutes.
+
+There are no API endpoints for updating: the API is for watching, and scans, backups and plugins have none either.
 
 ## Table scans and approvals
 
-None. The newest version and the state of an update are files. Copying the database is a file copy with both processes stopped,
-not a query.
+None. The newest version and the state of an update are files. Copying the database is a file copy with both processes stopped
+and SQLite's log merged into it, not a query.
 
 ## Order of work
 
@@ -173,9 +191,9 @@ Each step is a pull request.
       release, 0.2.0.
 - [ ] **4. The supervisor:** choosing a version, trying it, confirming it and going back. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk,
-      and being killed at every step.
+      changes still in SQLite's log, both when copying and when going back, and being killed at every step.
 - [ ] **5. Downloading and the commands,** `flask update check` and `flask update install`.
-- [ ] **6. Mockups, then the pages:** **Overview**'s notice and **Updates**.
+- [ ] **6. Mockups, then the pages:** **Overview**'s notice and **Updates**. `docs/api.md` says what apps get during an update.
 - [ ] **7. Rehearse** from one real release to the next in Docker, on Intel and ARM, with a copy of a real library's database.
       Include a release that fails on purpose.
 
