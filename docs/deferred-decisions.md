@@ -33,8 +33,8 @@ at a time, so no table scan. A long series is deleted in bounded batches.
 ### To decide
 
 1. **Watch history:** does the whole-series choice also take the episodes out of Watch history, or only reset
-   progress? History feeds For you and Because you liked (what's been finished).
-2. **Ratings:** kept, presumably: a rating is about the series, not how far someone got.
+   progress? Plugins may read history (what's been finished).
+2. **What plugins keep about it:** left alone, presumably.
 3. **Where it's asked:** the series and set pages' ⋯, and Play from the beginning in the ⋮ of an episode card or
    of a movie in a set. A movie outside a set wouldn't ask.
 4. **The episode choice:** keep it as today (play from 0:00, nothing cleared until watched), or clear that
@@ -71,12 +71,12 @@ switch to it, and an **Audio** panel beside **Subtitles** would offer the others
 
 Outside the nightly window, nightly queues stop within seconds of someone pressing play and start again after ten
 minutes without playback. Inside the window they run whoever is watching. The second process doesn't change why they
-stop: the transcriber and ffmpeg were always programs of their own, and what they share with playback is the
-processor and the disk. A pause costs a seek preview all it had done; captions pick up where they were.
+stop: ffmpeg and what plugins run were always programs of their own, and what they share with playback is the
+processor and the disk. A pause costs some jobs all they had done; others pick up where they were.
 
 ### Proposed
 
-Keep the pause for what reads whole videos (Seek previews, Intros & credits). Let Captions and More like this go on.
+Keep the pause for what reads whole videos and can't pick up where it was. Let the rest go on.
 
 ### To decide
 

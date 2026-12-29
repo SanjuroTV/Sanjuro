@@ -68,18 +68,16 @@ def _guard(name, what, fn, default):
 
 
 def page_data(page, db, **values):
-    """What enabled plugins add to a page's data: one dict, merged."""
+    """What enabled plugins add to a page's data, each under its own name: `{plugin: {…}}`. The core passes it along
+    (the page's `plugins`) and reads nothing in it."""
     added = {}
     for plugin in state.enabled_plugins():
         extend = plugin.page_data.get(page)
         if extend is not None:
             ctx = context(plugin.name)
-            found = dict(_guard(plugin.name, f"the {page} page", lambda: extend(ctx, db, **values), None) or {})
-            # What several plugins add to the same part (the watch page's `video` card) is merged.
-            for key, value in list(found.items()):
-                if isinstance(value, dict) and isinstance(added.get(key), dict):
-                    added[key] = {**added[key], **found.pop(key)}
-            added.update(found)
+            found = _guard(plugin.name, f"the {page} page", lambda: dict(extend(ctx, db, **values) or {}), None)
+            if found:
+                added[plugin.name] = found
     return added
 
 

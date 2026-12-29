@@ -89,7 +89,8 @@ def watch(db, video, param):
     """`{"video": card with "description", "playable" (in a browser) and "media" (what the file is, so a client
     decides whether its own player plays it: see `_media`), "facts", "context", "up_next", "up_next_more",
     "previous", "start", "autoplay_next", "preferences", "segments", "previews", "subtitles", "start_subtitle",
-    "default_subtitle", "chapters", "remove_from", "shelves"}`, plus what enabled plugins add (`plugin_host.page_data("watch")`: Intros & credits adds `skip_intros`, Ratings `rating`).
+    "default_subtitle", "chapters", "remove_from", "shelves", "plugins"}`. `plugins` is what enabled plugins add, each under
+    its name (`plugin_host.page_data`).
 
     `preferences` are the profile's (`prefs.of`), by key. `start_subtitle` is the subtitle track the player turns on
     (`prefs.start_subtitle`: none while subtitles are off, or when nothing is in the default language), and
@@ -129,10 +130,6 @@ def watch(db, video, param):
     )
     shown = display.shapes(db, [video]).get(video.id) if video.visible and video.file is not None else None
     card["media"] = _media(video.file.probe, shown) if video.visible and video.file is not None else None
-    # What enabled plugins add: to the card (`"video"`, Lookups' `imdb_id`), and to the page's data.
-    added = plugin_host.page_data("watch", db, video=video)
-    card["imdb_id"] = None
-    card.update(added.pop("video", None) or {})
     values = video_values(db, [video])[video.id]
     fields = meta.fields_by_key(db, values)
     found_context = None
@@ -169,7 +166,7 @@ def watch(db, video, param):
         "chapters": _chapters(video.file.probe) if video.visible and video.file is not None else [],
         "remove_from": _removable(db, video.id, param) if video.visible else None,
         "shelves": cards.shelves(shelves),
-        **added,
+        "plugins": plugin_host.page_data("watch", db, video=video),
     }
 
 

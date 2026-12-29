@@ -226,7 +226,7 @@
     return held === slider || document.activeElement === slider;
   }
 
-  // Seek previews: small frames of the video from an enabled plugin, kept as sheets of frames (`data-previews`).
+  // Small frames of the video from an enabled plugin, shown while seeking, kept as sheets of frames (`data-previews`).
   // One shows above the time where the pointer is over the bar; while the bar is dragged, the same frame covers the
   // picture, and the video moves only when the bar is let go.
   let previews = null;
@@ -652,7 +652,7 @@
       skipRow.setAttribute("aria-checked", on ? "true" : "false");
       skipRow.querySelector(".vp-switch").classList.toggle("on", on);
     }
-    if (save) savePref("skips.intros", on);
+    if (save) savePref("core.skip_intros", on);
   }
   setSkipIntros(skipIntros, false);
 

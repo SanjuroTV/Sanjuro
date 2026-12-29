@@ -49,10 +49,10 @@ profile watching can change its own.
   "label"}]`) or `language` (one of `choices` too: a two-letter code, or `device` for the device's own languages, from `Accept-Language`). `page`: the
   web shows it on its Preferences page; the others are changed where they're used (the player). `plugin`: the
   plugin it belongs to, or `null` for the core's. Keys today: `core.subtitle_language` (on the page),
-  `core.subtitles` (subtitles on or off: the player's CC), `core.autoplay_next`, `core.history_paused`,
-  `core.posters` (on the page, on by default: movie and series cards as posters), `core.theme` (on the page: `system`, the
-  default, for the device's own setting, `light` or `dark`), and with
-  Intros & credits on, `skips.intros`. Keys you don't know: ignore them.
+  `core.subtitles` (subtitles on or off: the player's CC), `core.autoplay_next`, `core.skip_intros` (off by
+  default; offer it while an episode has `segments`), `core.history_paused`, `core.posters` (on the page, on by default: movie and series cards as posters), `core.theme` (on the page: `system`, the
+  default, for the device's own setting, `light` or `dark`), and enabled
+  plugins', `<plugin>.<name>`. Keys you don't know: ignore them.
 - `PATCH /api/v1/me/preferences` with `{"values": {key: value}}`: `{"values", "errors"}`, the values saved and why
   each other was refused (`{key: why}`). `400` when none was saved. A key of a plugin that's off is refused.
 - A language picked in the player is for that video only: don't save it. Turning subtitles on or off is
@@ -138,7 +138,7 @@ entries.
 
 | Request | Returns |
 |---|---|
-| `GET /home` | `{"sections": [...], "finding"}` in the library editors' order. Each has `kind`: `continue` (`cards`, `more`: History has more; unfinished movies and videos, and one card per series or set watched lately: the episode watched last while unfinished, else the next one), `watch_later` (My List: `entries`, `collection`, `limit`), `collection` (a library collection's row: `collection` `{"id", "title", "smart", "remove_from"}`, `cards`), `movies` (`cards`), `videos` (`sets`: collection cards for the visible sets, A–Z, at most 12, shown on a line of their own before the videos; `cards`), `series` (series `cards`), and plugins' rows, each with `plugin` (its name), `title`, `anchor` (`{"kind": "video" \| "series", "id", "title"}` the row is about, or null) and `entries` (My List's shape without `item`, at most 12): Ratings & recommendations' `for_you` (what was picked overnight for this person from what they rate and finish) and `because` (up to two, each like the `anchor` they loved or liked). Videos is there with only sets when every video is in one. Kinds you don't know: show a plugin's row by its `title` and `entries`, and skip the rest. `finding` says why Movies or Series is empty for now, `null` otherwise: while the library's first full scan runs, or the first since a restore, `matching` (it's looking for the files of videos that have none, as after a restore) or `looking`. |
+| `GET /home` | `{"sections": [...], "finding"}` in the library editors' order. Each has `kind`: `continue` (`cards`, `more`: History has more; unfinished movies and videos, and one card per series or set watched lately: the episode watched last while unfinished, else the next one), `watch_later` (My List: `entries`, `collection`, `limit`), `collection` (a library collection's row: `collection` `{"id", "title", "smart", "remove_from"}`, `cards`), `movies` (`cards`), `videos` (`sets`: collection cards for the visible sets, A–Z, at most 12, shown on a line of their own before the videos; `cards`), `series` (series `cards`), and plugins' rows, each with `plugin` (its name), `title`, `anchor` (`{"kind": "video" \| "series", "id", "title"}` the row is about, or null) and `entries` (My List's shape without `item`, at most 12). Videos is there with only sets when every video is in one. Kinds you don't know: show a plugin's row by its `title` and `entries`, and skip the rest. `finding` says why Movies or Series is empty for now, `null` otherwise: while the library's first full scan runs, or the first since a restore, `matching` (it's looking for the files of videos that have none, as after a restore) or `looking`. |
 | `GET /movies` | `{"showcase": {"featured", "rows", "more", "more_at"}, "finding"}`; `showcase` is `null` with no movies, and `finding` then says why there may be none yet, as on `/home`. `featured` is the day's picks the viewer hasn't started, and can be empty. A row: `{"title", "kind": "collection" \| "all" \| "genre" \| "no_genre", "genre", "order", "collection_id", "collection", "context", "next", "cards"}`. `no_genre` is Everything else: the movies with no genre, which no genre row can show; it's last unless the editors moved it, and absent when every movie has a genre. |
 | `GET /movies/more?order=&genre=&no_genre=&after=` | A Recently added, genre or (`no_genre=1`) Everything else row's next six: `{"cards", "next", "context"}`. |
 | `GET /movies/collections/<id>/more?after=` | A library collection row's next six. |
@@ -153,27 +153,27 @@ entries.
 | `GET /series/no-genre?after=` | The same, for the series with no genre (Everything else). |
 | `GET /series/collections/<id>/more?after=` | A library collection row's next six series. |
 | `GET /series/all?order=&after=` | `{"order", "cards", "next"}`. `order`: `title` (default), `title_desc`, `added`. |
-| `GET /series/<id>?season=` | `{"series", "resume", "seasons", "episodes", "rows", "more"}`. `series` is `{"id", "title", "description", "listed", "saved", "rating", "image", "years", "seasons", "episodes", "seconds", "facts", "poster"}`: `poster` the series' poster for its page, whatever
-`core.posters` says (`null` without one), `rating` as a video's (below; there while Ratings & recommendations is on), `image` a series card's, `years` `[first, last]` from its first and last episodes' years (`null` when neither has one), `seasons` the numbered seasons, `episodes` and `seconds` its visible episodes and their running time, `facts` as a video's (below), from its first episode, leaving out fields that differ per episode (director, writer); its genres are the series' own, those whose rows it's in on Series (at least half its visible episodes have each, else those the most have). `resume` is what Play opens, `{"card", "position_s", "play", "state"}`: `state` `resume` (at `position_s`), `next` (the first episode after the one they finished that they haven't seen this time round, as Continue watching offers), `start` (its first episode: not started) or `again` (its first episode: nothing after the one they finished is left to see); `play` is true for all but `resume`. `null` only when it has no episodes. `seasons` lists `{"number", "title"}`; `episodes` is `{"season", "cards", "next"}`: `?season=`'s first 25 episodes (a `404` when it has none), else the resume episode's season, else the first; `next` continues at `/series/<id>/seasons/<n>`. `rows` and `more` are the older shape, a row per season, six seasons at a time: a season row is `{"title", "season", "next", "cards"}`. `shelves` are what plugins show after the seasons, as a video's (below); none for an unlisted series. |
+| `GET /series/<id>?season=` | `{"series", "resume", "seasons", "episodes", "rows", "more", "shelves", "plugins"}`. `series` is `{"id", "title", "description", "listed", "saved", "image", "years", "seasons", "episodes", "seconds", "facts", "poster"}`: `poster` the series' poster for its page, whatever
+`core.posters` says (`null` without one), `image` a series card's, `years` `[first, last]` from its first and last episodes' years (`null` when neither has one), `seasons` the numbered seasons, `episodes` and `seconds` its visible episodes and their running time, `facts` as a video's (below), from its first episode, leaving out fields that differ per episode (director, writer); its genres are the series' own, those whose rows it's in on Series (at least half its visible episodes have each, else those the most have). `resume` is what Play opens, `{"card", "position_s", "play", "state"}`: `state` `resume` (at `position_s`), `next` (the first episode after the one they finished that they haven't seen this time round, as Continue watching offers), `start` (its first episode: not started) or `again` (its first episode: nothing after the one they finished is left to see); `play` is true for all but `resume`. `null` only when it has no episodes. `seasons` lists `{"number", "title"}`; `episodes` is `{"season", "cards", "next"}`: `?season=`'s first 25 episodes (a `404` when it has none), else the resume episode's season, else the first; `next` continues at `/series/<id>/seasons/<n>`. `rows` and `more` are the older shape, a row per season, six seasons at a time: a season row is `{"title", "season", "next", "cards"}`. `shelves` are what plugins show after the seasons, and `plugins` what they add, as a video's (below); no shelves for an unlisted series. |
 | `GET /series/<id>/seasons/<n>?after=` | `{"season", "cards", "next"}`: a season's episodes, 25 at a time. |
 | `GET /series/<id>/seasons?after=<more>` | `{"rows", "next"}`: the next six seasons. |
 | `GET /series/<id>/seasons/<n>/more?after=` | A season row's next six episodes. |
 | `GET /collections?sort=&after=` | `{"mine": {"cards", "next"} or null, "public"}`: yours (`sort`: `recent` or `title`), then others' public ones. With `after`, the next page of yours. |
 | `GET /collections/<id>?after=` | `{"collection": {"id", "title", "description", "smart", "library", "my_list", "visibility", "image": {"wide"}, "remove_from"}, "next", ...}`, then a smart collection's `cards`, `count`, `unit` and `summary` (its rules in words), or a hand-ordered one's `entries`. Without `after`, `resume` is a visible set's video to resume or play next, as on a series (`{"card", "position_s", "play"}`, `play`: start the next one from the beginning), or `null` (not a set, not started, or nothing after the video finished last is left to see: the next is the first they haven't seen this time round, as Continue watching offers). |
-| `GET /videos/<id>?in=` | The watch page: `{"video", "facts", "context", "up_next", "up_next_more", "previous", "start", "autoplay_next", "preferences", "segments", "previews", "subtitles", "start_subtitle", "default_subtitle", "chapters", "remove_from", "shelves"}`, plus keys enabled plugins add (Intros & credits: `skip_intros`; Ratings & recommendations: `rating`; ignore ones you don’t know). See below. |
+| `GET /videos/<id>?in=` | The watch page: `{"video", "facts", "context", "up_next", "up_next_more", "previous", "start", "autoplay_next", "preferences", "segments", "previews", "subtitles", "start_subtitle", "default_subtitle", "chapters", "remove_from", "shelves", "plugins"}`. See below. |
 | `GET /videos/<id>/up-next?in=&after=` | `{"cards", "next"}`: Up next's next 25 cards, from `up_next_more` and then each page's `next`, in the same `in`. A `404` when the cursor doesn't fit or the video it continues from has left the context. |
 
 `GET /videos/<id>?in=series:<id>` (or `collection:<id>`, a card's `context`) is a video as it's watched there.
 Without `in`, an episode is watched in its series and a video in a set in that set:
 
 - `video`: its card, with `description`, `detail_poster` (a movie's poster for its page, whatever `core.posters`
-  says; `null` without one and for other kinds), `imdb_id` (when a metadata lookup matched it on OMDb, else `null`),
+  says; `null` without one and for other kinds),
   `playable` (whether the file plays in a browser; only library editors
   see one that doesn't) and `media`: `{"container", "video_codec", "audio_codecs", "width", "height",
   "display_width", "display_height"}`, what the scan found in the file, with ffprobe's names
   (`"mov,mp4,m4a,3gp,3g2,mj2"`, `"h264"`, `["aac"]`). `width` and `height` are the stored frame's size;
   `display_width` and `display_height` the size its picture is shown at (`null` when the scan didn't say). A plugin
-  may correct a file's shape (Touch-ups' Picture shape): `/media/<id>` then sends the file with a header that says
+  may correct a file's shape: `/media/<id>` then sends the file with a header that says
   so, and `display_*` give the corrected size. Whether a player can play it depends on the device and its
   software, so the server doesn't say: a client asks its own player or judges from `media`. `null` for a file that
   doesn't play.
@@ -193,14 +193,14 @@ Without `in`, an episode is watched in its series and a video in a set in that s
   and turn it on when the viewer turns subtitles on, else the video's first track.
 - `preferences`: the profile's preferences, `{key: value}` (see Preferences).
 - `segments`: `[{"kind": "intro" | "credits", "start", "end"}]`, in seconds and in order: where an enabled plugin
-  (Intros & credits) found the episode's opening titles and end credits, or a library editor set them. A
+  found the episode's opening titles and end credits, or a library editor set them. A
   credits' `end` is `null`: they run to the end. Offer Skip intro from an intro's `start` until a second before
-  its `end`, and seek to `end`; with `skip_intros` (the profile's choice, there while Intros & credits is on) skip
+  its `end`, and seek to `end`; with the profile's `core.skip_intros` on, skip
   it by itself, once, and offer to watch it. From the credits' `start`, Up next opens with a 10-second countdown
   (when `autoplay_next` is on), and Cancel reads Watch credits. A video counts as watched from the credits'
   `start`, or 92% of the way through, whichever comes first. `[]` for a video not checked yet, for movies, and
   while no plugin provides them. Kinds you don't know: ignore them.
-- `previews`: small frames of the video to show while someone scrubs, from an enabled plugin (Seek previews), or
+- `previews`: small frames of the video to show while someone scrubs, from an enabled plugin, or
   `null` when there are none yet. `{"width", "height", "every", "columns", "rows", "count", "sheets"}`: `count`
   frames of `width` × `height` px, one every `every` seconds from 0, kept `columns` × `rows` to a sheet (a JPEG of
   `columns × width` by `rows × height`, the last one padded). Frame `i` stands for `i × every` seconds and is at
@@ -211,23 +211,19 @@ Without `in`, an episode is watched in its series and a video in a set in that s
   chapter and none look the same.
 - `remove_from`: the hand-ordered collection it was opened from, `{"id", "title"}`, when you may take it out.
 - `shelves`: what enabled plugins show under the details, each `{"plugin", "key", "title", "entries"}`, `entries`
-  as My List's without `item` (at most 12). Ratings & recommendations' `more_like_this` (**More like this**: the
-  titles most like it, best first; only with three or more). For a movie or another video, never an episode (its
+  as My List's without `item` (at most 12). For a movie or another video, never an episode (its
   series has the shelf); `[]` when there's none. Show a shelf you don't know by its `title` and `entries`.
-- `rating`: this person's rating, `{"value": "down" | "up" | "love" | null, "of": "video" | "series", "title"}`. An
-  episode is never rated itself: `of` is `series` and `title` the series', and rating it rates the series. `null`
-  for a hidden video.
+- `plugins`: what each enabled plugin adds, `{name: {…}}`, `{}` for none. What's in one is the plugin's own to say, in its
+  README. Look for a plugin by its name, and do without when it isn't there. `GET /series/<id>` has it too.
 
-The video itself is `/media/<id>`, with Range requests. A range with an end is sent whole; an open one (`bytes=N-`) gets at most 2 MB, and the player asks for the next. A file a plugin corrects (Touch-ups) is sent with its corrected header in place of its own, so its length can differ from the file's on disk; its ETag changes with the correction.
+The video itself is `/media/<id>`, with Range requests. A range with an end is sent whole; an open one (`bytes=N-`) gets at most 2 MB, and the player asks for the next. A file a plugin corrects is sent with its corrected header in place of its own, so its length can differ from the file's on disk; its ETag changes with the correction.
 
 ## What watching changes
 
 | Request | Body | Returns |
 |---|---|---|
 | `POST /my-list` | `{"video": id}`, `{"series": id}` or `{"collection": id}` (a visible video set), and `"saved": true \| false` (leave it out to turn it over) | `{"saved"}`: what it is now. A save goes first. |
-| `POST /rating` | `{"video": id}` or `{"series": id}`, and `"value": "down" \| "up" \| "love" \| null` (Not for me, Like, Love; `null` clears it) | `{"value", "of", "title"}`. A video that's an episode rates its series (`of` says which). Ratings are private; they shape the person's `for_you` and `because` rows, built overnight, and Not for me keeps a title out of their featured carousel. From the Ratings & recommendations plugin: 404 while it's off. |
 | `POST /videos/<id>/progress` | `{"position": seconds, "in": the context's param}` | `204`. As the web player: once 10 seconds have played (seeks don't count), then as it plays, on pause, on leaving, and at the end. Past 92% it counts as watched. Nothing is kept while the person's history is paused. |
 | `POST /continue/dismiss` | `{"video": id, "in": context}`: a `continue` card whose `next` is set, and its `context` (send it: a set's next video can be an episode of a series the set holds) | `204`. Its series (or set) leaves Continue watching, keeping its history and marks, until something in it is watched again. `404` for a video you can't see. |
 | `PATCH /me/preferences` | `{"values": {key: value}}` | `{"values", "errors"}`: see Preferences. |
 | `PUT /me/autoplay` | `{"on": true \| false}` | `{"autoplay_next"}`: play the next item when one ends, on every device, for the profile watching. Shorthand for `PATCH /me/preferences` with `core.autoplay_next`. |
-| `PUT /me/skip-intros` | `{"on": true \| false}` | `{"skip_intros"}`: skip an episode's intro by itself, on every device, for the profile watching. Shorthand for `PATCH /me/preferences` with `skips.intros`. Intros & credits' (a plugin): `404` while it's off or not installed. |

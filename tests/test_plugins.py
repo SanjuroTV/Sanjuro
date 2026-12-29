@@ -489,9 +489,36 @@ def test_plugins_add_to_the_watch_page_and_the_video_edit_page(site):
             emit(db, "videos.added", video_ids=[video_id])
         public = public_ids.encode("video", video_id)
     watch = site.test_client().get(f"/api/v1/videos/{public}", headers=_bearer(_token(site, "alice")))
-    assert watch.get_json()["example_note"] == "heard of Ran"
+    assert watch.get_json()["plugins"] == {"example": {"example_note": "heard of Ran"}}
     edit = site.alice.get(f"/library/videos/{public}").get_data(as_text=True)
     assert "Note: heard of Ran" in edit
+
+
+def test_what_a_plugin_adds_to_a_page_stays_under_its_name(site, monkeypatch):
+    """It can't replace anything of the core's, or of another plugin's."""
+    from sanjuro import public_ids
+
+    from .test_api import _bearer, _token
+
+    for name in ("example", "second"):
+        says = lambda ctx, db, video, name=name: {"video": name, "segments": name}  # noqa: E731
+        monkeypatch.setitem(registry.available(), name, replace(registry.available()[name], page_data={"watch": says}))
+        _install(site, name)
+    video_id = _video(site)
+    with site.app_context():
+        public = public_ids.encode("video", video_id)
+    found = site.test_client().get(f"/api/v1/videos/{public}", headers=_bearer(_token(site, "alice"))).get_json()
+    assert found["video"]["title"] == "Ran" and found["segments"] == []
+    assert found["plugins"] == {name: {"video": name, "segments": name} for name in ("example", "second")}
+
+
+def test_the_core_uses_no_plugins_preference():
+    """What Sanjuro's own scripts and pages save is Sanjuro's (`core.`)."""
+    keys = []
+    for path in [*(CORE / "static" / "js").rglob("*.js"), *(CORE / "templates").rglob("*.html")]:
+        source = path.read_text(encoding="utf-8")
+        keys += re.findall(r'savePref\("([^"]+)"', source) + re.findall(r'name="key" value="([a-z_]+\.[a-z_]+)"', source)
+    assert "core.skip_intros" in keys and all(key.startswith("core.") for key in keys), keys
 
 
 def test_a_failing_plugin_is_rolled_back_and_shown(site, monkeypatch):

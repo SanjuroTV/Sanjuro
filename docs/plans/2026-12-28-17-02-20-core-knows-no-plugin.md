@@ -4,7 +4,7 @@ Sanjuro sets an API, and plugins follow it. It shouldn't know that any particula
 settings, its data or its tests. The plugins moved to repositories of their own (`2026-12-25-16-17-53-external-plugins.md`),
 but some knowledge of them stayed behind. This removes it, and changes the API where the API caused it.
 
-Status: **step 1 is built**.
+Status: **steps 1 and 2 are built**.
 
 ## What Sanjuro still knows (checked 2026-12-28)
 
@@ -84,7 +84,7 @@ Three plugins need a release; the other three stay as they are:
 |---|---|
 | Intros & credits | Drops the preference, its page data and its route |
 | Ratings & recommendations | Its buttons read `plugins.ratings` |
-| Lookups | Nothing in its code but where its `imdb_id` ends up, which its tests and its docs say |
+| Lookups | Returns its `imdb_id` by itself, not inside the video's card |
 
 Once others write plugins, a change like this raises the major.
 
@@ -108,10 +108,10 @@ None. No query is added; `core.skip_intros` is read with the profile's other pre
 
 - [x] **1. What needs no API change:** backups, the permission's text, `app.css`, comments, `docs/plugins.md`
       and the README.
-- [ ] **2. API 1.4:** `core.skip_intros`, `plugins` in the page data, the tests above, `docs/plugins.md` and `docs/api.md`.
+- [x] **2. API 1.4:** `core.skip_intros`, `plugins` in the page data, the tests above, `docs/plugins.md` and `docs/api.md`.
       The example plugin in `tests/` follows it.
 - [ ] **3. The three plugins,** a pull request and a release each, once 2 is on master. What `AGENTS.md` and
-      `docs/api.md` say about running each of the six, and about what it adds to the API, moves to its own repository. Until then a server with 1.3 keeps
+      `docs/api.md` said about running each plugin, and about what it adds to the API, goes in its own repository. Until then a server with 1.3 keeps
       using the versions it has.
 - [ ] **4. Rehearse** on a copy of the server's database, then deploy and update the three plugins when asked.
 
