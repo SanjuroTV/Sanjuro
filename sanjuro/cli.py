@@ -329,7 +329,7 @@ def plugins_update(name, yes):
     version needs nothing that wasn't approved."""
     import tempfile
 
-    from .plugin_host import directory, fetching, installer, lifecycle, reload, state
+    from .plugin_host import directory, fetching, installer, lifecycle, notes, reload, state
 
     state.refresh()
     if directory.copy() is None:
@@ -347,7 +347,11 @@ def plugins_update(name, yes):
                 click.echo(f"{update.label} {update.version} needs more than was approved: flask plugins update {update.name}")
                 continue
             if name is not None:
-                click.echo(f"{update.label} {update.before} is installed. {update.version}:\n{update.release.notes}")
+                click.echo(f"{update.label} {update.before} is installed. {update.version}:")
+                if changed := notes.plain(update.release.notes):
+                    click.echo(changed)
+                if update.changelog:
+                    click.echo(f"Full changelog: {update.changelog}")
                 for _group, text in update.more:
                     click.echo(f"  It will also: {text}")
                 if not yes:

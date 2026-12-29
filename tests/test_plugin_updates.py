@@ -13,8 +13,7 @@ import pytest
 from sanjuro import public_ids
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import PluginRun, utcnow
-from sanjuro.plugin_host import directory, fetching, installer, lifecycle, packages, registry, state
-from sanjuro.web.admin.plugins import notes_parts
+from sanjuro.plugin_host import directory, fetching, installer, lifecycle, notes, packages, registry, state
 
 from .conftest import build_app, login, signup
 from .test_browse_plugins import item
@@ -320,8 +319,50 @@ def test_one_block_that_cant_be_read_is_left_out_alone(bad):
 
 
 def test_notes():
-    assert notes_parts("### A\n\n- one\n- **two**\nB\n\n* three") == [("text", "A"), ("list", ["one", "two"]), ("text", "B"), ("list", ["three"])]
-    assert notes_parts("") == []
+    text = "### A\n\n- one\n- **two**\nB\n\n* three"
+    assert notes.parts(text) == [("text", "A"), ("list", ["one", "two"]), ("text", "B"), ("list", ["three"])]
+    assert notes.plain(text) == "A\n- one\n- two\nB\n- three"
+    assert notes.parts("") == []
+
+
+REPOSITORY = "https://github.com/someone/plugin-parcel"
+FULL = f"{REPOSITORY}/compare/v1.0.0...v1.1.0"
+GENERATED = f"""<!-- Release notes generated -->
+## What's Changed
+* Made faster by half by @maya in {REPOSITORY}/pull/2
+* Smaller, by a lot by @some-bot[bot] in {REPOSITORY}/pull/3
+
+## New Contributors
+* @maya made their first contribution in {REPOSITORY}/pull/2
+
+
+**Full Changelog**: {FULL}"""
+
+
+def test_what_github_adds_to_notes_is_left_out():
+    assert notes.parts(GENERATED) == [("list", ["Made faster by half", "Smaller, by a lot"])]
+    assert notes.parts(f"**Full Changelog**: {REPOSITORY}/commits/v1.0.0") == []
+    # What someone wrote themselves stays.
+    assert notes.parts("Thanks!\n\n## New Contributors\n* @maya\n\n## Fixes\n* Sorted by @ and name") == [
+        ("text", "Thanks!"), ("text", "Fixes"), ("list", ["Sorted by @ and name"]),
+    ]  # fmt: skip
+
+
+def test_the_full_changelog_is_in_the_plugins_repository():
+    file = f"{REPOSITORY}/releases/download/v1.1.0/parcel-1.1.0.zip"
+    assert notes.changelog(GENERATED, file) == FULL
+    assert notes.changelog(f"**Full Changelog**: {REPOSITORY}/commits/v1.0.0", file) == f"{REPOSITORY}/commits/v1.0.0"
+    for other in ("https://github.com/other/plugin-parcel/compare/a...b", "javascript:alert(1)", f"{REPOSITORY}-x/compare/a...b", f"{REPOSITORY}/compare/../../../x"):
+        assert notes.changelog(f"**Full Changelog**: {other}", file) == ""
+    assert notes.changelog("Faster.", file) == notes.changelog(GENERATED, "https://files.example/parcel.zip") == ""
+
+
+def test_the_dialog_links_to_the_full_changelog(web, monkeypatch):
+    release = directory.Release(f"{REPOSITORY}/releases/download/v1.1.0/parcel-1.1.0.zip", "c" * 64, 5, utcnow(), GENERATED, said(version="1.1.0"), "")
+    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("parcel", "Parcel", "1.0.0", release, ())])
+    dialog = page(web).split('id="update-parcel"')[1].split("</dialog>")[0]
+    assert "<ul><li>Made faster by half</li><li>Smaller, by a lot</li></ul>" in dialog and "@maya" not in dialog
+    assert f'<a href="{FULL}" target="_blank" rel="noopener noreferrer">Full changelog</a>' in dialog and dialog.count(FULL) == 1
 
 
 # The command

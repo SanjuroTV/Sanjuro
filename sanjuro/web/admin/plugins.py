@@ -3,7 +3,6 @@
 and the installers' names from `users` by primary key; each plugin's status line is its own read or two by key
 (`Plugin.status`)."""
 
-import re
 from datetime import datetime, timedelta
 
 from flask import abort, current_app, flash, g, redirect, render_template, request, url_for
@@ -210,21 +209,6 @@ def _went_well(item):
     return status == state.ENABLED
 
 
-def notes_parts(text):
-    """A release's notes, as `[("list", [line, …]) or ("text", line)]`: its bullets and lines, without the marks for headings
-    and bold."""
-    parts = []
-    for line in filter(None, (re.sub(r"^#+\s+|\*\*", "", line.strip()) for line in text.splitlines())):
-        bullet = re.match(r"[-*+]\s+(.+)", line)
-        if bullet is None:
-            parts.append(("text", line))
-        elif parts and parts[-1][0] == "list":
-            parts[-1][1].append(bullet[1])
-        else:
-            parts.append(("list", [bullet[1]]))
-    return parts
-
-
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
@@ -256,7 +240,6 @@ def plugins_page():
         updates=updates,
         list=directory_shown(),
         automatic=directory.automatic(get_db()),
-        notes_parts=notes_parts,
         run=run_shown(request.args.get("run", type=int)),
         about=request.args.get("about"),
         stuck=[s for s in stuck if not s.owner],

@@ -217,7 +217,7 @@
 
     {% for p in installed %}
       {% if p.state == 'reapprove' %}{{ install_dialog(p, open=request.args.get('install') == p.name) }}{% endif %}
-      {% if p.newer %}{{ update_dialog(p.newer, notes_parts(p.newer.release.notes), open=request.args.get('update') == p.name) }}{% endif %}
+      {% if p.newer %}{{ update_dialog(p.newer, open=request.args.get('update') == p.name) }}{% endif %}
       {{ uninstall_dialog(p, open=request.args.get('uninstall') == p.name) }}
     {% endfor %}
     {% if together | length > 1 %}{{ update_all_dialog(together, updates | selectattr('more') | list, open=request.args.get('update') == 'all') }}{% endif %}

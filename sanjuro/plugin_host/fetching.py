@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import outside, runs
 from ..db import engine, write_transaction
 from ..models import PluginRun
-from . import directory, installer, lifecycle, packages, registry, reload, state
+from . import directory, installer, lifecycle, notes, packages, registry, reload, state
 
 DOWNLOAD_S = 600
 MAX_SUGGESTED = 6
@@ -41,6 +41,14 @@ class Update:
     @property
     def version(self):
         return self.release.version
+
+    @property
+    def notes(self):
+        return notes.parts(self.release.notes)
+
+    @property
+    def changelog(self):
+        return notes.changelog(self.release.notes, self.release.url)
 
 
 def update_of(name, copy=None):
