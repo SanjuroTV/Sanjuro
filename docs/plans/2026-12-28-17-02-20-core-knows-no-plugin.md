@@ -4,7 +4,7 @@ Sanjuro sets an API, and plugins follow it. It shouldn't know that any particula
 settings, its data or its tests. The plugins moved to repositories of their own (`2026-12-25-16-17-53-external-plugins.md`),
 but some knowledge of them stayed behind. This removes it, and changes the API where the API caused it.
 
-Status: **steps 1 and 2 are built**.
+Status: **steps 1 to 3 are done**: the three plugins are released as 1.1.0.
 
 ## What Sanjuro still knows (checked 2026-12-28)
 
@@ -110,7 +110,7 @@ None. No query is added; `core.skip_intros` is read with the profile's other pre
       and the README.
 - [x] **2. API 1.4:** `core.skip_intros`, `plugins` in the page data, the tests above, `docs/plugins.md` and `docs/api.md`.
       The example plugin in `tests/` follows it.
-- [ ] **3. The three plugins,** a pull request and a release each, once 2 is on master. What `AGENTS.md` and
+- [x] **3. The three plugins,** a pull request and a release each, once 2 is on master. What `AGENTS.md` and
       `docs/api.md` said about running each plugin, and about what it adds to the API, goes in its own repository. Until then a server with 1.3 keeps
       using the versions it has.
 - [ ] **4. Rehearse** on a copy of the server's database, then deploy and update the three plugins when asked.

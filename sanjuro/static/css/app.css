@@ -3744,9 +3744,8 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .vp-switch.on i { background: var(--accent); }
 .vp-switch.on i::after { left: 18px; }
 
-/* Up next, over the last seconds. */
-/* Up next, Skip intro and Skipped intro stay above where the controls go, shown or not: a click that wakes the
-   controls must land on the button it was aimed at. */
+/* Up next, over the last seconds. Like Skip intro and Skipped intro below, it stays above where the controls go, shown
+   or not: a click that wakes the controls must land on the button it was aimed at. */
 .vp-upnext { position: absolute; right: 16px; bottom: 80px; z-index: 3; display: flex; align-items: center; gap: 14px; width: min(460px, calc(100% - 32px)); padding: 12px; border-radius: 14px; background: rgba(20,20,20,.94); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .vp-upnext img { flex: none; width: 150px; aspect-ratio: 16 / 9; border-radius: 8px; object-fit: cover; }
 .vp-upnext-title { margin: 2px 26px 10px 0; color: #fff; font-weight: 700; line-height: 1.3; }
