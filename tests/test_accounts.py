@@ -1,5 +1,6 @@
 import threading
 
+from argon2 import Type, extract_parameters
 from sqlalchemy import select
 
 from sanjuro.auth.accounts import SignupClosed, create_admin
@@ -152,3 +153,19 @@ def test_a_name_with_a_control_character_says_so(app):
         db = get_db()
         assert name_for(db, "x@example.com", "a\x07b")[1] == "Profile names are 1 to 20 characters."
         assert "longer than 20 characters" in name_for(db, "x@example.com", "a" * 21)[1]
+
+
+def test_passwords_are_hashed_as_a_server_does_and_weaker_hashes_replaced(app, client, request):
+    signup(client, "alice")  # with the tests' cheap hashes
+    weak = user(app, "alice").password_hash
+    request.getfixturevalue("strong_passwords")
+    assert login(app.test_client(), "alice", "wrong password!").status_code == 200
+    assert user(app, "alice").password_hash == weak
+    assert login(app.test_client(), "alice").status_code == 302
+    strong = user(app, "alice").password_hash
+    assert strong != weak
+    found = extract_parameters(strong)
+    # What OWASP asks of Argon2id at least: 19 MiB, twice.
+    assert found.type is Type.ID and found.memory_cost >= 19 * 1024 and found.time_cost >= 2
+    assert login(app.test_client(), "alice").status_code == 302
+    assert user(app, "alice").password_hash == strong

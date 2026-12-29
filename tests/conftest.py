@@ -2,10 +2,12 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
+from argon2 import PasswordHasher
 from flask import g
 from sqlalchemy import func, select
 
 from sanjuro import create_app, migrate
+from sanjuro.auth import passwords
 from sanjuro.auth.permissions import can, deny_item, require_permission, sync_permissions
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import Profile, Role, User, UserPermission, role_permissions
@@ -18,6 +20,18 @@ registry.EXTRA.extend(["tests.plugins.example", "tests.plugins.second"])
 registry.reset()
 
 PASSWORD = "correct horse battery"
+
+# A server's password hashes are slow on purpose, and nearly every test signs people up and in: the tests' are the
+# cheapest Argon2 makes. `strong_passwords` has a server's own.
+STRONG = passwords._hasher
+passwords._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+passwords._DUMMY_HASH = passwords._hasher.hash("not a real password")
+
+
+@pytest.fixture
+def strong_passwords(monkeypatch):
+    """From here on, passwords are hashed as a server does."""
+    monkeypatch.setattr(passwords, "_hasher", STRONG)
 
 
 @contextmanager
