@@ -30,13 +30,18 @@ PART = """, backup=__import__("sanjuro.plugin_api", fromlist=["x"]).BackupSectio
     replace=lambda ctx, db, section: (db.add_all(Thing(id=t["id"]) for t in section.json("things.json", [])), {"things": 2})[1])"""
 
 
+def _packed(folder):
+    """Parcel 1.1.0's file, as pack writes it."""
+    code = checkout(folder / "parcel", "1.1.0", more=PART)
+    packages.write(code, trial.run("look", "parcel", folder=code)["plugin"], folder)
+
+
 @pytest.fixture
-def web(tmp_path):
+def web(made_once):
     """The directory, with Parcel 1.1.0 on it. This process forgets Parcel afterwards."""
     found = Web()
-    folder = checkout(tmp_path / "parcel", "1.1.0", more=PART)
-    found.said = trial.run("look", "parcel", folder=folder)["plugin"]
-    found.path = packages.write(folder, found.said, tmp_path)
+    found.path = made_once("parcel-packed", _packed) / "parcel-1.1.0.zip"
+    found.said = packages.read(found.path)[0]
     found.release = found.release(found.path)
     found.body = listing(entry(versions=[found.release]))
     found.config = {"OUTSIDE_TRANSPORT": found, "PLUGIN_DIRECTORY": URL}

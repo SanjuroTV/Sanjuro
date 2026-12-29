@@ -1,3 +1,6 @@
+import fcntl
+import os
+import shutil
 from contextlib import contextmanager
 from types import SimpleNamespace
 
@@ -45,6 +48,28 @@ def code_gone(name):
     finally:
         here.clear()
         here.update(before)
+
+
+@pytest.fixture(scope="session")
+def made_once(tmp_path_factory):
+    """`made_once(name, make)`: a folder that `make(folder)` filled, once for the whole run, whichever of its processes needs
+    it first. Tests only read it, or copy it."""
+    root = tmp_path_factory.getbasetemp()
+    if "PYTEST_XDIST_WORKER" in os.environ:
+        root = root.parent  # each process has a folder of its own in the run's
+
+    def get(name, make):
+        folder, draft = root / f"once-{name}", root / f"once-{name}.new"
+        with open(root / f"once-{name}.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not folder.exists():
+                shutil.rmtree(draft, ignore_errors=True)
+                draft.mkdir()
+                make(draft)
+                draft.rename(folder)
+        return folder
+
+    return get
 
 
 @pytest.fixture
