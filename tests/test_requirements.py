@@ -1,5 +1,5 @@
-"""requirements.txt, the exact packages servers install, keeps up with pyproject.toml. CI installs it on every machine and
-Python we support (`packages` in tests.yml)."""
+"""requirements.txt, the exact packages servers install, keeps up with pyproject.toml. CI installs it on every kind of
+machine we support (`packages` in tests.yml)."""
 
 import re
 from pathlib import Path

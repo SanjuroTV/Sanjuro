@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # ffmpeg also provides ffprobe, which scans need. tzdata, so TZ names a local time for the nightly work.
 RUN apt-get update \

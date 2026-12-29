@@ -30,7 +30,7 @@ Built with Flask, SQLAlchemy on SQLite, Alembic and Jinja.
 
 ## Running it
 
-You need Python 3.12 or newer, and FFmpeg (for `ffprobe` and stills).
+You need Python 3.13 or newer, and FFmpeg (for `ffprobe` and stills).
 
 ```sh
 ln -s /path/to/videos media   # the folder to scan
@@ -46,7 +46,7 @@ opens Library). `bin/dev help` lists the other tasks.
 bin/dev test
 ```
 
-GitHub Actions runs them on every pull request and every push to `master`, on Python 3.12, which the Docker image uses, and 3.13.
+GitHub Actions runs them on every pull request and every push to `master`, on Python 3.13, which the Docker image uses.
 
 ## Deploying
 

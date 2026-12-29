@@ -13,21 +13,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # What servers install (requirements.txt) comes ready-made for each kind of machine and each Python, so nothing is ever
-  # compiled, and every package is under a license we've looked at (sanjuro/licenses.py). The tests check the development
-  # packages; this has the server's.
+  # What servers install (requirements.txt) comes ready-made for each kind of machine, so nothing is ever compiled, and
+  # every package is under a license we've looked at (sanjuro/licenses.py). The tests check the development packages;
+  # this has the server's.
   packages:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
-        python: ["3.12", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.13"
           cache: pip
           cache-dependency-path: requirements.txt
       - run: |
@@ -36,17 +35,13 @@ jobs:
       - run: python -m sanjuro.licenses
 
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        # The oldest Python the app supports, which the Docker image runs, and the next one.
-        python: ["3.12", "3.13"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          # The oldest Python the app supports, and the one the Docker image runs.
+          python-version: "3.13"
           cache: pip
           cache-dependency-path: |
             pyproject.toml

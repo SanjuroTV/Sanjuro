@@ -20,7 +20,7 @@ tested in part has passed here and failed there. Run what CI runs before every p
   `-n 0` after it runs everything in one process, for `-x` or `--pdb`.
 - **Read the skips** (`-rs`). CI installs FFmpeg, so a test skipped here for want of a tool still runs there. If
   one is skipped, install the tool, or say which tests went unrun when you report the push.
-- **CI runs Python 3.12 and 3.13.** 3.12 is the oldest the app supports. Don't use anything newer than 3.12 has.
+- **CI also runs Python 3.13**, the oldest the app supports. Don't use anything newer than 3.13 has.
 - **A failure stops the push**, even one that looks unrelated to the change. Fix it, or report it with its output
   and ask; never push around it, and don't skip, loosen or delete a test to get green.
 - When you report a push, say that the suite passed and how many tests ran.
