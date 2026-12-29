@@ -10,14 +10,11 @@ Image tracks (DVD, Blu-ray) can't become text and are left out.
 """
 
 import codecs
-import json
 import os
 import re
 import shutil
 import tempfile
 from pathlib import Path
-
-from flask import current_app
 
 from .probe import run_tool
 
@@ -26,16 +23,9 @@ TEXT_CODECS = {"mov_text", "subrip", "srt", "ass", "ssa", "webvtt", "text"}
 # Subtitle files beside a video that the scan imports.
 SIDECAR_EXTENSIONS = (".vtt", ".srt", ".ass", ".ssa")
 FOLDER = "subtitles"
-# The per-video folders this replaced. A start moves whatever is still there (`move_legacy`).
-SIDE = "side"
-AUTO = "auto"
-MARKER = ".extracted"
-NOTHING = "none"
-FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 # Larger than any subtitle file; something else with a subtitle's name.
 MAX_SIDECAR_BYTES = 10 * 1024 * 1024
 SIDECAR_TIMEOUT_S = 60
-EMBEDDED_NAME = re.compile(r"\d+\.vtt\Z")
 # Reading a whole large file (an MKV) can take a while; this is per file, once.
 EXTRACT_TIMEOUT_S = 15 * 60
 
@@ -494,98 +484,3 @@ def import_sidecars(data_dir, fingerprint, video_folder, found):
             except OSError as error:
                 errors.append((name, str(error)))
     return imported, errors
-
-
-def _probe_of(db, fingerprint):
-    """The probe of one file with this fingerprint: `WHERE fingerprint = ?` on `ix_media_files_fingerprint`."""
-    from sqlalchemy import select
-
-    from ..models import MediaFile
-
-    return db.scalars(select(MediaFile.probe).where(MediaFile.fingerprint == fingerprint).limit(1)).first()
-
-
-def _legacy_files(folder):
-    """`{relative path: (bytes, mtime_ns)}` for a per-video folder, skipping a generation still in progress."""
-    found = {}
-    for path in folder.rglob("*"):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(folder).as_posix()
-        parts = rel.split("/")
-        if any(part == ".partial" or (part.startswith(".") and part != MARKER) for part in parts):
-            continue
-        found[rel] = (path.read_bytes(), path.stat().st_mtime_ns)
-    return found
-
-
-def adopt(db, data_dir, fingerprint, files, probe=None):
-    """Turn one old per-video folder's files into flat names and rows. `files` is `{relative: (bytes, mtime_ns)}`."""
-    if probe is None:
-        probe = _probe_of(db, fingerprint)
-    streams = dict(text_tracks(probe))
-    reals = []
-    autos = {}
-    notes = {}
-    done = False
-    for rel, (data, mtime) in files.items():
-        if rel in (MARKER, NOTHING):
-            done = True
-            continue
-        parts = rel.split("/")
-        if len(parts) == 2 and parts[0] == SIDE and parts[1].endswith(".vtt") and not parts[1].startswith("."):
-            suffix = parts[1][: -len(".vtt")]
-            reals.append((language_of(suffix), data, suffix, mtime))
-        elif len(parts) == 1 and EMBEDDED_NAME.match(parts[0]):
-            done = True
-            number = int(parts[0][: -len(".vtt")])
-            reals.append((streams.get(number), data, str(number), None))
-        elif len(parts) == 2 and parts[0] == AUTO and parts[1].endswith(".vtt"):
-            autos[parts[1][: -len(".vtt")]] = data
-        elif len(parts) == 2 and parts[0] == AUTO and parts[1].endswith(".json"):
-            try:
-                notes[parts[1][: -len(".json")]] = json.loads(data)
-            except ValueError:
-                notes[parts[1][: -len(".json")]] = {}
-    for language, data, origin, mtime in reals:
-        text = data.decode("utf-8", "replace")
-        add_track(db, data_dir, fingerprint, language, text, generated=False, origin=origin, source_mtime_ns=mtime)
-    rows = _rows(db, fingerprint)
-    for language, data in autos.items():
-        note = notes.get(language) if isinstance(notes.get(language), dict) else {}
-        coming = type("Row", (), {"generated": True, "language": stored_language(language), "note": note})()
-        if any(_replaces(row.language, coming) for row in rows if not row.generated):
-            continue
-        add_track(
-            db, data_dir, fingerprint, language, data.decode("utf-8", "replace"), generated=True, note=note or None,
-        )
-    if done:
-        _mark_extracted(db, fingerprint)
-
-
-def move_legacy(data_dir=None):
-    """Move per-video folders into the flat directory, once. A later start finds none and does nothing."""
-    from sqlalchemy import inspect
-
-    from ..db import engine, write_transaction
-
-    data_dir = Path(data_dir or current_app.config["DATA_DIR"])
-    base = directory(data_dir)
-    if not base.is_dir():
-        return 0
-    try:
-        ready = inspect(engine()).has_table("subtitle_tracks")
-    except Exception:
-        return 0
-    if not ready:
-        return 0
-    moved = 0
-    for folder in sorted(path for path in base.iterdir() if path.is_dir() and FINGERPRINT.fullmatch(path.name)):
-        files = _legacy_files(folder)
-        with write_transaction() as db:
-            adopt(db, data_dir, folder.name, files)
-        shutil.rmtree(folder, ignore_errors=True)
-        moved += 1
-    return moved
-
-

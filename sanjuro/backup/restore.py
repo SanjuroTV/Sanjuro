@@ -15,7 +15,6 @@ database schema, each section's version, then each file's size and checksum.
 import hashlib
 import json
 import re
-import time
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -70,8 +69,6 @@ BATCH = 200
 FIELD_KEY = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
 FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 FLAT_NAME = re.compile(r"[0-9a-f]{64}\..+\.vtt\Z")
-SIDE_NAME = re.compile(r"[^/\\]{1,250}\.vtt\Z")
-AUTO_NAME = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)*\.(vtt|json)\Z")
 MAX_NOTES = 50
 BAD_ZIP = (zipfile.BadZipFile, pyzipper.BadZipFile)
 FILES = {
@@ -271,29 +268,12 @@ class Backup:
         return [entry for entry in found if 0 < len(entry[0]) <= 255]
 
     def subtitles(self):
-        """`[("flat", filename, zip entry)]` for the current layout, and `("legacy", fingerprint, relative path, zip
-        entry)` for a backup made from per-video folders. Anything else is left out."""
+        """`[(file name, zip entry)]`."""
         found = []
         for info in self.zip.infolist():
-            parts = info.filename.split("/")
-            if not parts or parts[0] != subtitles.FOLDER:
-                continue
-            if len(parts) == 2 and FLAT_NAME.match(parts[1]):
-                found.append(("flat", parts[1], info))
-                continue
-            if len(parts) not in (3, 4) or not FINGERPRINT.match(parts[1]):
-                continue
-            rest = parts[2:]
-            rel = "/".join(rest)
-            legacy = (
-                len(rest) == 1 and (subtitles.EMBEDDED_NAME.match(rest[0]) or rest[0] in (subtitles.MARKER, subtitles.NOTHING))
-            ) or (
-                len(rest) == 2 and rest[0] == subtitles.SIDE and SIDE_NAME.match(rest[1]) and not rest[1].startswith(".")
-            ) or (
-                len(rest) == 2 and rest[0] == subtitles.AUTO and AUTO_NAME.match(rest[1])
-            )
-            if legacy:
-                found.append(("legacy", parts[1], rel, info))
+            folder, _, name = info.filename.partition("/")
+            if folder == subtitles.FOLDER and FLAT_NAME.match(name):
+                found.append((name, info))
         return found
 
     def write_plain(self, path):
@@ -346,15 +326,13 @@ def overview(backup, db):
             entry["holds"] = "Nothing (the backup was made before this was included)"
         found.append(entry)
     records = backup.json("metadata").get("records") or []
-    prints = [
-        [f for f in r.get("fingerprints") or [r.get("fingerprint")] if isinstance(f, str)] for r in records if isinstance(r, dict)
-    ]
+    prints = [r.get("fingerprint") for r in records if isinstance(r, dict)]
     here = set()
-    flat = list(dict.fromkeys(f for fps in prints for f in fps))
+    flat = list(dict.fromkeys(f for f in prints if isinstance(f, str)))
     for start in range(0, len(flat), CHUNK):
         chunk = flat[start : start + CHUNK]
         here.update(db.scalars(select(MediaFile.fingerprint).where(MediaFile.fingerprint.in_(chunk))))
-    matched = sum(1 for fps in prints if any(f in here for f in fps))
+    matched = sum(1 for f in prints if isinstance(f, str) and f in here)
     absent = len(prints) - matched
     note = f"{matched:,} match files here"
     if absent:
@@ -522,28 +500,23 @@ RESTORED_FILES = "restored_files"
 def remember_file(record, video_id):
     """Say that a video here is for a record's file, so entries naming that file find it (`videos_of_entries`)."""
     files = current_app.extensions.setdefault(RESTORED_FILES, {})
-    for fingerprint in record.fingerprints:
-        files.setdefault((fingerprint, record.path), []).append(video_id)
+    files.setdefault((record.fingerprint, record.path), []).append(video_id)
 
 
 def videos_of_entries(db, entries):
     """For each entry naming a file (`export.file_entry`), the ids of the videos here it's about, in order: the
-    record's with its fingerprint and path, or, when it has no path (an earlier backup), every video with its
+    record's with its fingerprint and path, or, when the backup has no such record, every video with its
     fingerprint, visible ones first. The `media_files.fingerprint` index, in chunks."""
     files = current_app.extensions.get(RESTORED_FILES, {})
     wanted = []
     for entry in entries:
-        prints = entry.get("fingerprints") if isinstance(entry.get("fingerprints"), list) else [entry.get("fingerprint")]
-        wanted.append(([f for f in prints if isinstance(f, str) and len(f) <= 64], entry.get("path")))
-    loose = videos_by_fingerprint(db, [f for prints, path in wanted for f in prints if not path or (f, path) not in files])
-    found = []
-    for prints, path in wanted:
-        ids = []
-        for fingerprint in prints:
-            known = files.get((fingerprint, path)) if path else None
-            ids += known or [i for i, _visible in sorted(loose.get(fingerprint, ()), key=lambda c: (not c[1], c[0]))]
-        found.append(list(dict.fromkeys(ids)))
-    return found
+        fingerprint, path = entry.get("fingerprint"), entry.get("path")
+        readable = isinstance(fingerprint, str) and len(fingerprint) <= 64
+        wanted.append((fingerprint if readable else None, path if isinstance(path, str) else None))
+    loose = videos_by_fingerprint(db, [f for f, path in wanted if (f, path) not in files])
+    return [
+        files.get((f, path)) or [i for i, _visible in sorted(loose.get(f, ()), key=lambda c: (not c[1], c[0]))] for f, path in wanted
+    ]
 
 
 # Sections, in the order `replace.py` loads them. Each runs in the staging library's app context.
@@ -668,7 +641,6 @@ def restore_metadata(backup, ctx):
     plan = plan_records(records, fields)
     ctx.records = plan.created
     outcome.chip("ok", len(plan.created), "records")
-    outcome.chip("", plan.duplicates, "duplicates of a shown record, left out")
     outcome.chip("skip", len(plan.invalid), "couldn’t be read")
     outcome.chip("ok", new_fields, "fields")
     outcome.chip("ok", genre_count, "genres")
@@ -723,25 +695,9 @@ def _restore_genres(data):
     return len(names)
 
 
-def _zip_mtime_ns(info):
-    """A zip entry's time, in nanoseconds. Zip times have a resolution of two seconds."""
-    return int(time.mktime(info.date_time + (0, 0, -1)) * 1_000_000_000)
-
-
 def restore_subtitles(backup, ctx):
-    """The subtitle files and the catalog. A version-1 backup (per-video folders) is converted as it's read.
-
-    Runs after this server's files are attached, so a stream's language can be read from the file's probe.
-    """
+    """The subtitle files, and the rows in `subtitles/catalog.json`."""
     outcome = Outcome("subtitles")
-    version = (backup.manifest.get("sections") or {}).get("subtitles", {}).get("version", 1)
-    tracks = _restore_flat(backup, ctx) if isinstance(version, int) and version >= 2 else _restore_legacy(backup, ctx)
-    outcome.chip("ok", tracks, "tracks")
-    return outcome
-
-
-def _restore_flat(backup, ctx):
-    """Version 2: the flat files, and the rows in `subtitles/catalog.json`."""
     try:
         catalog = json.loads(backup.zip.read(f"{subtitles.FOLDER}/catalog.json"))
     except (KeyError, ValueError):
@@ -767,27 +723,11 @@ def _restore_flat(backup, ctx):
             if isinstance(fingerprint, str) and FINGERPRINT.match(fingerprint):
                 db.add(SubtitleExtracted(fingerprint=fingerprint))
     folder = ctx.data_dir / subtitles.FOLDER
-    for kind, name, info in backup.subtitles():
-        if kind != "flat":
-            continue
+    for name, info in backup.subtitles():
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(backup.zip.read(info))
-    return written
-
-
-def _restore_legacy(backup, ctx):
-    """Version 1: per-video folders, converted to the flat names and rows."""
-    grouped = {}
-    for kind, fingerprint, rel, info in backup.subtitles():
-        if kind != "legacy":
-            continue
-        grouped.setdefault(fingerprint, {})[rel] = (backup.zip.read(info), _zip_mtime_ns(info))
-    written = 0
-    with write_transaction() as db:
-        for fingerprint, files in grouped.items():
-            subtitles.adopt(db, ctx.data_dir, fingerprint, files)
-            written += sum(1 for rel in files if rel.endswith(".vtt"))
-    return written
+    outcome.chip("ok", written, "tracks")
+    return outcome
 
 
 def restore_import_rules(backup, ctx):
@@ -879,15 +819,12 @@ def _restore_collections(backup, ctx, name):
                     elif ("series", series.id) not in items:
                         items.append(("series", series.id))
             visibility = entry.get("visibility") if entry.get("visibility") in ("private", "public") else "private"
-            # Older backups pinned library collections to Home with `on_home`, and some marked them `hidden`.
-            wanted = entry.get("places") if isinstance(entry.get("places"), list) else (["home"] if entry.get("on_home") else [])
-            wanted = [] if personal or entry.get("hidden") else [page for page in pages.PAGES if page in wanted]
+            places = entry.get("places") if isinstance(entry.get("places"), list) else []
+            wanted = [] if personal else [page for page in pages.PAGES if page in places]
             if smart is not None:
                 wanted = [page for page in wanted if page in pages.SMART_PAGES]
             if not personal:
-                # A library collection's own visibility; before it had one, it was visible while on a page.
-                shown = entry["visible"] if isinstance(entry.get("visible"), bool) else bool(wanted)
-                visibility = "public" if shown else "private"
+                visibility = "public" if entry.get("visible") is True else "private"
             now = utcnow()
             collection = Collection(
                 id=public_ids.new_id(db, "collection"),

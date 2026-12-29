@@ -380,40 +380,6 @@ def test_backup_carries_placement_and_genre_rows(site, make_app, tmp_path):
     assert again["library_collections"]["chips"] == restored["library_collections"]["chips"]
 
 
-def test_old_shelves_pin_to_home(site, make_app, tmp_path):
-    """Shelves written before page rows have `on_home`; restoring makes that a Home row."""
-    from .test_backup import edit_backup
-
-    with site.app_context(), write_transaction() as db:
-        library_collection(db, "Old pin", ("video", site.films["Ran"]))
-        library_collection(db, "Old loose", ("video", site.films["Ran"]))
-
-    def old_style(name, data):
-        if name == "pages.json":
-            return None
-        if name == "library_collections.json":
-            for entry in data:
-                entry.pop("places", None)
-                entry.pop("hidden", None)
-                entry.pop("visible", None)  # nor visibility of their own: visible while on a page
-                entry["visibility"] = "private"
-                if entry["title"] == "Old pin":
-                    entry.update(on_home=True, home_position=0)
-        return data
-
-    old = edit_backup(make_backup(site, tmp_path), tmp_path / "old.zip", old_style)
-    other = make_app()
-    signup(other.test_client(), "alice")
-    with other.app_context(), write_transaction() as db:
-        add_video(db, "Ran.mp4", "Ran")
-    restore(other, old)
-    with other.app_context():
-        db = get_db()
-        pin = db.scalar(select(Collection).where(Collection.title == "Old pin"))
-        assert pages.placements(db, [pin.id])[pin.id] == {"home"} and pin.visibility == "public"
-        assert db.scalar(select(Collection.visibility).where(Collection.title == "Old loose")) == "private"
-
-
 def test_a_rows_edit_link_opens_the_editor(site):
     with site.app_context(), write_transaction() as db:
         picks = library_collection(db, "Picks", ("video", site.films["Ran"]))
