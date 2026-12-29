@@ -88,7 +88,8 @@ def test_not_by_itself_when_thats_turned_off(web):
     assert web.alice.post("/admin/plugins/browse/automatic", data={}, headers={"X-Autosave": "1"}).json == {"errors": {}, "fields": {}}
     found = page(web)
     assert web.asked == [] and "hasn’t asked for the list" in found and "second" in names(found)
-    assert "The list is up to date." in web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
+    checked = web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
+    assert "Checked for updates." in checked and 'aria-current="page">Browse' in checked
     assert "parcel" in names(page(web))
     web.alice.post("/admin/plugins/browse/automatic", data={"automatic": "1"})
     with web.app.app_context():
@@ -101,6 +102,31 @@ def test_without_the_list_it_says_so(web):
     assert "The list of plugins couldn’t be reached" in found and "Try again" in found
     page(web)
     assert len(web.asked) == 1  # not again at each visit
+
+
+def test_both_tabs_say_how_things_stand_and_can_check(web):
+    installed = "/admin/plugins"
+    first = page(web, installed)
+    assert "Not checked for updates yet" in first and "Check now" in first and "Everything is up to date" not in first
+    checked = web.alice.post("/admin/plugins/browse/check", data={"back": "installed"}, follow_redirects=True).get_data(as_text=True)
+    assert 'aria-current="page">Installed' in checked and "Everything is up to date" in checked and "Last checked: " in checked
+    assert "Everything is up to date" in page(web) and "Check now" in page(web)
+    web.fails = OSError("no route")
+    web.alice.post("/admin/plugins/browse/check")
+    for text in (page(web), page(web, installed)):
+        assert "Couldn’t check for updates" in text and "couldn’t be reached" in text and "Try again" in text and "Last checked: " in text
+        assert "Everything is up to date" not in text
+
+
+def test_checking_by_itself_is_set_on_either_tab(web):
+    for address, back in (("/admin/plugins", "installed"), ("/admin/plugins/browse", "browse")):
+        text = page(web, address)
+        assert "Check for updates automatically" in text and f'name="back" value="{back}"' in text
+        assert 'name="automatic" value="1" checked' in text
+        done = web.alice.post("/admin/plugins/browse/automatic", data={"back": back, "automatic": "1"})
+        assert done.headers["Location"].endswith(address)
+    web.alice.post("/admin/plugins/browse/automatic", data={"back": "installed"})
+    assert 'name="automatic" value="1" checked' not in page(web, "/admin/plugins")
 
 
 def test_searching_and_pages(web):

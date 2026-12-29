@@ -1,19 +1,20 @@
-{#- Library → Plugins → Manage, the Installed tab (Browse: browse_plugins.html). Installed plugins in one panel, a row
-    each, divided by lines; above them, one that's being installed. A row: the switch, the name and its lines, then
+{#- Library → Plugins → Manage, the Installed tab (Browse: browse_plugins.html). First one that's being installed; then a
+    panel that says how things stand with updates, with the plugins that have one; then the others. A row each, divided by
+    lines: the switch, the name and its lines, then
     Settings, Uninstall… (or Review…, or Download again… and Uninstall… when its code is gone) and the chevron that opens its details, all 44 px. The details open by animating their height (`data-disclosure`,
     site.js); without script the chevron opens the page with `?about=<name>`.
     Desktops and tablets: as above. Phones (760 px and below): a row keeps the switch, the name, its status and the
     chevron; the description and the actions move into its details, as buttons with words. The dialogs are sheets
     from the bottom on phones (`.form-dialog`). -#}
 {% extends "layout.html" %}
-{% from "_macros.html" import csrf, page_head, page_tabs %}
-{% from "_plugins.html" import install_dialog, kind_icon, uninstall_dialog, update_all_dialog, update_dialog %}
+{% from "_macros.html" import csrf, page_head %}
+{% from "_plugins.html" import automatic_panel, install_dialog, kind_icon, plugin_tabs, uninstall_dialog, update_all_dialog, update_badge, update_dialog, updates_head %}
 
 {% block title %}Plugins{% endblock %}
 
 {% block styles %}
   {{ super() }}
-  {% if run and run.at in ('download', 'install', 'load') %}<meta http-equiv="refresh" content="2">{% endif %}
+  {% if (run and run.at in ('download', 'install', 'load')) or list.asking %}<meta http-equiv="refresh" content="2">{% endif %}
 {% endblock %}
 
 {% macro gear() -%}
@@ -48,7 +49,7 @@
         <span class="pl-toggle" aria-hidden="true"></span>
       {% endif %}
       <div class="pl-text">
-        <h3 id="pl-{{ p.name }}">{% if on and p.home_url %}<a href="{{ p.home_url }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}</h3>
+        <h3 id="pl-{{ p.name }}">{% if on and p.home_url %}<a href="{{ p.home_url }}">{{ p.label }}</a>{% else %}{{ p.label }}{% endif %}{% if p.newer %} {{ update_badge() }}{% endif %}</h3>
         {% if p.description %}<p class="pl-desc">{{ p.description }}</p>{% endif %}
           <p class="pl-status">
             {%- if again %}<span class="pl-warn">Off: a new version needs more than was approved.</span>
@@ -58,10 +59,10 @@
             {%- if p.problem %} · <span class="pl-warn">{{ p.problem.what | capitalize }} {{ p.problem.at | local('when') }}{% if p.problem.detail %}: {{ p.problem.detail }}{% endif %}</span>{% endif -%}
             {%- for s in p.stuck %} · <span class="pl-warn"><b>{{ s.label }}</b> may be stuck: no progress since {{ s.since | local('when') }}. Restarting the server starts it again.</span>{% endfor -%}
           </p>
-        {% if p.newer %}<p class="pl-new">{{ p.newer.version }} is available</p>{% endif %}
+        {% if p.newer %}<p class="pl-new">{{ p.newer.before }} <span aria-hidden="true">→</span><span class="sr-only">to</span> <b>{{ p.newer.version }}</b>{% if p.newer.more %} · <b>Needs new permissions</b>{% endif %}</p>{% endif %}
         {% for text in p.notices %}<p class="pl-notice">{{ text }}</p>{% endfor %}
       </div>
-      {% if p.newer %}<a class="md-btn pl-update" href="{{ url_for('admin.plugins_page', update=p.name) }}" data-open-dialog="update-{{ p.name }}" aria-label="Update {{ p.label }} to {{ p.newer.version }}…">Update…</a>{% endif %}
+      {% if p.newer %}<a class="md-btn primary pl-update" href="{{ url_for('admin.plugins_page', update=p.name) }}" data-open-dialog="update-{{ p.name }}" aria-label="Update {{ p.label }} to {{ p.newer.version }}…">Update…</a>{% endif %}
       <div class="pl-icons">
         {% if not p.has_settings %}
           <span class="pl-gap" aria-hidden="true"></span>
@@ -148,23 +149,29 @@
 {% block main %}
   <main class="library adm pl">
     {{ page_head("Plugins", "Features that run beside the library. Turning one off hides its pages and stops its work; what it found stays until it’s uninstalled.") }}
-    {{ page_tabs([(url_for('admin.plugins_page'), 'Installed', true), (url_for('admin.browse_plugins'), 'Browse', false)], 'Plugins') }}
+    {{ plugin_tabs('installed', updates) }}
 
     {% if run %}{{ run_panel(run) }}{% endif %}
 
     {% set together = updates | rejectattr('more') | list %}
-    {% if together | length > 1 %}
-      <section class="adm-panel pl-updates" aria-labelledby="pl-updates-h">
-        <h2 id="pl-updates-h">{{ updates | length }} updates are available</h2>
-        <a class="md-btn" href="{{ url_for('admin.plugins_page', update='all') }}" data-open-dialog="update-all">{{ 'Update all…' if together | length == updates | length else 'Update ' ~ together | length ~ '…' }}</a>
-      </section>
-    {% endif %}
+    {% set newer, rest = installed | selectattr('newer') | list, installed | rejectattr('newer') | list %}
+    <section class="adm-panel pl-panel" aria-labelledby="pl-updates-h">
+      {% call updates_head(list, updates, 'installed') %}
+        {% if together | length > 1 %}<a class="md-btn primary" href="{{ url_for('admin.plugins_page', update='all') }}" data-open-dialog="update-all">{{ 'Update all…' if together | length == updates | length else 'Update ' ~ together | length ~ '…' }}</a>{% endif %}
+      {% endcall %}
+      {% if newer %}
+        <ul class="pl-list pl-newer">
+          {% for p in newer %}{{ row(p, about == p.name) }}{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
 
-    {% if installed %}
+    {% if rest %}
+      {#- One that can't run isn't called up to date. #}
+      <h2 id="pl-installed-h" class="{{ 'pl-rest' if newer else 'sr-only' }}">{{ 'Installed' if not newer else 'Other plugins' if rest | rejectattr('state', 'in', ('enabled', 'disabled')) | list else 'Up to date' }}</h2>
       <section class="adm-panel pl-panel" aria-labelledby="pl-installed-h">
-        <h2 id="pl-installed-h" class="sr-only">Installed</h2>
         <ul class="pl-list">
-          {% for p in installed %}{{ row(p, about == p.name) }}{% endfor %}
+          {% for p in rest %}{{ row(p, about == p.name) }}{% endfor %}
         </ul>
       </section>
     {% endif %}
@@ -176,6 +183,8 @@
         <a class="md-btn primary" href="{{ url_for('admin.browse_plugins') }}">Browse plugins</a>
       </section>
     {% endif %}
+
+    {{ automatic_panel(automatic, 'installed') }}
 
     <form method="post" action="{{ url_for('admin.plugins_schedule') }}" class="adm-panel pl-schedule" id="schedule" aria-labelledby="schedule-h" data-autosave>
       {{ csrf() }}

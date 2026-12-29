@@ -41,7 +41,23 @@ def _listed(plugin):
     )  # fmt: skip
 
 
-def _every(copy):
+def directory_shown():
+    """What both tabs say of the list: when it was last had (`checked`, None before there's one), whether this process is
+    asking for the first one now, and what was wrong the last time."""
+    copy = directory.copy()
+    return {
+        "checked": copy.checked if copy is not None else None,
+        "asking": copy is None and directory.asking(),
+        "problem": directory.problem(),
+    }
+
+
+def _back():
+    """The tab a form was on."""
+    return url_for("admin.plugins_page" if request.form.get("back") == "installed" else "admin.browse_plugins")
+
+
+def _every(copy, updates):
     """Every plugin there is, by label, each with where it stands: `can` be installed, is `installed` (and has a `newer` version), or
     neither (`why`)."""
     root, found = current_app.config["PLUGIN_CODE"], {}
@@ -51,7 +67,7 @@ def _every(copy):
         # Not one just uninstalled, whose code this process still has until it's replaced; the list may have it.
         if not registry.installed_here(name) or (packages.current(root, name) and name not in found):
             found[name] = _here(name, plugin)
-    waiting = {u.name for u in fetching.updates()}
+    waiting = {u.name for u in updates}
     for name, p in found.items():
         p.newer = name in waiting
         p.again = state.status(name) == state.MISSING
@@ -65,8 +81,8 @@ def _every(copy):
 def browse_plugins():
     db = get_db()
     directory.ask_if_old(db)
-    copy = directory.copy()
-    every = _every(copy)
+    updates = fetching.updates()
+    every = _every(directory.copy(), updates)
     words = " ".join(request.args.get("q", "").split())[:100]
     found = directory.search(every, words)
     pages = max(1, -(-len(found) // PER_PAGE))
@@ -83,9 +99,8 @@ def browse_plugins():
         words=words,
         install=request.args.get("install"),
         installing={i["name"]: "Updating…" if i["before"] else "Installing…" for i in items},
-        copy=copy,
-        asking=copy is None and directory.asking(),
-        problem=directory.problem(),
+        updates=updates,
+        list=directory_shown(),
         automatic=directory.automatic(db),
     )
 
@@ -107,8 +122,8 @@ def check_directory():
     """Ask for the list now: someone pressed the button, so this waits for the answer."""
     get_db().rollback()
     if not directory.refresh():  # else the page says why
-        flash("The list is up to date.")
-    return redirect(url_for("admin.browse_plugins"))
+        flash("Checked for updates.")
+    return redirect(_back())
 
 
 @admin_bp.post("/admin/plugins/browse/automatic")
@@ -117,4 +132,4 @@ def directory_automatic():
     get_db().rollback()
     with write_transaction() as db:
         directory.set_automatic(db, request.form.get("automatic") == "1")
-    return saved(url_for("admin.browse_plugins"))
+    return saved(_back())

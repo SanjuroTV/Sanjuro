@@ -183,8 +183,8 @@ welcome cards' look.
 
 **Plugins** gets two tabs (`page_tabs`): **Installed** and **Browse**. Mockups come before building.
 
-- **Installed** (Manage today) lists only what's installed. "Not installed" goes. A row with a newer version says so
-  ("1.3.0 is available") with **Update…**, whose dialog has the release notes and any new access. **Update all** covers
+- **Installed** (Manage today) lists only what's installed. "Not installed" goes. A row with a newer version comes
+  first and says so ("1.2.0 → 1.3.0") with **Update…**, whose dialog has the release notes and any new access. **Update all** covers
   those that need no new approval. **Background tasks** stays here. With nothing installed, it says so and leads to
   **Browse**.
 - **Browse** (`/admin/plugins/browse`) lists the directory: a search box, then 24 to a page with **Previous** and **Next**,
