@@ -34,6 +34,28 @@ What it costs: a server's first start needs the internet, and an image's tag doe
 offline. Code that Sanjuro's own processes could change adds little risk: plugins' code is already downloaded into the data
 folder and run. The launcher isn't in the data folder, so it can't be changed from there.
 
+## Two repositories
+
+The launcher and the published image end up in a repository of their own, `launcher`. They change for other reasons than
+Sanjuro does, have numbers of their own, and computers without Docker need the launcher too.
+
+| Repository | What's in it |
+|---|---|
+| `Sanjuro` | The app and its releases, `bin/deploy`, and a short Dockerfile for a build of one's own: the published image with the checkout's code and packages added |
+| `launcher` | The launcher and its tests, the published image and its workflow, and the `compose.yaml` people use |
+
+**They're built together first.** Steps 3 to 5 change both sides at once, so until step 6 the launcher is in this repository, in
+a folder of its own, `launcher/`. It imports nothing of Sanjuro's and Sanjuro imports nothing of it, and a test checks that. It moves out
+before the first image is published, so nobody has to follow it from one place to another.
+
+**After that, a change to how they work together** goes into the launcher first, with a new launcher version, and an image with
+it. Then a Sanjuro release may ask for that version. A launcher keeps running the versions of Sanjuro that ask for an older one.
+
+**Each tests its own side,** when it changes. The launcher's tests use a small stand-in app that can be told to fail at any step,
+and one run installs the newest real release. Sanjuro's check that it answers what the launcher asks of a version.
+
+The launcher's repository carries the same rules on privacy and commit messages as the plugins' do.
+
 ## A release
 
 The version is `pyproject.toml`'s. A pull request raises it, and pushing the tag `vX.Y.Z` runs a **Release** workflow, which
@@ -72,7 +94,7 @@ higher number.
 - **`1.1`, `1.2`:** Debian's, Python's and FFmpeg's fixes, or a change to the launcher.
 - **`2`:** a new Python. `compose.yaml` names `1`, so nobody gets a new Python by surprise. Release notes say when to move.
 
-A workflow of its own builds it when a tag such as `image-1.1` is pushed. It's rebuilt by hand for security fixes: updating
+The `launcher` repository's workflow builds it when a tag such as `v1.1` is pushed there. It's rebuilt by hand for security fixes: updating
 Sanjuro doesn't bring those. **Updates** says how old the image is, and suggests pulling a new one after six months.
 
 **A new Python needs the packages again.** They're kept for each Python, so after a move to image `2` the launcher downloads
@@ -81,7 +103,7 @@ to image `1`, update Sanjuro, and then move.
 
 ## The launcher
 
-It's `docker/supervise.py` grown up: it still starts the web server and background work, starts background work again when it
+It's `docker/supervise.py` grown up, in Python too: it still starts the web server and background work, starts background work again when it
 ends, and stops both with the container. It now also installs versions, chooses which one runs, runs its migrations, and goes
 back when one fails. A fault in it takes a new image to fix, so it stays small, uses only Python's standard library and pip, and
 knows as little of Sanjuro as it can:
@@ -119,7 +141,7 @@ kept, and older ones are deleted.
 ### Which one runs
 
 1. **A build of one's own,** when the image has Sanjuro's code in it. `bin/deploy` and `docker compose build` make such images,
-   from the published one's recipe with the checkout's code and packages added. What someone deploys by hand always runs.
+   from the published one, with the checkout's code and packages added. What someone deploys by hand always runs.
 2. **Otherwise the one `state.json` names.**
 3. **Otherwise it's a new server:** the newest release is installed. `SANJURO_VERSION=0.3.0` asks for another one, and only
    counts here.
@@ -176,24 +198,27 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
    only, with hashes
 2. tries it in a process of its own, on an empty data folder made for it: it runs its migrations there and loads. It never sees
    this server's data
-3. writes in `state.json` that it's to be tried
+3. writes in `state.json` that it's to be tried, and that the database hasn't been copied yet
 4. stops both processes, then copies the database. SQLite keeps the latest changes in a log beside it (`sanjuro.db-wal`), so the
-   log is merged into the database first; if that can't be done, the update stops here
+   log is merged into the database first; if that can't be done, the update stops here. The copy is made under another name,
+   checked, written out to the disk and renamed, and only then does `state.json` say that it's there
 5. runs the new version's migrations, Sanjuro's and then each installed plugin's, as every start does, and starts it
 6. **confirms** it when the web server answers and has stayed up for 30 seconds, and so has background work where it has a process
    of its own.
 
 **If 1, 2 or 3 fails**, nothing has changed, and Sanjuro was up all along.
 
-**If 4, 5 or 6 fails**, the launcher starts the old version again. If the new one's migrations had begun, it first puts the
-database's copy back, and deletes `sanjuro.db-wal` and `sanjuro.db-shm`, or SQLite would add the new version's changes to it.
+**If 4, 5 or 6 fails**, the launcher starts the old version again. If `state.json` says that this update's copy is there, it first
+puts it back, and deletes `sanjuro.db-wal` and `sanjuro.db-shm`, or SQLite would add the new version's changes to it.
 
 Either way **Updates** says that it failed and why. The version isn't offered again by itself, but an admin can retry it.
 
 **A plugin whose migrations fail** doesn't undo the update. It's turned off and says why, as at any start today.
 
 **If the power goes out**, the next start reads `state.json`. A version that was being tried and never confirmed is undone in
-the same way.
+the same way. No migration runs before `state.json` says that this update's copy is there, so without that the database is as
+it was, and stays. The copy from the update before is never put back by itself. Going back can be interrupted too: it starts over
+at the next start, from the same copy.
 
 What people and apps get meanwhile:
 
@@ -229,8 +254,9 @@ stays until the next update, for going back by hand, and `AGENTS.md` will say ho
   becomes a small script that finds the version first. On a server that has none yet, it says to start it first.
 - **`SANJURO_MEDIA_DIR`** says where the videos are. Today it's the `media` folder beside the code, and a version's code is now
   somewhere else. The image sets it to `/app/media`, so nobody has to change anything. `bin/dev` keeps `media` in the checkout.
-- **The README's way to run Sanjuro** becomes a `compose.yaml` with the published image, and no checkout. It says that pulling an
-  image doesn't update Sanjuro. `bin/deploy` works as it does now.
+- **The README's way to run Sanjuro** becomes the `launcher` repository's `compose.yaml`, with the published image and no checkout.
+  It says that pulling an image doesn't update Sanjuro.
+- **`bin/deploy` works as it does now,** but the host downloads the published image the first time, as it does Python's today.
 
 ## Without Docker
 
@@ -263,14 +289,15 @@ Each step is a pull request.
 
 - [ ] **1. Locked packages** and Python 3.13 in the tests.
 - [ ] **2. `SANJURO_MEDIA_DIR`.**
-- [ ] **3. The launcher runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
+- [ ] **3. The launcher, in `launcher/`, runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
       it's started. For a server that's deployed by hand, nothing changes.
 - [ ] **4. Installing:** the **Release** workflow and `release.json`, a new server's first start, and the launcher's page after
       its mockup.
 - [ ] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
       internet, a database from a newer version, a request for a version that isn't the newest, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
-- [ ] **6. The image and the first release, 0.2.0:** the image's workflow, `compose.yaml` and the README. From then on servers can
+- [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests. Then the
+      image's workflow and `compose.yaml` there, and the short Dockerfile and the README here. From then on servers can
       update with the command.
 - [ ] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
       during an update.
@@ -282,6 +309,7 @@ Steps 4 and 5 are tried with releases from a folder, before anything is publishe
 ## Decided on 2026-12-29
 
 - **The image doesn't have Sanjuro in it.** The launcher installs it, so there's one way in for the first version and for updates.
+- **The launcher and the image get a repository of their own,** at the start of step 6.
 - **Servers look for new versions by themselves,** once a day, with a switch to turn it off. It's the first outside request a
   running server makes without anyone asking: the plugin list is only asked for daily once a plugin is installed.
 - **The first release is 0.2.0,** so it can't be mistaken for today's 0.1.0. 1.0.0 waits until updating has been through a few
