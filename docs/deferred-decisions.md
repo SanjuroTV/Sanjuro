@@ -83,3 +83,30 @@ Keep the pause for what reads whole videos (Seek previews, Intros & credits). Le
 1. **Does it slow playback?** Time 2 MB reads of a video, on a server whose videos are on spinning disks, with each
    task running and without.
 2. **Where it's said:** a queue's own setting in its manifest, or one choice in Background tasks.
+
+## Turn problem plugins off by themselves
+
+**Raised:** 2026-12-28.
+
+### Today
+
+A plugin that can't be loaded, needs another plugin API, or whose migrations fail is off, and Manage says why. A version
+the plugin directory blocks is turned off once the server's copy of the list says so. When a plugin's part of a page fails,
+the page goes on without it, and the failure is logged and shown on Manage. Otherwise a plugin stays on until an admin
+turns it off there or with `flask plugins disable NAME`. Its data stays each time.
+
+### Proposed
+
+1. **Repeated errors:** a plugin that keeps failing is turned off. Admins are told why, and can turn it on again.
+2. **Slowness:** each plugin's part of a page is timed, and one that's slow again and again is treated the same way. This
+   doesn't rescue a page that's completely stuck: that part never returns to be timed.
+3. **Safe mode:** a setting starts Sanjuro without any plugins, for one that crashes or hangs it as it starts. After a few
+   starts that fail, Sanjuro uses it by itself.
+
+The first and the third come first. What admins see needs mockups.
+
+### To decide
+
+1. **How many failures, in how long,** and whether background work counts the same as pages.
+2. **How slow is too slow,** on a small server as well as a fast one.
+3. **Leaving safe mode:** whether an admin does it, or Sanjuro tries the plugins again, perhaps one at a time.
