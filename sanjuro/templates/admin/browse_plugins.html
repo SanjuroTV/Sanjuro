@@ -1,46 +1,47 @@
 {#- Library → Plugins → Manage, the Browse tab: the plugins that can be installed, one panel with a row each: the name,
-    what it does, who publishes it and its version, then Install…, Installed or why it can't be. Search and page are in the
+    what it does, who publishes it and its version, then Install…, Installed or why it can't be. One with a newer version
+    has a badge; it's updated on Installed. Above them, how things stand with updates. Search and page are in the
     address, so both work without script; Install… opens a dialog, or the page with `?install=<name>`.
     Desktops and tablets: the button is at the row's end. Phones (760 px and below): it's under the text, full width, and
     the dialogs are sheets. Every target is 44 px. -#}
 {% extends "layout.html" %}
-{% from "_macros.html" import csrf, page_head, page_tabs %}
-{% from "_plugins.html" import by_line, install_dialog %}
+{% from "_macros.html" import page_head %}
+{% from "_plugins.html" import automatic_panel, by_line, check_button, install_dialog, plugin_tabs, update_badge, updates_head %}
 
 {% block title %}Browse plugins{% endblock %}
 
 {% block styles %}
   {{ super() }}
-  {% if asking %}<meta http-equiv="refresh" content="2">{% endif %}
+  {% if list.asking %}<meta http-equiv="refresh" content="2">{% endif %}
 {% endblock %}
-
-{% macro check_button(label, primary=false) -%}
-  <form method="post" action="{{ url_for('admin.check_directory') }}">{{ csrf() }}<button type="submit" class="md-btn{% if primary %} primary{% endif %}">{{ label }}</button></form>
-{%- endmacro %}
 
 {% block main %}
   <main class="library adm pl pb">
     {{ page_head("Plugins", "Add features to Sanjuro. Each says what it uses before it’s installed.") }}
-    {{ page_tabs([(url_for('admin.plugins_page'), 'Installed', false), (url_for('admin.browse_plugins'), 'Browse', true)], 'Plugins') }}
+    {{ plugin_tabs('browse', updates) }}
 
-    {% if not copy %}
+    {% if not list.checked %}
       <section class="adm-panel pb-none" aria-labelledby="pb-none-h" aria-live="polite">
-        {% if asking %}
+        {% if list.asking %}
           <h2 id="pb-none-h">Getting the list of plugins…</h2>
           <p class="adm-sub">This takes a few seconds.</p>
-        {% elif problem %}
-          <h2 id="pb-none-h">{{ problem | trim('.') }}</h2>
+        {% elif list.problem %}
+          <h2 id="pb-none-h">{{ list.problem | trim('.') }}</h2>
           <p class="adm-sub">Check that this server can reach the internet. What’s installed keeps working.</p>
-          {{ check_button('Try again', true) }}
+          {{ check_button('Try again', 'browse', true) }}
         {% else %}
           <h2 id="pb-none-h">This server hasn’t asked for the list of plugins yet</h2>
           <p class="adm-sub">Nothing about your server is sent.</p>
-          {{ check_button('Get the list', true) }}
+          {{ check_button('Get the list', 'browse', true) }}
         {% endif %}
+      </section>
+    {% else %}
+      <section class="adm-panel pl-panel" aria-labelledby="pl-updates-h">
+        {{ updates_head(list, updates, 'browse') }}
       </section>
     {% endif %}
 
-    {% if copy or plugins or words %}
+    {% if list.checked or plugins or words %}
       <form method="get" class="pb-search" role="search">
         <label class="md-search"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" name="q" value="{{ words }}" placeholder="Search plugins" aria-label="Search plugins"></label>
         <span class="pb-count" role="status">{{ total }} plugin{{ '' if total == 1 else 's' }}</span>
@@ -53,13 +54,12 @@
           {% for p in plugins %}
             <li class="pb-row" id="plugin-{{ p.name }}">
               <div class="pb-text">
-                <h2>{{ p.label }}</h2>
+                <h2>{{ p.label }}{% if p.newer %} {{ update_badge('Update available') }}{% endif %}</h2>
                 <p>{{ p.description }}</p>
                 {{ by_line(p) }}
                 {% for text in p.notices %}<p class="pl-notice">{{ text }}</p>{% endfor %}
               </div>
               {% if p.name in installing %}<span class="pb-state">{{ installing[p.name] }}</span>
-              {% elif p.newer %}<a class="md-btn" href="{{ url_for('admin.plugins_page', update=p.name) }}" aria-label="Update {{ p.label }}…">Update…</a>
               {% elif p.installed %}<a class="pb-state" href="{{ url_for('admin.plugins_page', about=p.name) }}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Installed</a>
               {% elif p.can %}<a class="md-btn" href="{{ url_for('admin.browse_plugins', q=words or none, page=page if page > 1 else none, install=p.name) }}" data-open-dialog="install-{{ p.name }}" aria-label="{{ 'Download ' ~ p.label ~ ' again…' if p.again else 'Install ' ~ p.label ~ '…' }}">{{ 'Download again…' if p.again else 'Install…' }}</a>
               {% else %}<span class="pb-state">{{ p.why }}</span>{% endif %}
@@ -79,27 +79,11 @@
         <h2>No plugin matches “{{ words }}”</h2>
         <p class="adm-sub"><a href="{{ url_for('admin.browse_plugins') }}">Show all of them</a></p>
       </section>
-    {% elif copy %}
+    {% elif list.checked %}
       <section class="adm-panel pb-none"><h2>The list is empty</h2></section>
     {% endif %}
 
-    <section class="adm-panel pb-list" aria-labelledby="pb-auto-h">
-      <form method="post" action="{{ url_for('admin.directory_automatic') }}" class="cap-switch-row" data-autosave>
-        {{ csrf() }}
-        <div>
-          <h2 id="pb-auto-h">Check for updates automatically</h2>
-          <p class="adm-sub" id="pb-auto-d">Sanjuro will notify you when updates for your installed plugins are available. You will be prompted to update, and nothing about your server is sent.</p>
-          <noscript><button type="submit" class="md-btn">Save</button></noscript>
-        </div>
-        <input type="checkbox" class="cap-switch" role="switch" name="automatic" value="1"{% if automatic %} checked{% endif %} aria-labelledby="pb-auto-h" aria-describedby="pb-auto-d">
-      </form>
-      {% if copy %}
-        <div class="pb-from">
-          <p class="adm-sub">Last checked: {{ copy.checked | local('when') }}.{% if problem %} <span class="pl-warn">{{ problem }}</span>{% endif %}</p>
-          {{ check_button('Check now') }}
-        </div>
-      {% endif %}
-    </section>
+    {{ automatic_panel(automatic, 'browse') }}
 
     {% for p in plugins if p.can and p.name not in installing %}{{ install_dialog(p, open=install == p.name, browse=true) }}{% endfor %}
   </main>

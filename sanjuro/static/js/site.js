@@ -239,6 +239,28 @@
     }
   });
 
+  // Check now (Plugins): the answer can take seconds, so until the page is replaced its button and the panel's heading
+  // say it's checking, and a second press does nothing.
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest("form[data-checking]");
+    if (!form || event.defaultPrevented) return;
+    const button = form.querySelector("button");
+    if (button.getAttribute("aria-disabled") === "true") {
+      event.preventDefault();
+      return;
+    }
+    const heading = form.closest(".pl-updates")?.querySelector("h2");
+    const said = [button.querySelector("span"), heading].filter(Boolean).map((part) => [part, part.textContent]);
+    button.setAttribute("aria-disabled", "true");
+    said.forEach(([part]) => (part.textContent = part === heading ? "Checking for updates…" : "Checking…"));
+    // Back brings the page out of the browser's cache as it was left.
+    window.addEventListener("pageshow", (shown) => {
+      if (!shown.persisted) return;
+      button.removeAttribute("aria-disabled");
+      said.forEach(([part, text]) => (part.textContent = text));
+    }, { once: true });
+  });
+
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (zone && !document.cookie.split("; ").includes(`tz=${encodeURIComponent(zone)}`)) {

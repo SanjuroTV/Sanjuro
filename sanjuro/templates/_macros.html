@@ -81,11 +81,12 @@
 {%- endmacro %}
 
 {#- Tabs between the pages of one Library item: a queue and its settings, Fields and Genres. `tabs` is a list of
-    (url, label, current); with one tab or none, nothing shows. -#}
-{% macro page_tabs(tabs, label) -%}
+    (url, label, current); with one tab or none, nothing shows. `counts`: `{label: (number, what it counts)}`, for a tab with
+    something waiting ("2", "2 updates"). -#}
+{% macro page_tabs(tabs, label, counts={}) -%}
   {%- if tabs | length > 1 -%}
     <nav class="tabs page-tabs" aria-label="{{ label }}">
-      {%- for url, text, current in tabs %}<a href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ text }}</a>{% endfor -%}
+      {%- for url, text, current in tabs %}<a href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ text }}{% if counts.get(text) %}<span class="tab-count" aria-hidden="true">{{ counts[text][0] }}</span><span class="sr-only"> ({{ counts[text][1] }})</span>{% endif %}</a>{% endfor -%}
     </nav>
   {%- endif -%}
 {%- endmacro %}
