@@ -44,7 +44,7 @@ class Update:
 
     @property
     def notes(self):
-        return notes.parts(self.release.notes)
+        return notes.parts(self.release.notes, self.release.url)
 
     @property
     def changelog(self):

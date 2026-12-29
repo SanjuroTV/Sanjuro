@@ -348,7 +348,7 @@ def plugins_update(name, yes):
                 continue
             if name is not None:
                 click.echo(f"{update.label} {update.before} is installed. {update.version}:")
-                if changed := notes.plain(update.release.notes):
+                if changed := notes.plain(update.release.notes, update.release.url):
                     click.echo(changed)
                 if update.changelog:
                     click.echo(f"Full changelog: {update.changelog}")

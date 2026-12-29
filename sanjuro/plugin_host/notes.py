@@ -10,16 +10,16 @@ HEADING = re.compile(r"#+\s+")
 APOSTROPHE = str.maketrans("’", "'")
 
 
-def parts(text):
+def parts(text, file_url):
     """What changed, as `[("list", [line, …]) or ("text", line)]`: its bullets and lines, without the marks for headings and
-    bold."""
+    bold. The full changelog's address is left out when it's a link of its own (`changelog`)."""
     found, people = [], False
     for line in filter(None, map(str.strip, text.splitlines())):
         heading = HEADING.match(line)
         title = line[heading.end():].translate(APOSTROPHE).casefold() if heading else ""
         if heading:
             people = title == "new contributors"
-        if title == "what's changed" or FULL.match(line) or re.fullmatch(r"<!--.*-->", line):
+        if title == "what's changed" or changelog(line, file_url) or re.fullmatch(r"<!--.*-->", line):
             continue
         if people and (heading or re.match(r"[-*+]\s", line)):
             continue
@@ -44,6 +44,6 @@ def changelog(text, file_url):
     return ""
 
 
-def plain(text):
+def plain(text, file_url):
     """What changed, for a terminal."""
-    return "\n".join("\n".join(f"- {line}" for line in what) if kind == "list" else what for kind, what in parts(text))
+    return "\n".join("\n".join(f"- {line}" for line in what) if kind == "list" else what for kind, what in parts(text, file_url))
