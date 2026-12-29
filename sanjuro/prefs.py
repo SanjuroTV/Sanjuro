@@ -82,6 +82,7 @@ SUBTITLE_LANGUAGE = Pref(
 )  # fmt: skip
 SUBTITLES = Pref("subtitles", SWITCH, True, "Subtitles", "Whether subtitles come on: CC on the watch page.")
 AUTOPLAY_NEXT = Pref("autoplay_next", SWITCH, True, "Autoplay next", "Play the next one when this ends.")
+SKIP_INTROS = Pref("skip_intros", SWITCH, False, "Skip intros", "Jump past an episode’s opening titles by itself.")
 HISTORY_PAUSED = Pref("history_paused", SWITCH, False, "Pause watch history", "Watching records nothing.")
 POSTERS = Pref(
     "posters", SWITCH, True, "Posters for movies and series",
@@ -92,7 +93,7 @@ THEME = Pref(
     "theme", CHOICE, "system", "Theme", "System follows each device’s own light or dark setting.",
     choices=(("system", "System"), ("light", "Light"), ("dark", "Dark")), page=True,
 )  # fmt: skip
-CORE_PREFS = (SUBTITLE_LANGUAGE, SUBTITLES, AUTOPLAY_NEXT, HISTORY_PAUSED, POSTERS, THEME)
+CORE_PREFS = (SUBTITLE_LANGUAGE, SUBTITLES, AUTOPLAY_NEXT, SKIP_INTROS, HISTORY_PAUSED, POSTERS, THEME)
 
 
 def definitions():

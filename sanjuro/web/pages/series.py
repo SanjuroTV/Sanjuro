@@ -201,8 +201,7 @@ def series_page(db, series, season=None, *, rows=False):
     and `"more"`.
 
     `series` is `{"id", "title", "description", "listed", "saved", "image", "years", "seasons", "episodes",
-    "seconds", "facts", "poster"}`, and what enabled plugins add (`plugin_host.page_data("series")`: Ratings' `rating`, as
-    the watch page's); `image` a series card's,
+    "seconds", "facts", "poster"}`; `image` a series card's,
     `years` `[first, last]` from its first and last episodes (None when neither has one), `seasons` the numbered
     seasons, `seconds` its running time, `facts` as the watch page's (from its first episode, but genres the series' own).
 
@@ -214,7 +213,8 @@ def series_page(db, series, season=None, *, rows=False):
 
     `seasons` lists `{"number", "title"}`. `episodes` is one season's first 25, as `season_episodes`: `season`
     when it has episodes, else the resume episode's season, else the first. `shelves` are what enabled plugins show
-    after the seasons, as `Cards.shelves`; none for an unlisted series.
+    after the seasons, as `Cards.shelves`; none for an unlisted series. `plugins` is what enabled plugins add, as the
+    watch page's.
     """
     numbers = lists.season_numbers(db, series.id)
     ends = lists.series_ends(db, series.id)
@@ -269,11 +269,8 @@ def series_page(db, series, season=None, *, rows=False):
             {"season": season, "cards": cards.videos(episode_ids), "next": page.next_cursor or None} if page is not None else None
         ),
         "shelves": cards.shelves(shelves),
+        "plugins": plugin_host.page_data("series", db, series=series),
     }
-    # What enabled plugins add: to the series (`"series"`, Ratings' `rating`), and to the page's data.
-    added = plugin_host.page_data("series", db, series=series)
-    result["series"].update(added.pop("series", None) or {})
-    result.update(added)
     if rows:
         shown, more = _season_slice(numbers, None)
         pages = _season_pages(db, series, shown)

@@ -22,7 +22,6 @@ def parts(library, monkeypatch):  # noqa: F811
     example = replace(
         registry.available()["example"],
         provides={"segments": lambda ctx, db, videos: {v.id: list(library.found) for v in videos}},
-        page_data={"watch": lambda ctx, db, video: {"skip_intros": True}},
     )
     monkeypatch.setitem(registry.available(), "example", example)
     with library.app_context():
@@ -41,12 +40,15 @@ def test_the_player_skips_an_intro(parts):
     credits, intro = {"kind": "credits", "start": 500.0, "end": 600.0}, {"kind": "intro", "start": 1.0, "end": 3.0}
     parts.found = [credits, intro]
     assert "data-skips=" in page() and 'data-vp="skip-intro"' in page() and "vp-stretch" in page()
-    assert 'data-vp="skip-intros"' in page() and 'data-skip-intros="1"' in page()  # an episode: the switch in the menu
-    assert api()["segments"] == [intro, credits] and api()["skip_intros"] is True
+    assert 'data-vp="skip-intros"' in page() and 'data-skip-intros="0"' in page()  # an episode: the switch in the menu
+    assert api()["segments"] == [intro, credits] and api()["preferences"]["core.skip_intros"] is False
+    saved = parts.bob.post("/preferences", data={"key": "core.skip_intros", "value": "1"}, headers={"X-Fragment": "1"})
+    assert saved.json == {"values": {"core.skip_intros": True}, "errors": {}}
+    assert 'data-skip-intros="1"' in page() and api()["preferences"]["core.skip_intros"] is True
     with parts.app_context():
         lifecycle.disable("example")
     assert "data-skips=" not in page() and 'data-vp="skip-intros"' not in page()
-    assert api()["segments"] == [] and "skip_intros" not in api()
+    assert api()["segments"] == []
 
 
 def test_the_player_gets_a_plugins_small_frames(parts, monkeypatch):

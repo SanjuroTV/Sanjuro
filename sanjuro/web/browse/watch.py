@@ -4,7 +4,7 @@ import math
 
 from flask import abort, flash, g, jsonify, make_response, redirect, render_template, request, url_for
 
-from ... import public_ids
+from ... import plugin_host, prefs, public_ids
 from ...auth import media_keys
 from ...auth.permissions import can, deny
 from ...db import get_db
@@ -60,7 +60,8 @@ def watch(video_id):
         up_next_more=found["up_next_more"],
         previous_url=url_for("browse.watch", video_id=found["previous"], **link_args) if found["previous"] else None,
         autoplay=found["autoplay_next"],
-        skip_intros=found.get("skip_intros"),
+        # The player's switch for it, while a plugin finds intros.
+        skip_intros=found["preferences"][prefs.SKIP_INTROS.key] if plugin_host.offers("segments") else None,
         skips=_skips(found["segments"]),
         previews=found["previews"],
         start=start,

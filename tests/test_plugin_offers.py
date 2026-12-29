@@ -58,7 +58,7 @@ def site(make_app, monkeypatch):
         rows=(Row("home", "picks", "Picks", "What it picked", lambda ctx, db, profile_id: says["row"], after="watch_later"),),
         shelves=tuple(Shelf(page, "alike", "Alike", lambda ctx, db, subject, profile_id: says["shelf"], "") for page in ("watch", "series")),
         slots=(Slot("watch_bar", "example/_overview.html", bar, ""), Slot("series_bar", "example/_overview.html", bar, "")),
-        page_data={"watch": lambda ctx, db, video: {"stars": 4}, "series": lambda ctx, db, series: {"series": {"stars": 5}}},
+        page_data={"watch": lambda ctx, db, video: {"stars": 4}, "series": lambda ctx, db, series: {"stars": 5}},
         provides={"featured": offered, "not_wanted": lambda ctx, db, profile_id, kind, ids: {i for i in ids if (kind, i) in says["refused"]}},
         backup=replace(here.backup, remade="notes"),
     ))  # fmt: skip
@@ -126,10 +126,11 @@ def test_the_row_under_a_title(site):
     assert "Edit details" in menu and "Use this frame for the series" in menu and "Library" in menu
     wire = ref(site, "series", site.series_id)
     assert "Example notes: 7" in page(site.bob, f"/series/{wire}")
-    assert api(site, f"/videos/{ref(site, 'video', site.episode_id)}")["stars"] == 4 and api(site, f"/series/{wire}")["series"]["stars"] == 5
+    assert api(site, f"/videos/{ref(site, 'video', site.episode_id)}")["plugins"]["example"] == {"stars": 4}
+    assert api(site, f"/series/{wire}")["plugins"]["example"] == {"stars": 5}
     with site.app_context():
         lifecycle.disable("example")
-    assert "Example notes" not in page(site.bob, f"/series/{wire}") and "stars" not in api(site, f"/series/{wire}")["series"]
+    assert "Example notes" not in page(site.bob, f"/series/{wire}") and api(site, f"/series/{wire}")["plugins"] == {}
 
 
 def test_the_more_menu_draws_dividers_only_between_shown_items(site):

@@ -228,6 +228,7 @@ def series_page(series_id):
         context="series:" + page["series"]["id"],
         back=series_back(db),
         shelves=page["shelves"],
+        page_data=page,
     )
 
 

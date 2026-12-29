@@ -60,7 +60,7 @@
       {#- One row, as the watch page's: what plugins put there, My List, Save to playlist, and ⋯
           for the rest. Play is the picture above. On a phone plugins' buttons are icons and Save to playlist moves into ⋯. -#}
       <div class="watch-actions watch-bar">
-        {{ plugin_slot("series_bar", series=series) }}
+        {{ plugin_slot("series_bar", series=series, page=page_data) }}
         {% if lists_ok %}
           {{ my_list_form('series', series.id, saved=series.saved, wide=true) }}
           <a class="wb-save" href="{{ url_for('browse.collection_pick', series=series.id) }}" data-collection-add>{{ save_icon() }}<span>{{ add_to_label() }}</span></a>
