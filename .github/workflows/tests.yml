@@ -30,7 +30,8 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: requirements.txt
-      - run: pip install --only-binary :all: --require-hashes -r requirements.txt
+      - run: |
+          pip install --only-binary :all: --require-hashes -r requirements.txt
       - run: pip check
       - run: python -m sanjuro.licenses
 
