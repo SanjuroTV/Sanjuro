@@ -89,7 +89,19 @@ knows as little of Sanjuro as it can:
 - **A version says how it's started.** The web server's command moves from `entrypoint.sh` into Sanjuro's code, so a release
   can change it.
 - **What it asks of a version has a number,** the launcher version, which rises only when that changes.
-- **It always runs.** With `SANJURO_BACKGROUND=web` the server runs without a supervisor today.
+- **It always runs,** also with `SANJURO_BACKGROUND=web`, where the server runs without a supervisor today. The setting keeps
+  its meaning: background work runs in the web server's process, and the launcher has only that one to start.
+
+### What Sanjuro asks of it
+
+The web server and `flask update install` talk to the launcher through a socket in the data folder, `/data/app/launcher.sock`,
+which only Sanjuro's own user can open, as with `sanjuro/channel.py`. It takes one request: install this version, with this
+SHA-256. There's no way to give it an address or a path. It reads the newest `release.json` itself, from the address it knows, and
+refuses when the version or the SHA-256 isn't the one there. How it's going is read from `state.json`.
+
+That an admin asked is checked by the page, as the launcher can't know who's signed in. So the socket protects against mistakes,
+not against code that already runs as Sanjuro, such as a plugin's: that can write to the data folder anyway. The most
+it can do here is install the newest release.
 
 ### Where versions live
 
@@ -113,7 +125,9 @@ kept, and older ones are deleted.
    counts here.
 
 **An older version must not run on a newer database.** That can happen when someone goes from a build of their own to a release,
-or back by hand. Sanjuro then doesn't start and changes nothing, and the page and the log say so.
+or back by hand. Before it runs a version's migrations, the launcher has that version look at the database: a revision that isn't
+among its own migrations is from a newer one (`migrate.known`, which restoring a backup uses too). Sanjuro then doesn't start and
+changes nothing, and the page and the log say so.
 
 ### A new server
 
@@ -166,7 +180,8 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
 4. stops both processes, then copies the database. SQLite keeps the latest changes in a log beside it (`sanjuro.db-wal`), so the
    log is merged into the database first; if that can't be done, the update stops here
 5. runs the new version's migrations, Sanjuro's and then each installed plugin's, as every start does, and starts it
-6. **confirms** it when the web server answers and background work has stayed up for 30 seconds.
+6. **confirms** it when the web server answers and has stayed up for 30 seconds, and so has background work where it has a process
+   of its own.
 
 **If 1, 2 or 3 fails**, nothing has changed, and Sanjuro was up all along.
 
@@ -248,7 +263,7 @@ Each step is a pull request.
       its mockup.
 - [ ] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
-      internet, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
+      internet, a database from a newer version, a request for a version that isn't the newest, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
 - [ ] **6. The image and the first release, 0.2.0:** the image's workflow, `compose.yaml` and the README. From then on servers can
       update with the command.
 - [ ] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
