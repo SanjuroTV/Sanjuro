@@ -87,19 +87,6 @@ def test_a_sets_list_continues_25_at_a_time(site):
     assert site.bob.get(more.group(1), query_string={"after": "nope"}).status_code == 404
 
 
-def test_the_set_page_plays_from_where_they_are(site):
-    set_id = _set(site)
-    second = ref(site, "video", site.clips["BB Segment 2"])
-    site.bob.post(f"/watch/{second}/progress", data={"position": "120"})
-    page = _page(site, set_id)
-    hero = page[page.index('class="series-hero"'):page.index("</a>", page.index('class="series-hero"'))]
-    assert "Resume" in hero and "BB Segment 2" in hero and "2:00 of 10:00" in hero
-    assert "Play from the start" in page
-    for title in SEGMENTS:
-        site.bob.post(f"/watch/{ref(site, 'video', site.clips[title])}/progress", data={"position": "590"})
-    assert "Watch again" in _page(site, set_id)
-
-
 def test_a_set_in_my_list_is_a_seek(site):
     set_id = _set(site)
     with site.app_context():

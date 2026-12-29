@@ -343,8 +343,10 @@ def test_background_tasks_save_themselves(site):
 
 def test_only_admins_manage_plugins(site):
     grant_to_role(site, "user", "library.edit")
-    assert site.bob.get("/admin/plugins").status_code == 403
-    assert site.bob.post("/admin/plugins/example", data={"action": "install"}).status_code == 403
+    for path in ("", "/browse"):
+        assert site.bob.get(f"/admin/plugins{path}").status_code == 403, path
+    for path in ("/example", "/updates", "/browse/check", "/browse/automatic", "/browse/install/parcel"):
+        assert site.bob.post(f"/admin/plugins{path}", data={"action": "install"}).status_code == 403, path
 
 
 def test_the_core_hears_nice_and_its_program():

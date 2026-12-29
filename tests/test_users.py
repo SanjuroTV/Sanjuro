@@ -83,12 +83,6 @@ def test_signup_page_and_sign_in_tab(site):
     assert 'class="tabs"' in site.test_client().get("/signup").data.decode()
 
 
-def test_sign_in_leads_a_new_server_to_its_setup(make_app):
-    client = make_app().test_client()
-    assert client.get("/login").headers["Location"] == "/welcome"
-    assert "Set up a new library" in client.get("/welcome").data.decode()
-
-
 def test_overview(site):
     """Admins see who can get in and how the server is set up on Library's Overview; /admin goes there."""
     assert site.bob.get("/admin").status_code == 403

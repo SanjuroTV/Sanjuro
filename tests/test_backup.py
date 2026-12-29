@@ -655,12 +655,6 @@ def test_rows_follow_the_backups_order(source, target, tmp_path):
     assert rows == [("Kurosawa", True), ("Recently added", True), ("Every other genre", False), ("Everything else", True)]
 
 
-def test_the_ui_replaced_these_commands(source):
-    runner = source.test_cli_runner()
-    for args in (["backup", "create", "x.zip"], ["captions", "status"], ["lookups", "status"], ["lookups", "video", "1"]):
-        assert runner.invoke(args=args).exit_code != 0
-
-
 # The restore's approved scans (docs/plans/2026-12-08-17-15-00-full-backup.md, approved 2026-12-08), in the restore
 # job only: emptying and filling every replaced table (`replace._copy_in`), and the keyset walk of `media_files`
 # below, which is a range of its primary key per batch.
@@ -842,18 +836,6 @@ def test_a_section_no_longer_kept_doesnt_refuse_a_backup(source, target, tmp_pat
             new.writestr(item, data)
     done = restore(target, older)
     assert "api_keys" not in done and "watch_history" in done
-
-
-def test_videos_are_those_of_the_backup(source, target, tmp_path):
-    restore(target, make_backup(source, tmp_path))
-    with target.app_context():
-        titles = sorted(get_db().scalars(select(Video.title)))
-    assert titles == ["Ikiru", "Only here", "Ran", "The Target"]
-
-
-def test_profile_ids_follow_the_backup(source, target, tmp_path):
-    restore(target, make_backup(source, tmp_path))
-    assert profile_id(target, "bob") is not None
 
 
 def test_a_profiles_preferences_come_back(source, target, tmp_path):

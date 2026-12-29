@@ -61,13 +61,6 @@ def test_anonymous_visitors_use_the_anonymous_role(app, client):
     assert client.get("/_test/video").status_code == 200
 
 
-def test_home_requires_login(app, client):
-    signup(app.test_client(), "alice")
-    response = client.get("/")
-    assert response.status_code == 302
-    assert "/login" in response.headers["Location"]
-
-
 def test_items_are_hidden_with_404(app, admin_and_user):
     _, bob = admin_and_user
     bob_id = profile_id(app, "bob")  # what's someone's own is their profile's

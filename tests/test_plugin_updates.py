@@ -304,12 +304,6 @@ def test_notes():
     assert notes_parts("") == []
 
 
-def test_only_admins(web):
-    bob = web.app.test_client()
-    signup(bob, "bob")
-    assert bob.post("/admin/plugins/updates").status_code in (302, 403)
-
-
 # The command
 
 

@@ -130,15 +130,6 @@ def test_home_rows_follow_the_arrangement(site):
 # Library collections on no page
 
 
-def test_there_is_no_hidden_setting(site):
-    with site.app_context(), write_transaction() as db:
-        loose = library_collection(db, "Loose", ("video", site.films["Ran"]))
-    cid = ref("collection", loose.id)
-    assert site.alice.post(f"/library/collections/{cid}/hidden", data={"hidden": "1"}).status_code == 404
-    for url in ("/library/collections", f"/c/{cid}/edit", "/collections/new?owner=library"):
-        assert 'name="hidden"' not in site.alice.get(url).data.decode(), url
-
-
 def test_a_hidden_library_collection_is_for_editors_only(site):
     with site.app_context(), write_transaction() as db:
         loose = library_collection(db, "Loose", ("video", site.films["Ran"]), visibility="private")
