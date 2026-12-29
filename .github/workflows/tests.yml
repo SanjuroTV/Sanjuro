@@ -13,30 +13,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every package the Docker image installs is under a license we've looked at (sanjuro/licenses.py). The tests check
-  # the development packages; this has the server's too.
-  licenses:
-    runs-on: ubuntu-latest
+  # What servers install (requirements.txt) comes ready-made for each kind of machine and each Python, so nothing is ever
+  # compiled, and every package is under a license we've looked at (sanjuro/licenses.py). The tests check the development
+  # packages; this has the server's.
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        python: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: pip install -e '.[server]'
+          cache-dependency-path: requirements.txt
+      - run: pip install --only-binary :all: --require-hashes -r requirements.txt
+      - run: pip check
       - run: python -m sanjuro.licenses
 
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Python the app supports, which the Docker image runs, and the next one.
+        python: ["3.12", "3.13"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          # The oldest Python the app supports, and the one the Docker image runs.
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
       # Some tests run the real FFmpeg on a generated clip; without it they're skipped.
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
@@ -49,7 +62,7 @@ jobs:
   # (tests/test_workflows.py says so when it doesn't).
   check:
     if: always()
-    needs: [licenses, test]
+    needs: [packages, test]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

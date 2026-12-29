@@ -4,6 +4,7 @@ A self-hosted video library: Flask, SQLAlchemy on SQLite, Alembic migrations, Ji
 
 - Run the app with `bin/dev run` and the tests with `bin/dev test` (in parallel; the whole suite before every push). `bin/dev help` lists the other tasks.
 - Every change reaches `master` through a pull request: commit on a branch of its own, push it, and open a PR into `master`. Never commit or push to `master` directly.
+- The Python packages servers run are locked in `requirements.txt`: exact versions with their hashes, which the Docker image installs and `bin/dev` keeps to. After changing `dependencies` or the `server` extra in `pyproject.toml`, run `bin/dev lock` and commit both. Nothing gets newer by itself, security fixes included: `bin/dev lock --upgrade` does that. Every package has to come ready-made for Intel and ARM on each Python CI runs, since nothing is compiled where Sanjuro is installed.
 - Migrations live in `migrations/versions/`, a plugin's in its own `migrations/`. Those from before 2026-12-25 were folded into one, `0001`, for the core and for each plugin; plans from before then name the old ones.
 - Problems we've chosen not to fix yet, usually someone else's bugs, are in `docs/known-issues.md`, each with a date to revisit.
 - Changes we've discussed but put off until their open questions are decided are in `docs/deferred-decisions.md`.
