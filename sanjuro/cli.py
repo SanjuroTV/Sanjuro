@@ -329,7 +329,7 @@ def plugins_update(name, yes):
     version needs nothing that wasn't approved."""
     import tempfile
 
-    from .plugin_host import directory, fetching, installer, lifecycle, notes, reload, state
+    from .plugin_host import directory, fetching, installer, lifecycle, reload, state
 
     state.refresh()
     if directory.copy() is None:
@@ -348,10 +348,9 @@ def plugins_update(name, yes):
                 continue
             if name is not None:
                 click.echo(f"{update.label} {update.before} is installed. {update.version}:")
-                if changed := notes.plain(update.release.notes, update.release.url):
-                    click.echo(changed)
-                if update.changelog:
-                    click.echo(f"Full changelog: {update.changelog}")
+                if update.release.notes:
+                    click.echo(update.release.notes)
+                click.echo(f"Full changelog: {update.changelog}")
                 for _group, text in update.more:
                     click.echo(f"  It will also: {text}")
                 if not yes:

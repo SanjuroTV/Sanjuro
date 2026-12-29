@@ -123,20 +123,21 @@
   </dialog>
 {%- endmacro %}
 
-{#- Update a plugin (`fetching.Update`), from its row on Manage; without script, Manage with `?update=<name>` shows it open. -#}
-{% macro update_dialog(u, open=false) -%}
+{#- Update a plugin (`fetching.Update`), from its row on Manage; without script, Manage with `?update=<name>` shows it open.
+    `notes`: its release notes (`notes_parts`). -#}
+{% macro update_dialog(u, notes, open=false) -%}
   <dialog id="update-{{ u.name }}" class="form-dialog" aria-labelledby="update-{{ u.name }}-title"{% if open %} open data-show{% endif %}>
     <form method="post" action="{{ url_for('admin.update_plugins') }}" class="pl-dialog">
       {{ csrf() }}
       <h2 id="update-{{ u.name }}-title" tabindex="-1" autofocus>Update {{ u.label }} to {{ u.version }}?</h2>
       <p class="hint">Version {{ u.before }} is installed. {{ u.version }} is from {{ u.release.released | local('date') }}.</p>
-      {% if u.notes %}
+      {% if notes %}
         <div class="pl-notes">
           <h3>What’s new</h3>
-          {% for kind, what in u.notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
+          {% for kind, what in notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
         </div>
       {% endif %}
-      {% if u.changelog %}<p class="pl-changelog"><a href="{{ u.changelog }}" target="_blank" rel="noopener noreferrer">Full changelog</a></p>{% endif %}
+      <p class="pl-changelog"><a href="{{ u.changelog }}" target="_blank" rel="noopener noreferrer">Full changelog</a></p>
       {% if u.more %}
         <h3 class="pl-also">It will also</h3>
         {{ uses_list(u.more) }}

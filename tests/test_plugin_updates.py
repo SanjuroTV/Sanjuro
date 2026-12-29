@@ -13,7 +13,8 @@ import pytest
 from sanjuro import public_ids
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import PluginRun, utcnow
-from sanjuro.plugin_host import directory, fetching, installer, lifecycle, notes, packages, registry, state
+from sanjuro.plugin_host import directory, fetching, installer, lifecycle, packages, registry, state
+from sanjuro.web.admin.plugins import notes_parts
 
 from .conftest import build_app, login, signup
 from .test_browse_plugins import item
@@ -127,6 +128,7 @@ def test_a_newer_version_is_offered_and_installed(web):
     dialog = found.split('id="update-parcel"')[1].split("</dialog>")[0]
     assert "Update Parcel to 1.1.0?" in dialog and "Version 1.0.0 is installed. 1.1.0 is from " in dialog
     assert "<li>Faster by half</li><li>&lt;b&gt;Smaller&lt;/b&gt;</li>" in dialog and "<p>Thanks!</p>" in dialog
+    assert '<a href="https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0" target="_blank" rel="noopener noreferrer">Full changelog</a>' in dialog
     assert "It will also" not in dialog and "Approve" not in dialog
     assert "open data-show" in page(web, "/admin/plugins?update=parcel").split('id="update-parcel"')[1][:200]
     browse = page(web, "/admin/plugins/browse").split('id="plugin-parcel"')[1].split("</li>")[0]
@@ -220,7 +222,7 @@ def test_one_that_fails_doesnt_stop_the_others(web, monkeypatch):
 
 def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
     release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
-    found = [fetching.Update(n, n.upper(), "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
+    found = [fetching.Update(n, n.upper(), "someone/plugin", "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
     monkeypatch.setattr(fetching, "updates", lambda: found)
     text = page(web, "/admin/plugins?update=all")
     assert "3 updates are available" in text and "Update 2…" in text
@@ -236,7 +238,7 @@ def test_those_with_an_update_come_first(web, monkeypatch):
         lifecycle.install("example")
         lifecycle.install("second")
     release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
-    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("second", "Second", "1.0.0", release, ())])
+    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("second", "Second", "someone/plugin", "1.0.0", release, ())])
     text = page(web)
     newer, others = text.split('class="pl-list pl-newer"')[1].split('id="pl-installed-h"')
     assert 'id="pl-second"' in newer and 'id="pl-example"' not in newer
@@ -319,51 +321,8 @@ def test_one_block_that_cant_be_read_is_left_out_alone(bad):
 
 
 def test_notes():
-    text = "### A\n\n- one\n- **two**\nB\n\n* three"
-    assert notes.parts(text, "") == [("text", "A"), ("list", ["one", "two"]), ("text", "B"), ("list", ["three"])]
-    assert notes.plain(text, "") == "A\n- one\n- two\nB\n- three"
-    assert notes.parts("", "") == []
-
-
-REPOSITORY = "https://github.com/someone/plugin-parcel"
-FILE = f"{REPOSITORY}/releases/download/v1.1.0/parcel-1.1.0.zip"
-FULL = f"{REPOSITORY}/compare/v1.0.0...v1.1.0"
-GENERATED = f"""<!-- Release notes generated -->
-## What's Changed
-* Made faster by half by @maya in {REPOSITORY}/pull/2
-* Smaller, by a lot by @some-bot[bot] in {REPOSITORY}/pull/3
-
-## New Contributors
-* @maya made their first contribution in {REPOSITORY}/pull/2
-
-
-**Full Changelog**: {FULL}"""
-
-
-def test_what_github_adds_to_notes_is_left_out():
-    assert notes.parts(GENERATED, FILE) == [("list", ["Made faster by half", "Smaller, by a lot"])]
-    assert notes.parts(f"**Full Changelog**: {REPOSITORY}/commits/v1.0.0", FILE) == []
-    # What someone wrote themselves stays.
-    assert notes.parts("Thanks!\n\n## New Contributors\n* @maya\n\n## Fixes\n* Sorted by @ and name", FILE) == [
-        ("text", "Thanks!"), ("text", "New Contributors"), ("list", ["@maya"]), ("text", "Fixes"), ("list", ["Sorted by @ and name"]),
-    ]  # fmt: skip
-
-
-def test_the_full_changelog_is_in_the_plugins_repository():
-    assert notes.changelog(GENERATED, FILE) == FULL
-    assert notes.changelog(f"**Full Changelog**: {REPOSITORY}/commits/v1.0.0", FILE) == f"{REPOSITORY}/commits/v1.0.0"
-    for other in ("https://github.com/other/plugin-parcel/compare/a...b", "javascript:alert(1)", f"{REPOSITORY}-x/compare/a...b", f"{REPOSITORY}/compare/../../../x"):
-        line = f"Full changelog: {other}"
-        assert notes.changelog(line, FILE) == "" and notes.parts(line, FILE) == [("text", line)]
-    assert notes.changelog("Faster.", FILE) == notes.changelog(GENERATED, "https://files.example/parcel.zip") == ""
-
-
-def test_the_dialog_links_to_the_full_changelog(web, monkeypatch):
-    release = directory.Release(FILE, "c" * 64, 5, utcnow(), GENERATED, said(version="1.1.0"), "")
-    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("parcel", "Parcel", "1.0.0", release, ())])
-    dialog = page(web).split('id="update-parcel"')[1].split("</dialog>")[0]
-    assert "<ul><li>Made faster by half</li><li>Smaller, by a lot</li></ul>" in dialog and "@maya" not in dialog
-    assert f'<a href="{FULL}" target="_blank" rel="noopener noreferrer">Full changelog</a>' in dialog and dialog.count(FULL) == 1
+    assert notes_parts("### A\n\n- one\n- **two**\nB\n\n* three") == [("text", "A"), ("list", ["one", "two"]), ("text", "B"), ("list", ["three"])]
+    assert notes_parts("") == []
 
 
 # The command
@@ -376,18 +335,9 @@ def test_the_command(web):
     web.lists(release)
     assert "no plugin named other" in cli.invoke(args=["plugins", "update", "other"]).output.lower()
     asked = cli.invoke(args=["plugins", "update", "parcel"], input="n\n")
-    assert "Faster." in asked.output and recorded(web).version == "1.0.0"
+    assert "Faster.\nFull changelog: https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0\n" in asked.output and recorded(web).version == "1.0.0"
     done = cli.invoke(args=["plugins", "update"])
     assert done.exit_code == 0 and "Parcel is updated to 1.1.0." in done.output, done.output
     assert "nothing to update" in cli.invoke(args=["plugins", "update"]).output
     web.lists(version("1.2.0"), blocked=[{"versions": ["1.1.0"], "why": "No."}])
     assert "1.1.0 is installed, and blocked: No." in cli.invoke(args=["plugins", "browse"]).output
-
-
-def test_the_command_says_only_what_changed(web, monkeypatch):
-    web.lists(version())
-    release = directory.Release(FILE, "c" * 64, 5, utcnow(), GENERATED, said(version="1.1.0"), "")
-    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("parcel", "Parcel", "1.0.0", release, ())])
-    asked = web.app.test_cli_runner().invoke(args=["plugins", "update", "parcel"], input="n\n").output
-    assert f"1.1.0:\n- Made faster by half\n- Smaller, by a lot\nFull changelog: {FULL}\n" in asked, asked
-    assert "@maya" not in asked and "New Contributors" not in asked

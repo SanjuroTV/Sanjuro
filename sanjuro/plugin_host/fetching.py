@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from .. import outside, runs
 from ..db import engine, write_transaction
 from ..models import PluginRun
-from . import directory, installer, lifecycle, notes, packages, registry, reload, state
+from . import directory, installer, lifecycle, packages, registry, reload, state
 
 DOWNLOAD_S = 600
 MAX_SUGGESTED = 6
@@ -33,6 +33,7 @@ class Update:
 
     name: str
     label: str
+    repo: str
     before: str
     release: directory.Release
     # What it uses that wasn't approved, `[(group, text)]`: with any, someone has to approve it.
@@ -43,12 +44,9 @@ class Update:
         return self.release.version
 
     @property
-    def notes(self):
-        return notes.parts(self.release.notes, self.release.url)
-
-    @property
     def changelog(self):
-        return notes.changelog(self.release.notes, self.release.url)
+        """Everything between the two versions, on GitHub: the list only has releases whose tag is `v` and the version."""
+        return f"https://github.com/{self.repo}/compare/v{self.before}...v{self.version}"
 
 
 def update_of(name, copy=None):
@@ -68,7 +66,7 @@ def update_of(name, copy=None):
     except packages.BadPackage:
         approved = set()
     more = tuple((item["group"], item["text"]) for item in release.said["access"] if item["key"] not in approved)
-    return Update(name, listed.label, row.version, release, more)
+    return Update(name, listed.label, listed.repo, row.version, release, more)
 
 
 def updates():
