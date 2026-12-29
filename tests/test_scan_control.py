@@ -77,8 +77,32 @@ def test_second_start_is_refused(setup):
     assert [r.active for r in runs(setup)] == [1]
 
 
-def test_the_media_folder_is_fixed():
+@pytest.mark.parametrize("unset", [None, ""])
+def test_the_media_folder_is_beside_the_code_unless_set(monkeypatch, unset):
+    monkeypatch.delenv("SANJURO_MEDIA_DIR", raising=False)
+    if unset is not None:
+        monkeypatch.setenv("SANJURO_MEDIA_DIR", unset)
     assert config.from_env()["CONTENT_DIR"] == Path(sanjuro.__file__).resolve().parent.parent / "media"
+
+
+def test_the_media_folder_can_be_a_link_that_changes(make_app, tmp_path, monkeypatch):
+    """SANJURO_MEDIA_DIR is used as given, and a link is followed each time, so another drive needs no restart."""
+    for name in ("one", "two"):
+        (tmp_path / name).mkdir()
+    link = tmp_path / "videos"
+    link.symlink_to(tmp_path / "one")
+    monkeypatch.setenv("SANJURO_MEDIA_DIR", str(link))
+    given = config.from_env()["CONTENT_DIR"]
+    assert given == link
+    app = make_app(CONTENT_DIR=given)
+    assert scanning.content_root(app) == (tmp_path / "one").resolve()
+    link.unlink()
+    assert scanning.folder_problem(app) == scanning.MISSING
+    link.symlink_to(tmp_path / "two")
+    assert scanning.content_root(app) == (tmp_path / "two").resolve()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SANJURO_MEDIA_DIR", "two")
+    assert config.from_env()["CONTENT_DIR"] == tmp_path / "two"
 
 
 def test_missing_media_folder_and_ffprobe(make_app, monkeypatch):

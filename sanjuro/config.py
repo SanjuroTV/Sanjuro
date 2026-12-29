@@ -5,7 +5,7 @@ from pathlib import Path
 SECRET_KEY_FILE = "secret_key"
 # The published list of plugins (`plugin_host.directory`).
 PLUGIN_DIRECTORY = "https://sanjurotv.github.io/plugin-directory/v1/index.json"
-# The library scans this folder (or what it links to); it isn't configurable.
+# The folder the library scans (or what it links to), unless `SANJURO_MEDIA_DIR` names another: `media` beside the code.
 MEDIA_DIR = Path(__file__).resolve().parent.parent / "media"
 
 
@@ -18,6 +18,12 @@ def _flag(name, default):
 
 def database_url(data_dir):
     return f"sqlite:///{Path(data_dir) / 'sanjuro.db'}"
+
+
+def media_dir():
+    """The folder with the videos, as an absolute path. A link stays one: it's followed each time it's used
+    (`library.scanning.content_root`), so it can come to point elsewhere while the server is up."""
+    return Path(os.environ.get("SANJURO_MEDIA_DIR") or MEDIA_DIR).absolute()
 
 
 def from_env():
@@ -36,7 +42,7 @@ def from_env():
         "PLUGIN_PATH": [p for p in os.environ.get("SANJURO_PLUGIN_PATH", "").split(os.pathsep) if p],
         # Where the list of plugins that can be installed is read from.
         "PLUGIN_DIRECTORY": os.environ.get("SANJURO_PLUGIN_DIRECTORY") or PLUGIN_DIRECTORY,
-        "CONTENT_DIR": MEDIA_DIR,
+        "CONTENT_DIR": media_dir(),
         "SESSION_IDLE_DAYS": int(os.environ.get("SANJURO_SESSION_IDLE_DAYS", "30")),
         # How many reverse proxies sit in front of the app; their X-Forwarded-* headers are trusted.
         "PROXY_COUNT": int(os.environ.get("SANJURO_PROXY_COUNT", "0")),

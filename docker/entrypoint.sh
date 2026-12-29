@@ -16,8 +16,9 @@ if [ -z "${SANJURO_SECRET_KEY:-}" ]; then
   export SANJURO_SECRET_KEY
 fi
 
-if [ ! -d /app/media ]; then
-  echo "/app/media isn't a folder. Mount your videos there (see compose.yaml)." >&2
+media_dir=${SANJURO_MEDIA_DIR:-/app/media}
+if [ ! -d "$media_dir" ]; then
+  echo "$media_dir isn't a folder. Mount your videos there (see compose.yaml)." >&2
   exit 1
 fi
 

@@ -167,7 +167,7 @@ def content_root(app):
     root = configured.resolve()
     if not root.is_dir():
         raise ScanError(
-            f"The media folder {configured} doesn't exist. Create it, or make it a symlink to your videos."
+            f"The media folder {configured} doesn't exist. Create it, make it a symlink to your videos, or set SANJURO_MEDIA_DIR to their folder."
         )
     return root
 
