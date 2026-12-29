@@ -157,7 +157,8 @@ Recently finished. Totals live in one `skip_status` row, as `caption_status` doe
 Mockups "Skip intro", "Credits: Up next", "Skipped automatically", "Phone".
 
 - **Skip intro**: a white pill at the bottom right, over the picture, from the intro's start until 1 s before its
-  end. It stays up for the whole intro even when the controls fade. Pressing it seeks to the intro's end and plays.
+  end. It stays up for the whole intro even when the controls fade, in the same place
+  (as Up next does), so a click that brings the controls back still lands on it. Pressing it seeks to the intro's end and plays.
   Key **S** (added to the shortcuts list). 44 px tall on touch.
 - **Credits**: with something next and the credits known, Up next opens at the credits' start, with a 10-second
   countdown when Autoplay next is on. Its Cancel becomes **Watch credits**. Without credit marks, as today (the
