@@ -72,7 +72,7 @@ def test_needs_review_counts_and_lists_playable_videos_only(library):
         assert review.find(db, "folder", name="Japan", folder="Japan/").videos == 2 and review.total(db) == 2
 
 
-def test_rail_forms_and_old_scopes_redirect(library):
+def test_rail_forms_redirect(library):
     alice = library.alice
     found = alice.get("/library/metadata?field=director&value=Akira+Kurosawa&view=movies")
     assert found.status_code == 302
@@ -80,16 +80,6 @@ def test_rail_forms_and_old_scopes_redirect(library):
     assert query == {"view": ["movies"], "f": ["director:Akira Kurosawa"], "sort": ["title"]}
     years = alice.get("/library/metadata?year_from=1950&year_to=1952")
     assert parse_qs(urlparse(years.headers["Location"]).query)["year"] == ["1950-1952"]
-    for scope, want in (
-        ("folder:Wire/", {"folder": ["Wire/"]}),
-        ("review", {"view": ["review"]}),
-        ("field:genre:Drama", {"f": ["genre:Drama"]}),
-        ("all", {}),
-    ):
-        moved = alice.get(f"/library/manage?scope={scope}")
-        assert moved.status_code == 302 and "/library/metadata" in moved.headers["Location"], scope
-        assert parse_qs(urlparse(moved.headers["Location"]).query) == want, scope
-    assert alice.get("/library/manage?scope=nonsense").status_code == 404
 
 
 def test_the_list_reads_in_bulk(library):

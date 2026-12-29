@@ -103,20 +103,6 @@ def test_overview(site):
     assert "Overview" in scanner and "adm-k\">Accounts" not in scanner and "SANJURO_COOKIE_SECURE" not in scanner
 
 
-def test_old_addresses_redirect(site):
-    bob = uid(site, "bob")
-    for old, new in (
-        ("/library/users?tab=admins", "/admin/users?tab=admins"),
-        (f"/library/users/{bob}", f"/admin/users/{bob}"),
-        ("/library/roles", "/admin/roles"),
-        ("/library/backup", "/admin/backup"),
-        ("/library/users/signup", "/admin/signup"),
-    ):
-        moved = site.alice.get(old)
-        assert moved.status_code == 308 and moved.headers["Location"].endswith(new), old
-    assert site.alice.post("/library/users/signup", data={"mode": "open"}).status_code == 308
-
-
 def test_account_menu(site):
 
     def menu(client):

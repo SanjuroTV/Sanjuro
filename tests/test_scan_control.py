@@ -112,7 +112,7 @@ def test_scan_routes_need_library_scan(setup):
     # Scan is reached from Manage library, which anyone who can scan has in the account menu.
     assert 'href="/library/scan">Scan</a>' not in index and 'role="menuitem" href="/library">' in index
     assert 'href="/library"' not in setup.carol.get("/").data.decode()
-    assert setup.bob.get("/library/manage").status_code == 403
+    assert setup.bob.get("/library/metadata").status_code == 403
     assert setup.bob.post("/library/scan/9999/stop").status_code == 404
 
 

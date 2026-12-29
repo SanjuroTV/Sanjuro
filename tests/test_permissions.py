@@ -128,14 +128,13 @@ def test_anonymous_role_cannot_be_assigned(cli, admin_and_user):
 
 def test_each_page_is_on_the_blueprint_for_who_it_is_for(app):
     """Administration is `admin`, Manage library is `manage`, the rest of the site is `browse` (see `library.web`)."""
-    old_admin = ("/library/users", "/library/roles", "/library/backup")
     from sanjuro.plugin_host import registry
 
     for rule in app.url_map.iter_rules():
         blueprint = rule.endpoint.split(".")[0]
         if blueprint in registry.available():
             continue  # a plugin's pages are its own blueprint's
-        if rule.rule.startswith("/admin") or rule.rule.startswith(old_admin):
+        if rule.rule.startswith("/admin"):
             assert blueprint == "admin", rule.rule
         elif rule.rule.startswith("/library"):
             assert blueprint == "manage", rule.rule

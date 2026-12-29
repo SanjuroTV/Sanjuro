@@ -322,7 +322,7 @@ def test_collections_page_is_personal(site):
         older.updated_at = newer.updated_at.replace(year=2000)
         library_collection(db, "Carols public", ("video", site.films["Alien"]), owner_id=users["carol"], visibility="public")
         library_collection(db, "Carols private", owner_id=users["carol"])
-    site.bob.post("/collections/watch-later", data={"video_id": ref("video", site.films["Ikiru"])})
+    site.bob.post("/my-list/toggle", data={"video_id": ref("video", site.films["Ikiru"])})
     page = site.bob.get("/collections").data.decode()
     assert "Staff picks" not in page and "Carols private" not in page
     assert 'id="later-title"' not in page  # My List has its own page now

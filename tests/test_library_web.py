@@ -252,9 +252,6 @@ def test_admin_pages_render(library):
     ):
         assert library.alice.get(url).status_code == 200, url
     assert b"broken.avi" in library.alice.get("/library/unplayable").data
-    assert library.alice.get("/library/manage?scope=nonsense").status_code == 404
-    # Needs review was a view of Metadata; it's a page of its own again.
-    assert library.alice.get("/library/metadata?view=review").headers["Location"].endswith("/library/review")
 
 
 # Watching
@@ -1685,8 +1682,7 @@ def test_my_list_saves_videos_and_series_newest_first(library):
     library.bob.post(f"/watch/{v['Seven Samurai']}/progress", data={"position": "30"})
     saved = library.bob.post("/my-list/toggle", data={"video_id": v["Ikiru"], "next": "/"})
     assert saved.status_code == 302 and saved.headers["Location"] == "/"
-    # The old address still works, for pages from before.
-    library.bob.post("/collections/watch-later", data={"video_id": v["Rashomon"]})
+    library.bob.post("/my-list/toggle", data={"video_id": v["Rashomon"]})
     library.bob.post("/my-list/toggle", data={"series_id": series_id})
     assert my_list_order(library, "bob") == [("series", series_id), ("video", v["Rashomon"]), ("video", v["Ikiru"])]
     with library.app_context():
