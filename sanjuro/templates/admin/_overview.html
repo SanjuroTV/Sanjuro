@@ -52,7 +52,7 @@
   <section class="adm-panel" aria-labelledby="server">
     <header><h3 id="server">Settings</h3><span class="adm-sub">Set when the server starts: change them in <code>.env</code>, then restart.</span></header>
     <dl class="admin-settings">
-      <div><dt>Media folder</dt><dd>{{ server.media }} · read-only · {{ '{:,}'.format(counts.playable) }} playable video{{ '' if counts.playable == 1 else 's' }}</dd><code>SANJURO_MEDIA_DIR</code></div>
+      <div><dt>Media folder</dt><dd>{{ server.media }} · read-only · {{ '{:,}'.format(counts.playable) }} playable video{{ '' if counts.playable == 1 else 's' }}</dd><code>media</code></div>
       <div><dt>Data folder</dt><dd>{{ server.data }} · database {{ server.database_size | filesizeformat }}</dd><code>SANJURO_DATA_DIR</code></div>
       <div><dt>HTTPS-only cookies</dt><dd>{{ 'On' if server.cookie_secure else 'Off' }}</dd><code>SANJURO_COOKIE_SECURE</code></div>
       <div><dt>Reverse proxies in front</dt><dd>{{ server.proxies }}{% if server.proxies %} (their X-Forwarded-* headers are trusted){% endif %}</dd><code>SANJURO_PROXY_COUNT</code></div>
