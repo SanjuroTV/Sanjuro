@@ -203,6 +203,12 @@ What people and apps get meanwhile:
 | 4 and 5, Sanjuro is stopped | The launcher's page | `503 updating` |
 | 6, confirming | The outage page, for admins too | `503 outage` |
 
+**The outage in step 6 is there from the first request.** The launcher starts the new version with `SANJURO_UNCONFIRMED=1`, which
+each process reads as it starts, before it answers anything. It's an outage of its own kind beside a restore's and an admin's
+(`sanjuro/outage.py`): nobody gets in, admins neither, and background work waits. Once the version is confirmed, the launcher
+says so in `state.json`, then tells the processes through their sockets to read it, and the outage ends. An admin's own outage
+is still on after it. Only the launcher's check gets an answer, from an address that shows nothing but that Sanjuro is up.
+
 So nobody can change anything that going back would lose. For a moment, as the port passes from one to the other, a connection
 can be refused. `docs/api.md` will tell apps to keep trying then, as they do after a 503.
 
