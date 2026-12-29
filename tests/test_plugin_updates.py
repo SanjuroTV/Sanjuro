@@ -128,6 +128,7 @@ def test_a_newer_version_is_offered_and_installed(web):
     dialog = found.split('id="update-parcel"')[1].split("</dialog>")[0]
     assert "Update Parcel to 1.1.0?" in dialog and "Version 1.0.0 is installed. 1.1.0 is from " in dialog
     assert "<li>Faster by half</li><li>&lt;b&gt;Smaller&lt;/b&gt;</li>" in dialog and "<p>Thanks!</p>" in dialog
+    assert '<a href="https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0" target="_blank" rel="noopener noreferrer">Full changelog</a>' in dialog
     assert "It will also" not in dialog and "Approve" not in dialog
     assert "open data-show" in page(web, "/admin/plugins?update=parcel").split('id="update-parcel"')[1][:200]
     browse = page(web, "/admin/plugins/browse").split('id="plugin-parcel"')[1].split("</li>")[0]
@@ -216,12 +217,12 @@ def test_one_that_fails_doesnt_stop_the_others(web, monkeypatch):
         assert run.state == "finished" and "Gone couldn’t be downloaded" in run.items[0]["error"] and run.items[1]["error"] is None
     assert loads == [1] and recorded(web).version == "1.1.0"
     found = page(web, f"/admin/plugins?run={run_id}")
-    assert "Load it" in found and "Gone couldn’t be downloaded" in found
+    assert "Downloading and verifying…" in found and "Updating…" in found and "Loading…" in found and "Gone couldn’t be downloaded" in found
 
 
 def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
     release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
-    found = [fetching.Update(n, n.upper(), "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
+    found = [fetching.Update(n, n.upper(), "someone/plugin", "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
     monkeypatch.setattr(fetching, "updates", lambda: found)
     text = page(web, "/admin/plugins?update=all")
     assert "3 updates are available" in text and "Update 2…" in text
@@ -237,7 +238,7 @@ def test_those_with_an_update_come_first(web, monkeypatch):
         lifecycle.install("example")
         lifecycle.install("second")
     release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
-    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("second", "Second", "1.0.0", release, ())])
+    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("second", "Second", "someone/plugin", "1.0.0", release, ())])
     text = page(web)
     newer, others = text.split('class="pl-list pl-newer"')[1].split('id="pl-installed-h"')
     assert 'id="pl-second"' in newer and 'id="pl-example"' not in newer
@@ -255,7 +256,7 @@ def test_how_several_went(web):
             both = [item("example", "Example"), item("second", "Second")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
-    assert "Installing 2 plugins" in text and "Make their tables" in text
+    assert "Installing 2 plugins" in text and "Installing…" in text
     with web.app.app_context(), write_transaction() as db:
         run = db.get(PluginRun, 1)
         run.active, run.state, run.finished_at, run.step = None, "finished", done, "load"
@@ -334,7 +335,7 @@ def test_the_command(web):
     web.lists(release)
     assert "no plugin named other" in cli.invoke(args=["plugins", "update", "other"]).output.lower()
     asked = cli.invoke(args=["plugins", "update", "parcel"], input="n\n")
-    assert "Faster." in asked.output and recorded(web).version == "1.0.0"
+    assert "Faster.\nFull changelog: https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0\n" in asked.output and recorded(web).version == "1.0.0"
     done = cli.invoke(args=["plugins", "update"])
     assert done.exit_code == 0 and "Parcel is updated to 1.1.0." in done.output, done.output
     assert "nothing to update" in cli.invoke(args=["plugins", "update"]).output

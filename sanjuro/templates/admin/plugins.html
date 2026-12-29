@@ -110,9 +110,9 @@
 {#- The plugins being installed or updated, or how those this page was opened for went. -#}
 {% macro run_panel(run) -%}
   {% set steps = [
-    ('download', 'Download it and check it' if run.one else 'Download them and check them'),
-    ('install', ('Update' if run.updating else 'Make') ~ (' its tables' if run.one else ' their tables')),
-    ('load', 'Load it' if run.one else 'Load them'),
+    ('download', 'Downloading and verifying…'),
+    ('install', 'Updating…' if run.updating else 'Installing…'),
+    ('load', 'Loading…'),
   ] %}
   {% set done = 'updated' if run.updating else 'installed' %}
   {% set is = 'is' if run.one else 'are' %}

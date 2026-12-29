@@ -137,6 +137,7 @@
           {% for kind, what in notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
         </div>
       {% endif %}
+      <p class="pl-changelog"><a href="{{ u.changelog }}" target="_blank" rel="noopener noreferrer">Full changelog</a></p>
       {% if u.more %}
         <h3 class="pl-also">It will also</h3>
         {{ uses_list(u.more) }}
