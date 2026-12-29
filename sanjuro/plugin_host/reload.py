@@ -3,7 +3,7 @@ replaced by a new one.
 
 - The web server gets gunicorn's reload signal (HUP): a new worker starts, and the old one finishes what it's sending, for
   up to 30 seconds. It waits for a restore, which runs in it.
-- Background work ends, and its supervisor starts it again (docker/supervise.py). It waits for scans, edits, backups,
+- Background work ends, and its supervisor starts it again (launcher/). It waits for scans, edits, backups,
   the featured picks and a plugin being installed. A queue's job is put back in its queue, as at any restart.
 
 Elsewhere (`bin/dev`) nothing can start them again, and the answer says so.

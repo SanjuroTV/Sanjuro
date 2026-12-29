@@ -16,7 +16,7 @@ The client's own bugs show up as "none of the three", and are found by narrowing
 ## 1. Read what the server saw
 
 The deployed access log records each request's Range and the Content-Range sent (`range="…" sent="…"`,
-`docker/entrypoint.sh`). On the host: `docker compose logs --since 30m sanjuro | grep -E '/media/|/watch/'`.
+`sanjuro/start.py`). On the host: `docker compose logs --since 30m sanjuro | grep -E '/media/|/watch/'`.
 Ask the person to try once, right now, so the lines are fresh. Look for:
 
 - **No `/media/` request at all**: the page never loaded the video (script, markup, autoplay policy).

@@ -1,0 +1,41 @@
+"""How this version is started: what the launcher (`launcher/`) asks of it, as `python -m sanjuro.start <what>`.
+
+- `prepare`: migrate the database. Fails, and changes nothing, when it's from a newer Sanjuro.
+- `web`: the web server.
+- `background`: background work, in a process of its own beside it, so it can't slow playback.
+
+The launcher may be older than this version, so these three keep their names and meaning; what they do can change.
+"""
+
+import os
+import sys
+
+ACCESS_LOG = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" range="%({range}i)s" sent="%({content-range}o)s"'
+
+
+def commands():
+    """`{what: the arguments Python is run with}`."""
+    flask = ["-m", "flask", "--app", "sanjuro"]
+    return {
+        "prepare": [*flask, "db", "upgrade"],
+        # One worker: the rate limiter counts in memory, and restores run on a thread in it.
+        # Threads serve concurrent requests and video streams.
+        "web": [
+            "-m", "gunicorn", "sanjuro:create_app()", "--bind", "0.0.0.0:8080", "--workers", "1", "--worker-class", "gthread",
+            "--threads", os.environ.get("SANJURO_THREADS") or "8", "--timeout", "120",
+            "--access-logfile", "-", "--access-logformat", ACCESS_LOG,
+        ],
+        "background": [*flask, "background", "run"],
+    }  # fmt: skip
+
+
+def main(args):
+    if len(args) != 1 or args[0] not in commands():
+        print(f"usage: python -m sanjuro.start {'|'.join(commands())}", file=sys.stderr)
+        return 2
+    # In this one's place, so signals and the exit code are its own.
+    os.execv(sys.executable, [sys.executable, *commands()[args[0]]])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
