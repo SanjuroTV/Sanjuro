@@ -91,8 +91,9 @@ requirements.txt         only with libraries of its own: exact versions, with ha
 - Published with GitHub Pages; `SANJURO_PLUGIN_DIRECTORY` points a server elsewhere. A server makes **one conditional
   request** instead of one to GitHub per plugin, which would run into its hourly limit.
 - **When a server asks**, by itself: while it's being set up, when an admin opens **Installed** or **Browse** and its
-  copy is over a day old, and once a day only if a plugin from outside is installed. The page shows the copy it has at once and never waits. The copy is kept in the data folder, so
-  browsing works offline, with the date it's from. Nothing about the server is sent.
+  copy is over a day old, and once a day only if a plugin from outside is installed. The page
+  shows the copy it has at once and never waits. The copy is kept in the data folder, so browsing works offline, with
+  the date it's from. Nothing about the server is sent.
   A switch on **Browse** turns this off; then it asks only when an admin presses **Check for updates**.
 
 ### On the server

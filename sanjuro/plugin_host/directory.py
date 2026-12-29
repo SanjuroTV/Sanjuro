@@ -342,8 +342,8 @@ def asking():
 
 
 def ask_if_old(db):
-    """What opening **Installed** or **Browse** does: ask for the list in the background when the copy is old enough, unless the server may
-    not ask by itself. The page never waits for it."""
+    """What opening **Installed** or **Browse** does: ask for the list in the background when the copy is old
+    enough, unless the server may not ask by itself. The page never waits for it."""
     if not automatic(db) or wait_s() > 0 or not _asking.acquire(blocking=False):
         return
 
