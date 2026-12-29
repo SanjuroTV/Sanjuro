@@ -215,7 +215,7 @@ def test_one_that_fails_doesnt_stop_the_others(web, monkeypatch):
         assert run.state == "finished" and "Gone couldn’t be downloaded" in run.items[0]["error"] and run.items[1]["error"] is None
     assert loads == [1] and recorded(web).version == "1.1.0"
     found = page(web, f"/admin/plugins?run={run_id}")
-    assert "Load it" in found and "Gone couldn’t be downloaded" in found
+    assert "Downloading and verifying…" in found and "Updating…" in found and "Loading…" in found and "Gone couldn’t be downloaded" in found
 
 
 def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
@@ -254,7 +254,7 @@ def test_how_several_went(web):
             both = [item("example", "Example"), item("second", "Second")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
-    assert "Installing 2 plugins" in text and "Make their tables" in text
+    assert "Installing 2 plugins" in text and "Installing…" in text
     with web.app.app_context(), write_transaction() as db:
         run = db.get(PluginRun, 1)
         run.active, run.state, run.finished_at, run.step = None, "finished", done, "load"
