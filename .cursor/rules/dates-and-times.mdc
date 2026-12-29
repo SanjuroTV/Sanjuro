@@ -11,9 +11,8 @@ time zone. Never show UTC unless:
 
 - UTC is the viewer's zone, or
 - the viewer's zone is unknown (then the time says "UTC"), or
-- the design explicitly calls for another zone, and the text names it (the
-  captions settings' "Server time (PST)", the lookup budget "counted per day
-  (UTC)").
+- the design explicitly calls for another zone, and the text names it ("Server
+  time (PST)", a budget "counted per day (UTC)").
 
 How, on the web:
 
@@ -26,7 +25,7 @@ How, on the web:
 - The viewer's zone comes from the `tz` cookie that `site.js` sets on every
   page. Without it (a browser's first page) times are shown in UTC with a
   "UTC" label, and `layout.html` reloads the page once the cookie is set.
-- A time of day set in the server's zone (the nightly captions window, the
+- A time of day set in the server's zone (the nightly window, the
   featured rebuild) is shown converted: `times.server_clock(time)`, followed by
   `times.zone_suffix()`.
 - "Today", "Yesterday" and day headings are decided in the viewer's zone too

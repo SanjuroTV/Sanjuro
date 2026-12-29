@@ -33,7 +33,7 @@ SOURCE_LABELS = {
 
 def source_label(source):
     """Where a genre came from, in words: the core's, else what the plugin it's from calls it (`Plugin.sources`), on or off.
-    Without that plugin, its last part ("omdb" of "lookup:omdb")."""
+    Without that plugin, its last part ("site" of "example:site")."""
     if source in SOURCE_LABELS:
         return SOURCE_LABELS[source]
     named = (plugin.sources[source] for plugin in registry.available().values() if source in plugin.sources)

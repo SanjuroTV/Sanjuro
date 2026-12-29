@@ -11,7 +11,7 @@ from ..models import ANONYMOUS_ROLE, Permission, Profile, Role, User, UserPermis
 PERMISSIONS = {
     "video.view": "Watch videos",
     "library.edit": "Edit library metadata, fields, genres, import rules and shelves",
-    "library.scan": "Scan the media folder and manage the caption queue",
+    "library.scan": "Scan the media folder and manage background queues",
     "playlist.edit.own": "Create and edit your own playlists",
     "playlist.edit.any": "Edit anyone's playlists",
     "profile.manage": "Add, rename and delete their own account's profiles",
@@ -31,7 +31,7 @@ GROUPS = (
     )),
     ("Library", (
         ("library.edit", "Edit the library", "Metadata, fields, genres, import rules and shelves. Opens Library."),
-        ("library.scan", "Scan the media folder", "Start and stop scans, and pause the caption queue or move videos to its front. Opens Library."),
+        ("library.scan", "Scan the media folder", "Start and stop scans, and pause background queues or move videos to their front. Opens Library."),
     )),
 )  # fmt: skip
 LABELS = {code: label for _group, rows in GROUPS for code, label, _hint in rows}

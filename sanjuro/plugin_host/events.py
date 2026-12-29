@@ -21,7 +21,7 @@ NAMES = {
     "my_list.added",
     # The nightly featured picks were built: `movie_ids`, `series_ids`, the first few of each pool.
     "featured.built",
-    # How videos' pictures are shown changed (Touch-ups' Picture shape): `video_ids`. Their pictures are drawn again.
+    # How videos' pictures are shown changed: `video_ids`. Their pictures are drawn again.
     "videos.picture_changed",
 }
 

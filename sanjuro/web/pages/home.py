@@ -25,7 +25,7 @@ def home(db):
     its id when this person may take entries out, else None), `cards`.
     `movies`: `cards`. `videos`: `sets` (collection cards for the visible sets, A–Z, at most 12; shown on a line
     of their own before the videos) and `cards`. `series`: `cards` (series cards).
-    A plugin's row (`plugin_host.rows`; Ratings' `for_you` and `because`), one section or more: `plugin` (its
+    A plugin's row (`plugin_host.rows`), one section or more: `plugin` (its
     name), `title`, `anchor` (`{"kind", "id", "title"}` the row is about, or None) and `entries` (`{"kind":
     "video" | "series", "card"}`), at most a shelf.
     Rows that come out empty are left out, except My List, Movies and Series (Videos stays with only sets).
@@ -140,7 +140,7 @@ def _entries(cards, items):
 
 
 def _anchor(cards, anchor):
-    """`{"kind", "id", "title"}` of what a plugin's row is about (Because you liked), or None when it's gone."""
+    """`{"kind", "id", "title"}` of what a plugin's row is about, or None when it's gone."""
     kind, item_id = anchor
     card = cards.video(item_id) if kind == "video" else cards.series(item_id)
     return {"kind": kind, "id": card["id"], "title": card["title"]} if card is not None else None

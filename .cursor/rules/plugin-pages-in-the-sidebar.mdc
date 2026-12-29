@@ -13,7 +13,7 @@ only be found through the gear on Plugins › Manage, so it looks as if it isn't
 - **Every Library page of the plugin belongs to that item**: the item's `endpoint` or one of its `views`. That
   includes `settings_page`, which the gear on Manage also opens.
 - **The item opens the plugin's main page.** With a queue or another work page, that page, with Settings as a tab
-  beside it (as Captions, Lookups and Intros & credits do). With only settings, the settings page itself,
+  beside it. With only settings, the settings page itself,
   showing the plugin's status (what `status` says on Manage) above its settings.
 - **`who` matches who can open the page**: `admin` for a page behind `superuser_required`, `scan` or `edit` for
   `scanner_required` or `editor_required`.

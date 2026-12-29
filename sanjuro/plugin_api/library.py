@@ -48,7 +48,7 @@ def videos_for(db, ids):
 @core_api
 def display_shapes(db, videos):
     """`{video_id: (width, height)}`: the size each video's picture is shown at, where a plugin corrects its file's
-    own shape (`provides["display_shape"]`). Seek previews draws its frames at it."""
+    own shape (`provides["display_shape"]`). Draw frames of a video at it."""
     from ..library import display
 
     return display.shapes(db, videos)
@@ -65,7 +65,7 @@ def picture_shape(probe_doc):
 def picture_changed(db, video_ids):
     """Say that how these videos' pictures are shown has changed (a plugin corrected their shape), inside the write
     that changed it: their wide stills are deleted, their card stills are made again on their next request, and
-    plugins hear `videos.picture_changed` (Seek previews makes their frames again). A still someone chose stays."""
+    plugins hear `videos.picture_changed` (to make their own pictures again). A still someone chose stays."""
     from .. import plugin_host
     from ..library import display, thumbs
 

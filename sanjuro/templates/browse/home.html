@@ -45,7 +45,7 @@
           </ul>
         </section>
       {% elif section.plugin %}
-        {#- A plugin's row (Ratings' For you and Because you liked): a title, and what it's about linked after it. -#}
+        {#- A plugin's row: a title, and what it's about linked after it. -#}
         {% set row_id = 'row-' ~ section.kind ~ ('-' ~ section.anchor.id if section.anchor else '') %}
         <section class="shelf" aria-labelledby="{{ row_id }}">
           <h2 id="{{ row_id }}">{{ section.title }}{% if section.anchor %} <a href="{{ url_for('browse.watch', video_id=section.anchor.id) if section.anchor.kind == 'video' else url_for('browse.series_page', series_id=section.anchor.id, **{'from': 'home'}) }}">{{ section.anchor.title }}</a>{% endif %}</h2>

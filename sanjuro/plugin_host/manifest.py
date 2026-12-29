@@ -162,7 +162,7 @@ class BackupSection:
     export: Callable
     replace: Callable
     what: str
-    # What it leaves out because it makes it again after a restore, in a few words ("seek previews"); empty for nothing.
+    # What it leaves out because it makes it again after a restore, in a few words ("pictures of each video"); empty for nothing.
     remade: str = ""
 
 
@@ -255,13 +255,13 @@ class Plugin:
     rows: tuple = ()
     # Shelves it adds to a title's page (`Shelf`).
     shelves: tuple = ()
-    # Its own scripts, paths under its package's `static/` ("js/lookups.js"), served at `/plugins/<name>/static/…`
+    # Its own scripts, paths under its package's `static/` ("js/example.js"), served at `/plugins/<name>/static/…`
     # and put in its pages with `_plugins.html`'s `script`. Nothing else of `static/` is served.
     scripts: tuple = ()
-    # Its own stylesheet, a path under `static/` ("css/lookups.css"): on every page while it's on, so each rule is
+    # Its own stylesheet, a path under `static/` ("css/example.css"): on every page while it's on, so each rule is
     # about its own classes, which start with its name (`checks.style_problems`).
     stylesheet: str = ""
-    # What people call where its changes come from, {source: name} (`{"lookup:omdb": "OMDb"}`, the `source` it passes
+    # What people call where its changes come from, {source: name} (`{"example:site": "Example Site"}`, the `source` it passes
     # `library.change_video`), for the genres' mappings. Not access.
     sources: dict = field(default_factory=dict)
     # When the core changes videos' details (`Change`).
@@ -386,7 +386,7 @@ def in_short(said):
 
 
 def queue_text(queue):
-    """How the install dialog and Manage describe a queue: "Captions, at night, taking turns with other heavy work"."""
+    """How the install dialog and Manage describe a queue: "Example, at night, taking turns with other heavy work"."""
     when = "at night" if queue.when == "nightly" else "any time"
     heavy = ", taking turns with other heavy work" if queue.heavy else ""
     return f"{queue.label}, {when}{heavy}"

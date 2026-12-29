@@ -102,7 +102,7 @@ def offers(what):
 
 
 def media_header(db, video):
-    """A replacement for part of a video's file, from an enabled plugin (Touch-ups' corrected header): `{"path",
+    """A replacement for part of a video's file, from an enabled plugin: `{"path",
     "start", "length", "size", "mtime", "tag"}`, or None. `/media` sends the file's bytes before `start`, the file at
     `path`, then the file's bytes after `start + length`, when the file is still `size` bytes and last changed at
     `mtime`. `path` must be a file in the answering plugin's own folder (`DATA_DIR/plugins/<name>/`): an answer
@@ -141,8 +141,8 @@ def _header_ok(answer, folder):
 
 
 def display_shapes(db, videos):
-    """The size each video's picture is shown at, where an enabled plugin corrects its file's own (Touch-ups'
-    Picture shape): `{video_id: (width, height)}`. The first plugin's answer in name order wins."""
+    """The size each video's picture is shown at, where an enabled plugin corrects its file's
+    own: `{video_id: (width, height)}`. The first plugin's answer in name order wins."""
     found = {}
     for answer in provided("display_shape", db, list(videos)):
         for video_id, size in answer.items():
@@ -168,7 +168,7 @@ def segments(db, videos):
 
 
 def previews(db, videos):
-    """Small frames of each video for the player's bar, from an enabled plugin (Seek previews): `{video_id:
+    """Small frames of each video for the player's bar, from an enabled plugin: `{video_id:
     {"width", "height", "every", "columns", "rows", "count", "sheets"}}`. Frame `i` is `every * i` seconds in, at
     column `i % columns` and row `i // columns % rows` of sheet `i // (columns * rows)`; `sheets` are image
     addresses on this server. When more than one plugin answers for a video, the first in name order wins."""
@@ -181,8 +181,8 @@ def previews(db, videos):
 
 
 def not_wanted(db, profile_id, kind, ids):
-    """Which of these videos or series (`kind`) this person doesn't want offered, from enabled plugins (Ratings'
-    Not for me): a set of ids."""
+    """Which of these videos or series (`kind`) this person doesn't want offered, from enabled
+    plugins: a set of ids."""
     found = set()
     for answer in provided("not_wanted", db, profile_id, kind, list(ids)):
         found |= set(answer)

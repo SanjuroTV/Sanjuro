@@ -87,7 +87,7 @@ class _SeekingFile:
 
 
 class _SplicedFile:
-    """A video's file with part of it replaced (`plugin_host.media_header`: Touch-ups' corrected header), read as
+    """A video's file with part of it replaced (`plugin_host.media_header`), read as
     one file: the file's bytes before `start`, the replacement, then the file's bytes after `start + length`.
     Seekable, so ranges are read from where they start. The original file is never written."""
 
@@ -202,7 +202,7 @@ def media(video_id):
     if video is None or not video.visible:
         abort(404)
     path = _content_file(video.file.path)
-    # A plugin's corrected header (Touch-ups), read by key; with none, the file is sent exactly as it is on disk.
+    # A plugin's corrected header, read by key; with none, the file is sent exactly as it is on disk.
     header = _matching_header(db, video, path)
     db.rollback()
     activity.touch()

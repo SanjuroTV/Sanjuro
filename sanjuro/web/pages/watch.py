@@ -70,7 +70,7 @@ def _media(doc, shown=None):
     """What the scan's probe found in the file: `{"container", "video_codec", "audio_codecs", "width", "height",
     "display_width", "display_height"}`, names as ffprobe gives them (`"mov,mp4,m4a,3gp,3g2,mj2"`, `"h264"`,
     `["aac"]`). `width` and `height` are the stored frame's; `display_*` the size the picture is shown at, which a
-    plugin may correct (`shown`, Touch-ups' Picture shape: the file is then served saying so). Whether a player can
+    plugin may correct (`shown`: the file is then served saying so). Whether a player can
     play it depends on the device and its software, so the server doesn't say; a client asks its own player."""
     doc = doc or {}
     display_width, display_height = display.served(doc, shown)
@@ -106,7 +106,7 @@ def watch(db, video, param):
     video for the player's bar, from an enabled plugin (`plugin_host.previews`), or None. A hidden video (only
     library editors see it) has no context, subtitles, chapters, segments, previews or My List.
 
-    `shelves` are what enabled plugins show under the details (Ratings' **More like this**), as `Cards.shelves`:
+    `shelves` are what enabled plugins show under the details, as `Cards.shelves`:
     for a visible movie or other video, never an episode (its series' page has them).
     """
     context = _context(db, video, param)
@@ -119,7 +119,7 @@ def watch(db, video, param):
     shelves = plugin_host.shelves("watch", db, video, g.profile.id) if video.visible and video.kind != "episode" else []
     shelf_videos = [i for shelf in shelves for kind, i in shelf["items"] if kind == "video"]
     shelf_series = [i for shelf in shelves for kind, i in shelf["items"] if kind == "series"]
-    # Posters for the shelves (More like this) only: the page's own card and Up next use stills.
+    # Posters for the shelves only: the page's own card and Up next use stills.
     cards = Cards(db, [video.id] + list(up_next or []) + shelf_videos, shelf_series, my_list=bool(video.visible), posters=True)
     card = stills([cards.featured(video.id, hidden=True)])[0]
     card["playable"] = bool(video.visible)

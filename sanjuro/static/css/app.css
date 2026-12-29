@@ -336,7 +336,7 @@ a {
 .details { grid-area: details; min-width: 0; }
 .playlist { grid-area: playlist; min-width: 0; }
 .comments { grid-area: comments; min-width: 0; }
-/* Plugins' shelves (More like this): under everything else, the page's full width, in one column or two. */
+/* Plugins' shelves: under everything else, the page's full width, in one column or two. */
 .watch > .title-shelves { grid-column: 1 / -1; min-width: 0; max-width: none; margin: 28px 0 0; padding: 0; }
 
 .meta span + span::before {
@@ -3674,7 +3674,7 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .vp-bubble { position: absolute; bottom: 20px; left: 0; display: flex; flex-direction: column; align-items: center; max-width: min(240px, 80%); transform: translateX(-50%); padding: 4px 8px; border-radius: 6px; background: rgba(18,18,18,.92); font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
 .vp-bubble-title { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .vp-bubble-text { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
-/* A seek preview's frame (`data-previews`, a plugin's): drawn from a sheet of frames, above the time. player.js sets
+/* A small frame of the video (`data-previews`, a plugin's): drawn from a sheet of frames, above the time. player.js sets
    its size and which frame of the sheet shows; the bubble then carries no background of its own. */
 .vp-bubble.has-frame { max-width: none; gap: 6px; padding: 0; background: none; }
 .vp-bubble.has-frame .vp-bubble-text { max-width: 240px; padding: 4px 8px; border-radius: 6px; background: rgba(18,18,18,.92); }
@@ -4119,8 +4119,8 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 }
 
 /* ------------------------------------------------------------------
-   Captions made on this server: Library → Captions (manage/captions.html), the Overview's Captions panel,
-   Library → Captions → Settings, and the Captions section of a video's and a series' metadata.
+   Background queues: a queue's page, its panel on the Overview, and settings pages, the core's and plugins'
+   (docs/plugins.md lists the classes a plugin can use).
    ------------------------------------------------------------------ */
 .cap .adm-eyebrow a { color: inherit; text-decoration: none; }
 .adm .cap-ghost { background: transparent; color: var(--adm-ink); box-shadow: inset 0 0 0 1.5px var(--adm-line); }
@@ -4137,7 +4137,7 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 .adm-progress.is-held i { background: var(--k-seen); }
 .cap-now.is-running, .cap-panel.is-running { box-shadow: 0 0 0 2px var(--accent, var(--adm-accent)); }
 
-/* The video being captioned appears and goes by growing from no height (grid rows 0fr → 1fr). It isn't clipped
+/* What's being worked on appears and goes by growing from no height (grid rows 0fr → 1fr). It isn't clipped
    once open, so its panel keeps its shadow. */
 .cap-live { display: grid; }
 .cap-now-wrap { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.3s ease, opacity 0.2s ease; }
@@ -4213,7 +4213,7 @@ mark { background: none; color: inherit; font-weight: 800; text-decoration: unde
 .cap-facts span { color: var(--adm-muted); font-size: 0.8rem; }
 .cap-facts b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* Library → Captions → Settings. */
+/* Settings pages. */
 .cap-settings { display: grid; gap: 20px; }
 .cap-settings h2 { font-size: 1.1rem; }
 .cap-default { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; padding: 0; }

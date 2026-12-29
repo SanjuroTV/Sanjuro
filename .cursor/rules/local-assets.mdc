@@ -17,7 +17,7 @@ rendering until its lookup fails). It also tells that site about every page view
   Check the licence allows redistribution (OFL, MIT, Apache and similar do).
 - Plain links someone clicks (`<a href="https://www.imdb.com/…">`) are fine: nothing is fetched until they
   click.
-- The server's own calls to outside services (OMDb, TVmaze, caption models) are features someone turns on;
+- The server's own calls to outside services are features someone turns on;
   they run in the background or on request and never hold up a page. A page doesn't wait on them.
 - `tests/test_local_assets.py` fails on an external address in a template, stylesheet or script.
 - **When in doubt, ask the maintainer before adding it**: anything a page or an API client would fetch from

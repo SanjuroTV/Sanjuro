@@ -15,13 +15,13 @@ More in [Screenshots](docs/screenshots.md).
   Pick up where you left off in **Continue watching**, save movies, episodes and whole series to **My List**, and
   keep **playlists** of your own (hand-ordered, or smart ones built from rules).
 - **Profiles**: several people on one account, as on a streaming service, each with their own history, resume
-  points, ratings, My List and playlists. Profiles can have a color or a picture.
-- **Ratings and recommendations** (a plugin a new server offers): rate titles Not for me, Like or Love; a nightly
-  build turns ratings and what you finish into **For you** and **Because you liked** rows.
+  points, My List and playlists. Profiles can have a color or a picture.
+- **Plugins** add features, and an admin picks which to install. For example, **Ratings &
+  recommendations** suggests titles from what people like and finish, and **Captions** makes subtitles for videos without
+  any (speech to text, on the server).
 - **Library** (for editors and admins): edit metadata one video at a time or in bulk, define your own fields,
   set import rules by path, choose a frame as a custom image, and arrange Home's, Movies' and Series' rows and
-  **shelves**. With plugins, metadata can be looked up from OMDb and TVmaze, and captions made for videos
-  without any (speech to text, on the server).
+  **shelves**.
 - **Accounts** with roles and permissions. Sign-up can be open, or closed with admins adding accounts.
 - **Backup & restore** to move metadata, playlists, shelves, history and settings between servers.
 - **A JSON API** ([docs/api.md](docs/api.md)) for other clients, returning what the web's pages show.

@@ -62,7 +62,7 @@ from ..models import (
 )
 from ..plugin_host import backups as plugin_backups, registry
 from ..settings import DEFAULT_SIGNUP_ROLE, SIGNUP_ENABLED, set_setting
-from . import FORMAT, LABELS, NAMES, OLDEST, VERSION, VERSIONS
+from . import FORMAT, LABELS, NAMES, OLDEST, RETIRED, VERSION, VERSIONS
 from .records import ART, POSTER, plan_records, spoken_language
 
 CHUNK = 500
@@ -82,7 +82,6 @@ FILES = {
     "import_rules": "import_rules.json",
     "settings": "settings.json",
     "users": "users.json",
-    "api_keys": "api_keys.json",
 }
 EMPTY = {
     "metadata": {},
@@ -92,7 +91,6 @@ EMPTY = {
     "import_rules": [],
     "settings": {},
     "users": [],
-    "api_keys": {},
 }
 
 
@@ -164,6 +162,7 @@ class Backup:
         if not isinstance(schema, str) or not migrate.known(schema):
             raise BackupError(f"{name} was made by a newer Sanjuro (its database is newer). Update this server, then upload it again.")
         listed = manifest.get("sections") if isinstance(manifest.get("sections"), dict) else {}
+        listed = {section: entry for section, entry in listed.items() if section not in RETIRED}
         unknown = sorted(set(listed) - set(LABELS))
         if unknown:
             raise BackupError(f"{name} has parts this version doesn’t know ({', '.join(unknown)}). Update this server, then upload it again.")
@@ -331,7 +330,6 @@ def describe(name, counts):
         "import_rules": [n("rules", "rule")],
         "settings": ["sign-up settings", n("roles", "role")],
         "users": [n("accounts", "account")] + ([n("profiles", "profile")] if "profiles" in counts else []),
-        "api_keys": [n("keys", "key")],
     }[name]
     return " · ".join(parts)
 
@@ -576,9 +574,6 @@ def restore_settings(backup, ctx):
             set_setting(db, DEFAULT_SIGNUP_ROLE, default)
         else:
             default = None
-        # The schedule last: a backup's own wins over the window an older one kept with the captions.
-        captions = data.get("captions") if isinstance(data.get("captions"), dict) else {}
-        schedule.restore(db, {k: captions[k] for k in ("window", "idle") if k in captions})
         if isinstance(data.get("schedule"), dict):
             schedule.restore(db, data["schedule"])
     state = "on" if data.get("signup_enabled") else "off"
@@ -623,17 +618,6 @@ def restore_users(backup, ctx):
                 db.add(UserPermission(user_id=user.id, permission_code=code))
     outcome.chip("ok", accounts, "accounts")
     outcome.chip("ok", profiles, "profiles")
-    return outcome
-
-
-def restore_api_keys(backup, ctx):
-    """Kept for the backup's format: keys are restored with their plugins' parts (Lookups' providers'). A backup
-    from before then has its keys here; they're left out, and typed again in the plugin's settings."""
-    data = backup.json("api_keys")
-    outcome = Outcome("api_keys")
-    found = data.get("providers") if isinstance(data, dict) else None
-    if isinstance(found, dict) and found:
-        outcome.note("Keys kept here by an older server aren’t restored: type them again in Lookups → Settings.")
     return outcome
 
 
@@ -1144,9 +1128,6 @@ def restore_watch_history(backup, ctx):
     outcome.chip("ok", queued, "in My List")
     outcome.chip("", missing, "for files not here")
     outcome.chip("skip", no_owner, "people left out: not in the backup’s accounts")
-    if any(isinstance(u.get("ratings"), list) and u["ratings"] for u in people):
-        # Ratings are the Ratings plugin's part of a backup now: an older server kept them here.
-        outcome.note("Ratings an older server kept with the watch history aren’t restored.")
     return outcome
 
 
@@ -1154,7 +1135,6 @@ def restore_watch_history(backup, ctx):
 BEFORE_FILES = {
     "settings": restore_settings,
     "users": restore_users,
-    "api_keys": restore_api_keys,
     "metadata": restore_metadata,
     "subtitles": restore_subtitles,
     "import_rules": restore_import_rules,

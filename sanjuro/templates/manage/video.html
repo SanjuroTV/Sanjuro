@@ -64,7 +64,7 @@
             {% if probe.width %}<dt>Video</dt><dd>{{ probe.width }}×{{ probe.height }}{% if probe.video_codec %} · {{ probe.video_codec | upper }}{% endif %}</dd>{% endif %}
             <dt>Added</dt><dd>{{ video.added_at | local('date') }}</dd>
           </dl>
-          {#- Plugins' parts about the file (Touch-ups' Picture shape): their controls name the edit form
+          {#- Plugins' parts about the file: their controls name the edit form
              (`form="video-form"`), so Save saves them and they reach the plugin through `Change.after`. -#}
           {{ plugin_slot('video_file', video=video, form=form) }}
         </div>
