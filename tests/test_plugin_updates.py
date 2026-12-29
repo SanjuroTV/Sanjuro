@@ -345,7 +345,7 @@ def test_what_github_adds_to_notes_is_left_out():
     assert notes.parts(f"**Full Changelog**: {REPOSITORY}/commits/v1.0.0", FILE) == []
     # What someone wrote themselves stays.
     assert notes.parts("Thanks!\n\n## New Contributors\n* @maya\n\n## Fixes\n* Sorted by @ and name", FILE) == [
-        ("text", "Thanks!"), ("text", "Fixes"), ("list", ["Sorted by @ and name"]),
+        ("text", "Thanks!"), ("text", "New Contributors"), ("list", ["@maya"]), ("text", "Fixes"), ("list", ["Sorted by @ and name"]),
     ]  # fmt: skip
 
 
@@ -382,3 +382,12 @@ def test_the_command(web):
     assert "nothing to update" in cli.invoke(args=["plugins", "update"]).output
     web.lists(version("1.2.0"), blocked=[{"versions": ["1.1.0"], "why": "No."}])
     assert "1.1.0 is installed, and blocked: No." in cli.invoke(args=["plugins", "browse"]).output
+
+
+def test_the_command_says_only_what_changed(web, monkeypatch):
+    web.lists(version())
+    release = directory.Release(FILE, "c" * 64, 5, utcnow(), GENERATED, said(version="1.1.0"), "")
+    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("parcel", "Parcel", "1.0.0", release, ())])
+    asked = web.app.test_cli_runner().invoke(args=["plugins", "update", "parcel"], input="n\n").output
+    assert f"1.1.0:\n- Made faster by half\n- Smaller, by a lot\nFull changelog: {FULL}\n" in asked, asked
+    assert "@maya" not in asked and "New Contributors" not in asked
