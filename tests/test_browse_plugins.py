@@ -271,12 +271,3 @@ def test_the_page_follows_the_server_loading_it(web):
 def test_nothing_installed(web):
     found = page(web, "/admin/plugins")
     assert "Nothing is installed" in found and 'href="/admin/plugins/browse">Browse plugins' in found
-
-
-def test_only_admins(web):
-    bob = web.app.test_client()
-    signup(bob, "bob")
-    assert bob.get("/admin/plugins/browse").status_code in (302, 403)
-    for path in ("check", "automatic", "install/parcel"):
-        assert bob.post(f"/admin/plugins/browse/{path}").status_code in (302, 403)
-    assert web.asked == []

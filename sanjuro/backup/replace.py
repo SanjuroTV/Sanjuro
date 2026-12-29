@@ -127,7 +127,7 @@ def _attach_files(live, backup, ctx, progress):
     for it. Walks `media_files` by id in batches; each batch's videos are read by `videos.file_id`
     (unique). Returns the staging library's video ids, the highest
     id of this server's files, and which records have no file here."""
-    given = assign(ctx.records, _files_with(live, [f for record in ctx.records for f in record.fingerprints]))
+    given = assign(ctx.records, _files_with(live, [record.fingerprint for record in ctx.records]))
     video_ids = []
     after = 0
     done = 0
@@ -192,18 +192,15 @@ def _add_missing(live, backup, ctx, last_file_id, records, progress):
     """The backup's records with no file here: a missing file each, from now, and its hidden video. The files are
     numbered after this server's (`last_file_id`), and added to them by `_copy_in`. Returns the videos' ids."""
     now = utcnow()
-    stills = {fingerprint for fingerprint, _wide, _name in backup.thumbnails()}
     video_ids = []
     for start in range(0, len(records), WALK_BATCH):
         batch = records[start : start + WALK_BATCH]
         with Session(live) as read:
-            taken = set(read.scalars(select(MediaFile.path).where(MediaFile.path.in_([r.path for r in batch if r.path]))))
+            taken = set(read.scalars(select(MediaFile.path).where(MediaFile.path.in_([r.path for r in batch]))))
         with write_transaction() as db:
             for number, record in enumerate(batch, start=start + 1):
-                # A version 1 record's current file is the one its still was stored under.
-                fingerprint = next((f for f in record.fingerprints if f in stills), record.fingerprints[0])
-                path = record.path
-                if path is None or path in taken:
+                fingerprint, path = record.fingerprint, record.path
+                if path in taken:
                     path = f".missing/{last_file_id + number}-{fingerprint}"
                 taken.add(path)
                 media_file = MediaFile(

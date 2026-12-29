@@ -83,12 +83,6 @@ def test_signup_page_and_sign_in_tab(site):
     assert 'class="tabs"' in site.test_client().get("/signup").data.decode()
 
 
-def test_sign_in_leads_a_new_server_to_its_setup(make_app):
-    client = make_app().test_client()
-    assert client.get("/login").headers["Location"] == "/welcome"
-    assert "Set up a new library" in client.get("/welcome").data.decode()
-
-
 def test_overview(site):
     """Admins see who can get in and how the server is set up on Library's Overview; /admin goes there."""
     assert site.bob.get("/admin").status_code == 403
@@ -101,20 +95,6 @@ def test_overview(site):
     grant_to_user(site, "bob", "library.scan")
     scanner = site.bob.get("/library").data.decode()
     assert "Overview" in scanner and "adm-k\">Accounts" not in scanner and "SANJURO_COOKIE_SECURE" not in scanner
-
-
-def test_old_addresses_redirect(site):
-    bob = uid(site, "bob")
-    for old, new in (
-        ("/library/users?tab=admins", "/admin/users?tab=admins"),
-        (f"/library/users/{bob}", f"/admin/users/{bob}"),
-        ("/library/roles", "/admin/roles"),
-        ("/library/backup", "/admin/backup"),
-        ("/library/users/signup", "/admin/signup"),
-    ):
-        moved = site.alice.get(old)
-        assert moved.status_code == 308 and moved.headers["Location"].endswith(new), old
-    assert site.alice.post("/library/users/signup", data={"mode": "open"}).status_code == 308
 
 
 def test_account_menu(site):

@@ -86,10 +86,6 @@ def create_app(overrides=None):
 
     with app.app_context():
         sync_permissions(db.get_db())
-        # Folders from before tracks were listed in the database. Nothing to do once they're gone.
-        from .library.subtitles import move_legacy
-
-        move_legacy()
 
     return app
 

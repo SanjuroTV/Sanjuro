@@ -3,9 +3,6 @@
 A restore loads into an empty library, so every readable record becomes a video, whatever its ids or paths were on
 the server that made the backup: one on this server's file with its fingerprint (`assign`), or a hidden one on a
 missing file, which a scan finds again by its fingerprint.
-
-Section version 1 had records apart from videos: one could have several fingerprints, no path, and be a leftover no
-video showed. Of several such records for the same files, the one a video showed wins.
 """
 
 from dataclasses import dataclass, field
@@ -25,8 +22,8 @@ MAX_FINGERPRINT = 64
 @dataclass
 class Record:
     changes: dict
-    fingerprints: list  # its file's; a version 1 record's can be several files'
-    path: str | None  # its file's path there; None from version 1
+    fingerprint: str  # its file's
+    path: str  # its file's path there
     size: int
     shown: bool
     reviewed: bool | None  # whether it was reviewed there; None for not said
@@ -35,7 +32,6 @@ class Record:
 @dataclass
 class RecordsPlan:
     created: list = field(default_factory=list)  # `Record`s
-    duplicates: int = 0  # leftovers that lost to a record a video showed
     invalid: list = field(default_factory=list)  # records that couldn't be read
 
 
@@ -121,21 +117,13 @@ def wanted_changes(record, fields, errors):
 
 
 def plan_records(records, fields):
-    """Read every record, and choose among those for the same files. `fields` maps keys to this library's fields."""
+    """Read every record. `fields` maps keys to this library's fields."""
     plan = RecordsPlan()
-    items = []
     for number, record in enumerate(records, start=1):
         errors = []
-        fingerprints = record.get("fingerprints") if isinstance(record, dict) else None
-        path = record.get("path") if isinstance(record, dict) and isinstance(record.get("path"), str) else None
-        if path and isinstance(record.get("fingerprint"), str):
-            fingerprints = [record["fingerprint"]]
-        if (
-            not isinstance(fingerprints, list)
-            or not fingerprints
-            or any(not isinstance(f, str) or not f or len(f) > MAX_FINGERPRINT for f in fingerprints)
-        ):
-            plan.invalid.append(f"Record {number}: no file fingerprints")
+        fingerprint, path = (record.get("fingerprint"), record.get("path")) if isinstance(record, dict) else (None, None)
+        if not all(isinstance(value, str) and value for value in (fingerprint, path)) or len(fingerprint) > MAX_FINGERPRINT:
+            plan.invalid.append(f"Record {number}: no file")
             continue
         wanted = wanted_changes(record, fields, errors)
         if isinstance(record.get("art_still"), str) and record["art_still"].startswith("art/"):
@@ -149,15 +137,7 @@ def plan_records(records, fields):
         reviewed = record["reviewed"] if isinstance(record.get("reviewed"), bool) else None
         size = record.get("size") if isinstance(record.get("size"), int) and record["size"] >= 0 else 0
         shown = record.get("shown") is not False
-        items.append((number, Record(wanted, list(dict.fromkeys(fingerprints)), path or None, size, shown, reviewed)))
-
-    # Version 1's records sharing a file: when one of them was shown, the others are leftovers.
-    shown_for = {f for _number, record in items if record.shown for f in record.fingerprints}
-    for _number, record in items:
-        if record.path is None and not record.shown and any(f in shown_for for f in record.fingerprints):
-            plan.duplicates += 1
-            continue
-        plan.created.append(record)
+        plan.created.append(Record(wanted, fingerprint, path, size, shown, reviewed))
     return plan
 
 
@@ -169,7 +149,7 @@ def spoken_language(entry):
 
 def assign(records, files):
     """Which record each of this server's files gets: `{file id: index in records}`. `files` is
-    `[(id, path, fingerprint, missing)]`, those with one of the records' fingerprints.
+    `[(id, path, fingerprint, missing)]`, those with a record's fingerprint.
 
     Among files with the same contents: the record from the same path, then one with the same file name, then in
     order, files that are here before missing ones. Each record goes to one file while there are others; a file left
@@ -177,8 +157,7 @@ def assign(records, files):
     """
     waiting = {}
     for index, record in enumerate(records):
-        for fingerprint in record.fingerprints:
-            waiting.setdefault(fingerprint, []).append(index)
+        waiting.setdefault(record.fingerprint, []).append(index)
     first = {fingerprint: min(found, key=lambda i: (not records[i].shown, i)) for fingerprint, found in waiting.items()}
     used, given = set(), {}
 
@@ -190,16 +169,7 @@ def assign(records, files):
         still = []
         for file in left:
             file_id, path, fingerprint, _missing = file
-            found = next(
-                (
-                    i
-                    for i in waiting.get(fingerprint, ())
-                    # A version 1 record is every one of its files'.
-                    if (records[i].path is None and len(waiting[fingerprint]) == 1)
-                    or (i not in used and same(records[i].path or "", path))
-                ),
-                None,
-            )
+            found = next((i for i in waiting.get(fingerprint, ()) if i not in used and same(records[i].path, path)), None)
             if found is None:
                 still.append(file)
             else:

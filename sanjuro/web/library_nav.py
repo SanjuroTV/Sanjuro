@@ -43,7 +43,7 @@ GROUPS = (
         Item("overview", "Overview", "manage.admin_index", "manage", ("admin.admin_overview", "manage.scan_status")),
         Item("review", "Needs review", "manage.review", "edit", ("manage.review_decide", "manage.review_done")),
         Item("metadata", "Metadata", "manage.metadata_list", "edit", (
-            "manage.metadata_edit", "manage.metadata_run", "manage.manage", "manage.video_edit", "manage.series_edit",
+            "manage.metadata_edit", "manage.metadata_run", "manage.video_edit", "manage.series_edit",
             "manage.link_pick", "manage.link_apply", "manage.manage_apply", "manage.resuggest_apply",
             "manage.metadata_values",
         ), wide=True, roomy=True),

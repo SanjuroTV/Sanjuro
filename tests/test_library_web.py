@@ -113,12 +113,6 @@ def test_users_without_video_view_see_a_note_and_get_403(library):
     assert dave.get("/account").status_code == 200
 
 
-def test_admin_pages_need_library_edit(library):
-    for url in ("/library", "/library/metadata", "/library/review", "/library/fields", "/library/rules", "/admin/backup", "/library/unplayable"):
-        assert library.bob.get(url).status_code == 403, url
-        assert library.alice.get(url).status_code == 200, url
-
-
 def test_hidden_videos_are_404_except_for_editors(library):
     video_id = ids(library)["Ikiru"]
     with library.app_context(), write_transaction() as db:
@@ -234,7 +228,7 @@ def test_back_arrow_returns_to_the_shelf_that_opened_the_page(library):
     assert saved.status_code == 302 and "from=movies" in saved.headers["Location"]
 
 
-def test_admin_pages_render(library):
+def test_admin_pages_render_for_editors_only(library):
     v = ids(library)
     for url in (
         "/library",
@@ -251,10 +245,8 @@ def test_admin_pages_render(library):
         f"/library/videos/{v['Ikiru']}",
     ):
         assert library.alice.get(url).status_code == 200, url
+        assert library.bob.get(url).status_code == 403, url
     assert b"broken.avi" in library.alice.get("/library/unplayable").data
-    assert library.alice.get("/library/manage?scope=nonsense").status_code == 404
-    # Needs review was a view of Metadata; it's a page of its own again.
-    assert library.alice.get("/library/metadata?view=review").headers["Location"].endswith("/library/review")
 
 
 # Watching
@@ -1685,8 +1677,7 @@ def test_my_list_saves_videos_and_series_newest_first(library):
     library.bob.post(f"/watch/{v['Seven Samurai']}/progress", data={"position": "30"})
     saved = library.bob.post("/my-list/toggle", data={"video_id": v["Ikiru"], "next": "/"})
     assert saved.status_code == 302 and saved.headers["Location"] == "/"
-    # The old address still works, for pages from before.
-    library.bob.post("/collections/watch-later", data={"video_id": v["Rashomon"]})
+    library.bob.post("/my-list/toggle", data={"video_id": v["Rashomon"]})
     library.bob.post("/my-list/toggle", data={"series_id": series_id})
     assert my_list_order(library, "bob") == [("series", series_id), ("video", v["Rashomon"]), ("video", v["Ikiru"])]
     with library.app_context():
@@ -1808,19 +1799,6 @@ def test_my_list_edits_like_a_collection_but_keeps_its_name(library):
     assert "Renamed" not in page and "<h1>My List</h1>" in page
     watch = library.bob.get(f"/watch/{v['Ikiru']}?in=collection:{cid}").data.decode()
     assert "Remove from My List" not in watch and 'class="my-list-wide" aria-pressed="true"' in watch
-
-
-def test_there_is_no_mark_watched(library):
-    """Videos count as watched by playing them to the end; nothing offers to mark one by hand."""
-    v = ids(library)
-    assert library.bob.post(f"/watch/{v['Ikiru']}/progress", data={"position": "40"}).status_code == 204
-    page = library.bob.get(f"/watch/{v['Ikiru']}").data.decode()
-    assert "Mark watched" not in page and "/watched" not in page and 'data-start="40.0"' in page
-    home = library.bob.get("/").data.decode()
-    assert "Mark watched" not in home and "continue=1" not in home
-    menu = library.bob.get(f"/collections/actions?video={v['Ikiru']}&continue=1").data.decode()
-    assert "Mark watched" not in menu
-    assert library.bob.post(f"/watch/{v['Ikiru']}/watched").status_code == 404
 
 
 # Query plans for the web layer's own queries.

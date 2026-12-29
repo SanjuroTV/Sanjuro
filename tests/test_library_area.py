@@ -130,7 +130,6 @@ def test_settings_sit_beside_their_queue(site):
     assert re.search(r'class="md-crumbs"><a href="/library/fields">Fields</a></p>', main)
     assert "<h1>Genres</h1>" in main and "page-tabs" not in main
     assert site.bob.get("/library/genres").status_code == 403  # a scanner, not an editor
-    assert site.alice.get("/admin/genres?open=x").headers["Location"].endswith("/library/genres?open=x")
 
 
 def test_a_pages_title_is_its_sidebar_item(site):

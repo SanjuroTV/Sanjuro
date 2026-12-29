@@ -124,7 +124,7 @@ def link_apply():
     """Give the videos a copy of another's metadata. Each is edited on its own from then on."""
     videos_arg = request.form.getlist("video")
     source_id = public_ids.decode("video", request.form.get("source") or "")
-    back = safe_next(request.form.get("next")) or url_for("manage.manage")
+    back = safe_next(request.form.get("next")) or url_for("manage.metadata_list")
     get_db().rollback()
     with write_transaction() as db:
         source = db.get(Video, source_id) if source_id is not None else None

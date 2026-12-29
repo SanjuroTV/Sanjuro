@@ -437,8 +437,7 @@ def test_scan_imports_subtitle_files_beside_videos(app, content):
 
 
 def test_extraction_is_marked_done(app, tmp_path):
-    """A row says extraction ran. A sidecar on its own doesn't, and an old folder that holds a track or `none`
-    does once it's moved."""
+    """A row says extraction ran. A sidecar on its own doesn't."""
     from sanjuro.db import get_db, write_transaction
     from sanjuro.library import subtitles
 
@@ -451,59 +450,6 @@ def test_extraction_is_marked_done(app, tmp_path):
         assert subtitles.extract(tmp_path / "missing.mkv", data_dir, fingerprint, {"subtitle_tracks": []}) == 0
         assert subtitles.extracted(get_db(), fingerprint)
         assert subtitles.path_of(data_dir, fingerprint, "en.vtt").is_file()
-        legacy_of = {"e" * 64: "none", "2" * 64: "2.vtt"}
-        for fingerprint, name in legacy_of.items():
-            legacy = data_dir / "subtitles" / fingerprint
-            legacy.mkdir(parents=True)
-            (legacy / name).write_text("WEBVTT\n" if name.endswith(".vtt") else "")
-        assert subtitles.move_legacy(data_dir) == 2
-        get_db().rollback()
-        for fingerprint in legacy_of:
-            assert subtitles.extracted(get_db(), fingerprint), fingerprint
-            assert not (data_dir / "subtitles" / fingerprint).exists()
-
-
-def test_legacy_folders_become_flat_files(app):
-    """A per-video folder becomes flat names and rows. A second file in the same language is numbered, a
-    generation still in progress is dropped, and a later start finds nothing to move."""
-    import json
-
-    from sanjuro.db import get_db, write_transaction
-    from sanjuro.library import subtitles
-    from sanjuro.models import MediaFile
-
-    from .library_helpers import add_video
-
-    with app.app_context():
-        data_dir = app.config["DATA_DIR"]
-        fingerprint = "ab" * 32
-        with write_transaction() as db:
-            video = add_video(db, "legacy.mkv", "Legacy")
-            video.file.fingerprint = fingerprint
-            video.file.probe = {"subtitle_tracks": [{"codec": "subrip", "language": "eng"}]}
-            file_id = video.file.id
-        base = data_dir / "subtitles" / fingerprint
-        (base / "side").mkdir(parents=True)
-        (base / "side" / "en.srt.vtt").write_text("WEBVTT\n\nEnglish\n")
-        (base / "side" / "en.ass.vtt").write_text("WEBVTT\n\nAlso English\n")
-        (base / "0.vtt").write_text("WEBVTT\n\nStream\n")
-        (base / "auto").mkdir()
-        (base / "auto" / "ja.vtt").write_text("WEBVTT\n\nJapanese\n")
-        (base / "auto" / "ja.json").write_text(json.dumps({"spoken": "ja", "language": "ja"}))
-        (base / "auto" / ".partial").mkdir()
-        (base / "auto" / ".partial" / "ja.vtt").write_text("WEBVTT\n\nHalf\n")
-        (base / ".extracted").touch()
-        assert subtitles.move_legacy(data_dir) == 1
-        assert not base.exists()
-        get_db().rollback()
-        rows = subtitles._rows(get_db(), fingerprint)
-        assert {row.name for row in rows} == {"en.vtt", "en.2.vtt", "en.3.vtt", "ja.auto.vtt"}
-        assert {row.origin for row in rows if not row.generated} == {"en.srt", "en.ass", "0"}
-        made = next(row for row in rows if row.generated)
-        assert made.note["spoken"] == "ja"
-        assert subtitles.extracted(get_db(), fingerprint)
-        assert get_db().get(MediaFile, file_id).fingerprint == fingerprint
-        assert subtitles.move_legacy(data_dir) == 0
 
 
 def test_subtitle_names():

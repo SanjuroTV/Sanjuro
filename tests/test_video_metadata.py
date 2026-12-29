@@ -266,7 +266,6 @@ def test_review_lists_changed_files(app, content):
         scan(content)
     signup(app.test_client(), "alice")  # first account: admin
     alice = new_client(app, "alice")
-    assert alice.get("/library/metadata?view=review").headers["Location"].endswith("/library/review")
     page = alice.get("/library/review").data.decode()
     assert "Changed files" in page and "Nothing needs review" not in page
     group = re.search(r'href="/library/metadata\?review=(\d+)"><b>Changed files', page).group(1)
@@ -309,14 +308,14 @@ def test_use_metadata_from_copies_it(app):
     with app.app_context():
         keep_pid, other_pid = public_ids.encode("video", ids["keep"]), public_ids.encode("video", ids["other"])
 
-    picked = alice.post("/library/manage", data={"video_id": [other_pid], "action": "link", "next": "/library/manage"})
+    picked = alice.post("/library/manage", data={"video_id": [other_pid], "action": "link", "next": "/library/metadata"})
     assert picked.status_code == 302 and f"video={other_pid}" in picked.headers["Location"]
     page = alice.get(picked.headers["Location"] + "&q=kee").data.decode()
     assert "Keeper" in page and "keep.mp4" in page and "Other" in page
     source = re.search(r'name="source" value="([^"]+)"', page).group(1)
     assert source == keep_pid
-    done = alice.post("/library/link", data={"video": [other_pid], "source": source, "next": "/library/manage"})
-    assert done.status_code == 302 and done.headers["Location"].endswith("/library/manage")
+    done = alice.post("/library/link", data={"video": [other_pid], "source": source, "next": "/library/metadata"})
+    assert done.status_code == 302 and done.headers["Location"].endswith("/library/metadata")
     with app.app_context():
         db = get_db()
         moved = db.get(Video, ids["other"])

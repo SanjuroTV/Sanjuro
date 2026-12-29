@@ -1,6 +1,6 @@
 """Editing several videos at once from Library → Metadata, and Re-suggest from path."""
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import flash, redirect, render_template, request, url_for
 
 from ... import public_ids
 from ...db import get_db, write_transaction
@@ -8,28 +8,6 @@ from ...library import loaders, meta, review
 from ...library.suggest import suggest
 from ..common import editor_required, manage_bp, video_values, videos_for
 from .shared import Invalid, int_or_none
-
-
-@manage_bp.get("/library/manage")
-@editor_required
-def manage():
-    """The old Edit videos page: its scopes become the Metadata list's filters."""
-    scope = request.args.get("scope", "all")
-    kind, _, rest = scope.partition(":")
-    args = {}
-    if kind == "folder" and rest.strip("/"):
-        args["folder"] = rest
-    elif kind == "series" and rest:
-        args["series"] = rest
-    elif kind == "review":
-        args["view"] = "review"
-    elif kind == "field" and ":" in rest:
-        args["f"] = rest
-    elif kind not in ("all", "collection"):
-        abort(404)
-    if request.args.get("q"):
-        args["q"] = request.args["q"]
-    return redirect(url_for("manage.metadata_list", **args))
 
 
 def bulk_changes(db, form):
@@ -60,7 +38,7 @@ def bulk_changes(db, form):
 @editor_required
 def manage_apply():
     ids = public_ids.decode_all("video", request.form.getlist("video_id"))
-    back = request.form.get("next") or url_for("manage.manage")
+    back = request.form.get("next") or url_for("manage.metadata_list")
     action = request.form.get("action")
     if not ids:
         flash("Tick some videos first.")
@@ -145,7 +123,7 @@ def resuggest_preview(ids, back):
 @editor_required
 def resuggest_apply():
     ids = public_ids.decode_all("video", request.form.getlist("video_id"))
-    back = request.form.get("next") or url_for("manage.manage")
+    back = request.form.get("next") or url_for("manage.metadata_list")
     get_db().rollback()
     try:
         with write_transaction() as db:

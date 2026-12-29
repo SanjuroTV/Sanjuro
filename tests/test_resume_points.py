@@ -46,7 +46,9 @@ def test_a_set_resumes_then_plays_next_then_ends(site):
     assert _card(_page(site, set_id)) is None
 
     _watch(site, "BB Segment 2", "120")
-    card = _card(_page(site, set_id))
+    page = _page(site, set_id)
+    card = _card(page)
+    assert "Play from the start" in page
     assert "BB Segment 2" in card and "Resume" in card and "2:00 of 10:00" in card
     assert f'href="/watch/{ref(site, "video", site.clips["BB Segment 2"])}?{context}"' in card
     assert _card(_page(site, set_id, site.alice)) is None  # someone else's place
@@ -61,6 +63,9 @@ def test_a_set_resumes_then_plays_next_then_ends(site):
 
     _watch(site, "BB Segment 3", FINISHED)
     assert _card(_page(site, set_id)) is None
+    _watch(site, "BB Segment 1", FINISHED)
+    _watch(site, "BB Segment 3", FINISHED)
+    assert "Watch again" in _page(site, set_id)
 
 
 def test_watched_from_anywhere_counts(site):

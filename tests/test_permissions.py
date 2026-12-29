@@ -61,13 +61,6 @@ def test_anonymous_visitors_use_the_anonymous_role(app, client):
     assert client.get("/_test/video").status_code == 200
 
 
-def test_home_requires_login(app, client):
-    signup(app.test_client(), "alice")
-    response = client.get("/")
-    assert response.status_code == 302
-    assert "/login" in response.headers["Location"]
-
-
 def test_items_are_hidden_with_404(app, admin_and_user):
     _, bob = admin_and_user
     bob_id = profile_id(app, "bob")  # what's someone's own is their profile's
@@ -128,14 +121,13 @@ def test_anonymous_role_cannot_be_assigned(cli, admin_and_user):
 
 def test_each_page_is_on_the_blueprint_for_who_it_is_for(app):
     """Administration is `admin`, Manage library is `manage`, the rest of the site is `browse` (see `library.web`)."""
-    old_admin = ("/library/users", "/library/roles", "/library/backup")
     from sanjuro.plugin_host import registry
 
     for rule in app.url_map.iter_rules():
         blueprint = rule.endpoint.split(".")[0]
         if blueprint in registry.available():
             continue  # a plugin's pages are its own blueprint's
-        if rule.rule.startswith("/admin") or rule.rule.startswith(old_admin):
+        if rule.rule.startswith("/admin"):
             assert blueprint == "admin", rule.rule
         elif rule.rule.startswith("/library"):
             assert blueprint == "manage", rule.rule

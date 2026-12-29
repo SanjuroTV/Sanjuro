@@ -405,7 +405,6 @@ def _collections(db, collections, users, out=None, prefix="", places=None):
         )
         if collection.owner_id is None:
             found[-1]["places"] = sorted((places or {}).get(collection.id, ()))
-            # Older backups have no "visible": there, a library collection was visible while it had pages.
             found[-1]["visible"] = collection.visibility == "public"
             if collection.is_set:
                 found[-1]["set"] = True

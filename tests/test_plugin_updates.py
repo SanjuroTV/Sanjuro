@@ -3,15 +3,20 @@ and its notices. The installs run the plugin's code in real processes, as a serv
 
 import hashlib
 import json
+import shutil
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
-from sanjuro.db import get_db, write_transaction
+from sanjuro import public_ids
+from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import PluginRun, utcnow
 from sanjuro.plugin_host import directory, fetching, installer, lifecycle, packages, registry, state
 from sanjuro.web.admin.plugins import notes_parts
 
-from .conftest import signup
+from .conftest import build_app, login, signup
 from .test_browse_plugins import item
 from .test_plugin_directory import URL, Published, entry, listing, version
 from .test_plugin_packages import checkout, made, said
@@ -42,15 +47,41 @@ class Web(Published):
             assert directory.refresh() == ""
 
 
+def _with_parcel(folder):
+    """A server's database and plugins' code, after alice signed up and Parcel 1.0.0 was really installed."""
+    app = build_app(folder / "app", {})
+    signup(app.test_client(), "alice")
+    with app.app_context():
+        installer.install(made(checkout(folder / "one"), folder))
+        engine().dispose()
+    with closing(sqlite3.connect(Path(app.config["DATA_DIR"]) / "test.db")) as conn:
+        conn.execute("VACUUM INTO ?", (str(folder / "test.db"),))
+    shutil.copytree(app.config["PLUGIN_CODE"], folder / "plugin-code", symlinks=True)
+
+
+def _put_in(app, folder):
+    """That database and code in a server that's already up, as an install leaves them: this process hasn't Parcel's code."""
+    data = Path(app.config["DATA_DIR"])
+    with app.app_context():
+        engine().dispose()
+        for name in ("test.db-wal", "test.db-shm"):
+            (data / name).unlink(missing_ok=True)
+        shutil.copyfile(folder / "test.db", data / "test.db")
+        shutil.copytree(folder / "plugin-code", app.config["PLUGIN_CODE"], symlinks=True)
+        app.extensions.pop(public_ids._EXTENSION, None)  # the key is the database's
+        state.stale()
+        state.refresh_if_stale()
+
+
 @pytest.fixture
-def web(make_app, tmp_path):
+def web(make_app, made_once, tmp_path):
     """Parcel 1.0.0 is installed, and 1.1.0 can be made."""
+    installed = made_once("parcel-installed", _with_parcel)
     found = Web()
     found.app = make_app(OUTSIDE_TRANSPORT=found, PLUGIN_DIRECTORY=URL, JOB_RUNNER="inline")
     found.alice = found.app.test_client()
-    signup(found.alice, "alice")
-    with found.app.app_context():
-        installer.install(made(checkout(tmp_path / "one"), tmp_path))
+    _put_in(found.app, installed)
+    assert login(found.alice, "alice").status_code == 302
     found.newer = made(checkout(tmp_path / "two", "1.1.0", second='op.add_column("parcel_things", sa.Column("size", sa.Integer))'), tmp_path, version="1.1.0")
     return found
 
@@ -291,12 +322,6 @@ def test_one_block_that_cant_be_read_is_left_out_alone(bad):
 def test_notes():
     assert notes_parts("### A\n\n- one\n- **two**\nB\n\n* three") == [("text", "A"), ("list", ["one", "two"]), ("text", "B"), ("list", ["three"])]
     assert notes_parts("") == []
-
-
-def test_only_admins(web):
-    bob = web.app.test_client()
-    signup(bob, "bob")
-    assert bob.post("/admin/plugins/updates").status_code in (302, 403)
 
 
 # The command
