@@ -3,7 +3,7 @@
 Sanjuro gets numbered releases, and an admin can install a newer one with a button. It works the same in a Docker container
 and on a computer that runs Sanjuro without Docker, such as the ready-made image for small computers that's planned next.
 
-Status: **planned**. Nothing is built, and the questions at the end are open.
+Status: **planned**. Nothing is built yet.
 
 ## Today
 
@@ -53,7 +53,8 @@ from it. All of today's packages come ready-made for Intel and ARM on Python 3.1
 ## Finding out about a new version
 
 A server reads `release.json` from the newest release, at an address that never changes. The request says nothing about the
-server beyond the User-Agent that every outside call has. The answer is kept in the data folder, so no page waits for it.
+server beyond the User-Agent that every outside call has. It asks once a day by itself, unless an admin turns that off on
+**Updates**. The answer is kept in the data folder, so no page waits for it.
 
 An admin sees a new version on Library's **Overview**, where plugin updates are already announced, and on a new **Updates**
 page. **Check now** asks right away. A bad release is withdrawn by making the one before it the newest again. Servers that
@@ -169,7 +170,7 @@ Each step is a pull request.
 - [ ] **1. Locked packages** and Python 3.13 in the tests.
 - [ ] **2. `SANJURO_MEDIA_DIR`.**
 - [ ] **3. Releases:** the workflow, `release.json`, the published image, `compose.yaml` for it, and the README. Then the first
-      release.
+      release, 0.2.0.
 - [ ] **4. The supervisor:** choosing a version, trying it, confirming it and going back. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk,
       and being killed at every step.
@@ -180,9 +181,9 @@ Each step is a pull request.
 
 The first release that can update itself is the one with step 6. Servers with an earlier one get there by pulling its image.
 
-## To decide
+## Decided on 2026-12-29
 
-1. **Does a server look for new versions by itself?** Proposed: once a day, with a switch to turn it off. It's the first outside
-   request a new server would make without anyone asking: the plugin list is only asked for daily once a plugin is installed.
-2. **What's the first release called?** Proposed: 0.2.0, so it can't be mistaken for today's 0.1.0. 1.0.0 waits until updating
-   has been through a few releases.
+- **Servers look for new versions by themselves,** once a day, with a switch to turn it off. It's the first outside request a
+  new server makes without anyone asking: the plugin list is only asked for daily once a plugin is installed.
+- **The first release is 0.2.0,** so it can't be mistaken for today's 0.1.0. 1.0.0 waits until updating has been through a few
+  releases.
