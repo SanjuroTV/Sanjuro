@@ -25,6 +25,8 @@ Usage: bin/dev <command> [args]
   test-plugin <folder> [args]
                   Run the tests of a plugin in a checkout of its own (its tests/), on this one's test server
   lint [args]     Check the code with ruff: unused imports, undefined names (args go to `ruff check`)
+  lock [args]     Write requirements.txt again after changing pyproject.toml's packages. Versions stay as they are unless
+                  asked for: --upgrade for all, --upgrade-package NAME for one (args go to pip-compile). Needs Docker
   flask <args>    Run any flask command, e.g. `bin/dev flask search rebuild`
 EOF
 }
@@ -33,9 +35,12 @@ setup() {
   if [[ ! -x $VENV/bin/python ]]; then
     "$PYTHON" -m venv "$VENV"
   fi
-  if [[ ! -f $STAMP || pyproject.toml -nt $STAMP ]]; then
+  if [[ ! -f $STAMP || pyproject.toml -nt $STAMP || requirements.txt -nt $STAMP ]]; then
     "$VENV/bin/pip" install --quiet --upgrade pip
-    "$VENV/bin/pip" install --quiet -e '.[dev]'
+    # The versions servers run, as limits on what's installed. Without their hashes: with any, pip wants one for
+    # everything, this checkout too.
+    sed -n 's/^\([A-Za-z0-9._-]*==[^ ;]*\).*/\1/p' requirements.txt > "$VENV/constraints.txt"
+    "$VENV/bin/pip" install --quiet -e '.[dev]' -c "$VENV/constraints.txt"
     touch "$STAMP"
   fi
 }
@@ -76,6 +81,15 @@ case $command in
   lint)
     setup
     exec "$VENV/bin/ruff" check "$@"
+    ;;
+  lock)
+    # With the oldest Python the app supports, whichever one is here. As whoever runs this, so the file stays theirs.
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app \
+      -e CUSTOM_COMPILE_COMMAND="bin/dev lock" python:3.13-slim sh -c '
+      python -m venv /tmp/tools && PATH=/tmp/tools/bin:$PATH &&
+      pip install --quiet --disable-pip-version-check "pip-tools==7.7.0" &&
+      pip-compile --quiet --allow-unsafe --generate-hashes --no-emit-index-url --strip-extras --extra server \
+        --output-file requirements.txt "$@" pyproject.toml' lock "$@"
     ;;
   flask)
     setup

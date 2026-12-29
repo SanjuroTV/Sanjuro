@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # ffmpeg also provides ffprobe, which scans need. tzdata, so TZ names a local time for the nightly work.
 RUN apt-get update \
@@ -13,13 +13,12 @@ RUN groupadd --gid "$GID" sanjuro \
 WORKDIR /app
 
 # Dependencies first, so code changes don't reinstall them.
-COPY pyproject.toml ./
-RUN mkdir sanjuro && touch sanjuro/__init__.py \
-    && pip install --no-cache-dir '.[server]' \
-    && pip uninstall -y sanjuro && rm -rf sanjuro build
+# Exact versions with their hashes (`bin/dev lock`), and ready-made only: nothing is compiled here.
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.txt
 
-# The version comes from pyproject.toml, copied above, and the About page shows the license.
-COPY alembic.ini LICENSE ./
+# The version and what About lists come from pyproject.toml, and About shows the license.
+COPY pyproject.toml alembic.ini LICENSE ./
 COPY migrations ./migrations
 COPY sanjuro ./sanjuro
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/sanjuro-entrypoint
