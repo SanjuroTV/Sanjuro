@@ -46,7 +46,7 @@ opens Library). `bin/dev help` lists the other tasks.
 bin/dev test
 ```
 
-GitHub Actions runs them on every push and pull request, on Python 3.12 and the newest release.
+GitHub Actions runs them on every pull request and every push to `master`, on Python 3.12, which the Docker image uses.
 
 ## Deploying
 
