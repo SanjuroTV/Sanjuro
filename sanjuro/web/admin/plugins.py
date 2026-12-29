@@ -20,6 +20,7 @@ from ...plugin_host import context, directory, fetching, libraries, lifecycle, p
 from ...plugin_host.manifest import EVENT_TEXT, queue_text
 from ..common import admin_bp, superuser_required
 from ..util import saved
+from .browse_plugins import directory_shown
 
 
 def _url(endpoint):
@@ -227,6 +228,7 @@ def notes_parts(text):
 @admin_bp.get("/admin/plugins")
 @superuser_required
 def plugins_page():
+    directory.ask_if_old(get_db())
     names = [n for n in registry.available() if state.installed(n)]
     gone = state.without_code()
     known = _installed(get_db(), [*names, *gone])
@@ -252,6 +254,8 @@ def plugins_page():
         "admin/plugins.html",
         installed=every,
         updates=updates,
+        list=directory_shown(),
+        automatic=directory.automatic(get_db()),
         notes_parts=notes_parts,
         run=run_shown(request.args.get("run", type=int)),
         about=request.args.get("about"),

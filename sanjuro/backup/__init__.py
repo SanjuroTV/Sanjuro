@@ -29,5 +29,9 @@ RETIRED = {"api_keys"}
 LABELS = {name: label for name, label, _version in SECTIONS}
 VERSIONS = {name: version for name, _label, version in SECTIONS}
 # The oldest version of a section this server still reads, and why an older one is refused.
-OLDEST = {"users": (2, "was made before accounts lost their usernames, and can’t be restored here")}
+OLDEST = {
+    "users": (2, "was made before accounts lost their usernames, and can’t be restored here"),
+    "metadata": (2, "was made before each video had its own details, and can’t be restored here"),
+    "subtitles": (2, "was made before subtitles were listed in the database, and can’t be restored here"),
+}
 NAMES = [name for name, _label, _version in SECTIONS]

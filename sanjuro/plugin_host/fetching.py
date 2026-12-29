@@ -33,6 +33,7 @@ class Update:
 
     name: str
     label: str
+    repo: str
     before: str
     release: directory.Release
     # What it uses that wasn't approved, `[(group, text)]`: with any, someone has to approve it.
@@ -41,6 +42,11 @@ class Update:
     @property
     def version(self):
         return self.release.version
+
+    @property
+    def changelog(self):
+        """Everything between the two versions, on GitHub: the list only has releases whose tag is `v` and the version."""
+        return f"https://github.com/{self.repo}/compare/v{self.before}...v{self.version}"
 
 
 def update_of(name, copy=None):
@@ -60,7 +66,7 @@ def update_of(name, copy=None):
     except packages.BadPackage:
         approved = set()
     more = tuple((item["group"], item["text"]) for item in release.said["access"] if item["key"] not in approved)
-    return Update(name, listed.label, row.version, release, more)
+    return Update(name, listed.label, listed.repo, row.version, release, more)
 
 
 def updates():

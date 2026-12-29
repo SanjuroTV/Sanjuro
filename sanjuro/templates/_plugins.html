@@ -1,7 +1,7 @@
 {#- Plugins' shared pieces: each kind of access's icon (`plugin_host.manifest.GROUPS`), the install dialog and its
     list of what a plugin uses, the uninstall dialog, and what a plugin's own pages put in (`script`,
     `live_queue`). -#}
-{% from "_macros.html" import csrf %}
+{% from "_macros.html" import csrf, page_tabs %}
 
 {% macro kind_icon(group) -%}
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -28,6 +28,60 @@
     {%- endif -%}
   </svg>
   {%- endif -%}
+{%- endmacro %}
+
+{#- The tabs of Library → Plugins → Manage: how many updates there are is on **Installed**, whichever is open. -#}
+{% macro plugin_tabs(current, updates) -%}
+  {%- set n = updates | length -%}
+  {{ page_tabs([(url_for('admin.plugins_page'), 'Installed', current == 'installed'), (url_for('admin.browse_plugins'), 'Browse', current == 'browse')], 'Plugins',
+    {'Installed': (n, '1 update' if n == 1 else n ~ ' updates')} if n else {}) }}
+{%- endmacro %}
+
+{#- The badge of a plugin with a newer version. -#}
+{% macro update_badge(text='Update') -%}
+  <span class="pl-badge"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>{{ text }}</span>
+{%- endmacro %}
+
+{#- Ask for the list of plugins now. `back`: the tab to come back to. While it's asked, the button and the heading say so
+    (`data-checking`, site.js). -#}
+{% macro check_button(label, back, primary=false) -%}
+  <form method="post" action="{{ url_for('admin.check_directory') }}" data-checking>{{ csrf() }}<input type="hidden" name="back" value="{{ back }}"><button type="submit" class="md-btn{% if primary %} primary{% endif %}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6"/></svg><span>{{ label }}</span></button></form>
+{%- endmacro %}
+
+{#- How things stand with updates, at the top of both tabs, with **Check now**. `list` (`directory_shown`): when the list was
+    last had, and what was wrong. A call block's body: more buttons. -#}
+{% macro updates_head(list, updates, back) -%}
+  {%- set n = updates | length -%}
+  <div class="pl-updates">
+    {% if not n and list.checked and not list.problem %}<span class="pl-fine" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>{% endif %}
+    <div class="pl-updates-text" role="status">
+      <h2 id="pl-updates-h">
+        {%- if n %}{{ '1 update is' if n == 1 else n ~ ' updates are' }} available
+        {%- elif list.asking %}Checking for updates…
+        {%- elif list.problem %}Couldn’t check for updates
+        {%- elif list.checked %}Everything is up to date
+        {%- else %}Not checked for updates yet{% endif -%}
+      </h2>
+      {% if list.problem or list.checked %}<p>{% if list.problem %}<span class="pl-warn">{{ list.problem }}</span> {% endif %}{% if list.checked %}Last checked: {{ list.checked | local('when') }}.{% endif %}</p>{% endif %}
+    </div>
+    <div class="pl-updates-do">{{ check_button('Try again' if list.problem else 'Check now', back) }}{% if caller %}{{ caller() }}{% endif %}</div>
+  </div>
+{%- endmacro %}
+
+{#- Whether the server looks for new versions by itself, at the end of both tabs. -#}
+{% macro automatic_panel(automatic, back) -%}
+  <section class="adm-panel pb-list" aria-labelledby="pb-auto-h">
+    <form method="post" action="{{ url_for('admin.directory_automatic') }}" class="cap-switch-row" data-autosave>
+      {{ csrf() }}
+      <input type="hidden" name="back" value="{{ back }}">
+      <div>
+        <h2 id="pb-auto-h">Check for updates automatically</h2>
+        <p class="adm-sub" id="pb-auto-d">Sanjuro will notify you when updates for your installed plugins are available, and keep the list in <b>Browse</b> current. You will be prompted to update, and nothing about your server is sent.</p>
+        <noscript><button type="submit" class="md-btn">Save</button></noscript>
+      </div>
+      <input type="checkbox" class="cap-switch" role="switch" name="automatic" value="1"{% if automatic %} checked{% endif %} aria-labelledby="pb-auto-h" aria-describedby="pb-auto-d">
+    </form>
+  </section>
 {%- endmacro %}
 
 {#- What a plugin will do, one line each, with its kind's icon: `uses` is `[(group, text)]` in the dialog's order. -#}
@@ -83,6 +137,7 @@
           {% for kind, what in notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
         </div>
       {% endif %}
+      <p class="pl-changelog"><a href="{{ u.changelog }}" target="_blank" rel="noopener noreferrer">Full changelog</a></p>
       {% if u.more %}
         <h3 class="pl-also">It will also</h3>
         {{ uses_list(u.more) }}

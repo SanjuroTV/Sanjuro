@@ -15,7 +15,7 @@ tested in part has passed here and failed there. Run what CI runs before every p
 - **The whole suite, every time.** Not only the tests for the files you changed: a change in one place breaks
   tests elsewhere (a backup's manifest, a page's statement count, a shared helper). A run from before the last
   commit doesn't count.
-- **It runs in parallel** (`bin/dev test` passes `-n auto` to pytest-xdist), about a minute and a half. A test
+- **It runs in parallel** (`bin/dev test` passes `-n auto` to pytest-xdist), about a minute. A test
   must not depend on another's state or on running in order, and must keep its files in its own temporary folder.
   `-n 0` after it runs everything in one process, for `-x` or `--pdb`.
 - **Read the skips** (`-rs`). CI installs FFmpeg, so a test skipped here for want of a tool still runs there. If

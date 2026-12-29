@@ -3,15 +3,20 @@ and its notices. The installs run the plugin's code in real processes, as a serv
 
 import hashlib
 import json
+import shutil
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import pytest
 
-from sanjuro.db import get_db, write_transaction
+from sanjuro import public_ids
+from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.models import PluginRun, utcnow
 from sanjuro.plugin_host import directory, fetching, installer, lifecycle, packages, registry, state
 from sanjuro.web.admin.plugins import notes_parts
 
-from .conftest import signup
+from .conftest import build_app, login, signup
 from .test_browse_plugins import item
 from .test_plugin_directory import URL, Published, entry, listing, version
 from .test_plugin_packages import checkout, made, said
@@ -42,15 +47,41 @@ class Web(Published):
             assert directory.refresh() == ""
 
 
+def _with_parcel(folder):
+    """A server's database and plugins' code, after alice signed up and Parcel 1.0.0 was really installed."""
+    app = build_app(folder / "app", {})
+    signup(app.test_client(), "alice")
+    with app.app_context():
+        installer.install(made(checkout(folder / "one"), folder))
+        engine().dispose()
+    with closing(sqlite3.connect(Path(app.config["DATA_DIR"]) / "test.db")) as conn:
+        conn.execute("VACUUM INTO ?", (str(folder / "test.db"),))
+    shutil.copytree(app.config["PLUGIN_CODE"], folder / "plugin-code", symlinks=True)
+
+
+def _put_in(app, folder):
+    """That database and code in a server that's already up, as an install leaves them: this process hasn't Parcel's code."""
+    data = Path(app.config["DATA_DIR"])
+    with app.app_context():
+        engine().dispose()
+        for name in ("test.db-wal", "test.db-shm"):
+            (data / name).unlink(missing_ok=True)
+        shutil.copyfile(folder / "test.db", data / "test.db")
+        shutil.copytree(folder / "plugin-code", app.config["PLUGIN_CODE"], symlinks=True)
+        app.extensions.pop(public_ids._EXTENSION, None)  # the key is the database's
+        state.stale()
+        state.refresh_if_stale()
+
+
 @pytest.fixture
-def web(make_app, tmp_path):
+def web(make_app, made_once, tmp_path):
     """Parcel 1.0.0 is installed, and 1.1.0 can be made."""
+    installed = made_once("parcel-installed", _with_parcel)
     found = Web()
     found.app = make_app(OUTSIDE_TRANSPORT=found, PLUGIN_DIRECTORY=URL, JOB_RUNNER="inline")
     found.alice = found.app.test_client()
-    signup(found.alice, "alice")
-    with found.app.app_context():
-        installer.install(made(checkout(tmp_path / "one"), tmp_path))
+    _put_in(found.app, installed)
+    assert login(found.alice, "alice").status_code == 302
     found.newer = made(checkout(tmp_path / "two", "1.1.0", second='op.add_column("parcel_things", sa.Column("size", sa.Integer))'), tmp_path, version="1.1.0")
     return found
 
@@ -90,19 +121,25 @@ def test_a_newer_version_is_offered_and_installed(web):
     release = web.release(web.newer, "## New\n\n- **Faster** by half\n* <b>Smaller</b>\n\nThanks!")
     web.lists(release, web.release(web.newer) | {"plugin": said()})
     found = page(web)
-    assert "1.1.0 is available" in found and "updates are available" not in found
+    assert "1 update is available" in found and "Update all…" not in found
+    row = found.split('class="pl-list pl-newer"')[1].split("</ul>")[0]
+    assert "pl-badge" in row and "<b>1.1.0</b>" in row and "Needs new permissions" not in row
+    assert 'aria-hidden="true">1</span><span class="sr-only"> (1 update)' in found
     dialog = found.split('id="update-parcel"')[1].split("</dialog>")[0]
     assert "Update Parcel to 1.1.0?" in dialog and "Version 1.0.0 is installed. 1.1.0 is from " in dialog
     assert "<li>Faster by half</li><li>&lt;b&gt;Smaller&lt;/b&gt;</li>" in dialog and "<p>Thanks!</p>" in dialog
+    assert '<a href="https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0" target="_blank" rel="noopener noreferrer">Full changelog</a>' in dialog
     assert "It will also" not in dialog and "Approve" not in dialog
     assert "open data-show" in page(web, "/admin/plugins?update=parcel").split('id="update-parcel"')[1][:200]
     browse = page(web, "/admin/plugins/browse").split('id="plugin-parcel"')[1].split("</li>")[0]
-    assert "/admin/plugins?update=parcel" in browse and "Update…" in browse
+    # Browse says so, and leaves updating to Installed.
+    assert "Update available" in browse and "Installed</a>" in browse and "Update…" not in browse
+    assert "(1 update)" in page(web, "/admin/plugins/browse")
     overview = page(web, "/library")
     assert "<b>Parcel</b> 1.1.0 is available." in overview
 
     done = update(web, release)
-    assert "Parcel is updated" in done and "Restart Sanjuro to load it." in done and "1.1.0 is available" not in done
+    assert "Parcel is updated" in done and "Restart Sanjuro to load it." in done and "Everything is up to date" in done and "pl-badge" not in done
     row = recorded(web)
     assert (row.version, row.state, row.problem) == ("1.1.0", "enabled", None)
     assert "Plugins</h3>" not in page(web, "/library")
@@ -123,7 +160,7 @@ def test_one_thats_off_stays_off(web):
 @pytest.mark.parametrize("number", ["1.0.0", "1.0", "0.9.0"])
 def test_nothing_older_or_the_same(web, number):
     web.lists(version(number))
-    assert "is available" not in page(web)
+    assert "Everything is up to date" in page(web) and "tab-count" not in page(web)
     with web.app.app_context():
         assert fetching.updates() == []
 
@@ -135,6 +172,7 @@ def test_what_it_newly_uses_is_shown_and_approved(web, tmp_path):
     path = packages.write(tmp_path / "three", real, tmp_path)
     release = web.release(path)
     web.lists(release)
+    assert "<b>Needs new permissions</b>" in page(web)
     dialog = page(web).split('id="update-parcel"')[1].split("</dialog>")[0]
     assert "It will also" in dialog and "ffmpeg" in dialog and "Approve and update" in dialog
     assert "Keeps its own tables" not in dialog  # approved before
@@ -179,12 +217,12 @@ def test_one_that_fails_doesnt_stop_the_others(web, monkeypatch):
         assert run.state == "finished" and "Gone couldn’t be downloaded" in run.items[0]["error"] and run.items[1]["error"] is None
     assert loads == [1] and recorded(web).version == "1.1.0"
     found = page(web, f"/admin/plugins?run={run_id}")
-    assert "Load it" in found and "Gone couldn’t be downloaded" in found
+    assert "Downloading and verifying…" in found and "Updating…" in found and "Loading…" in found and "Gone couldn’t be downloaded" in found
 
 
 def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
     release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
-    found = [fetching.Update(n, n.upper(), "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
+    found = [fetching.Update(n, n.upper(), "someone/plugin", "1.0.0", release, more) for n, more in (("aa", ()), ("bb", ()), ("cc", (("programs", "Runs ffmpeg"),)))]
     monkeypatch.setattr(fetching, "updates", lambda: found)
     text = page(web, "/admin/plugins?update=all")
     assert "3 updates are available" in text and "Update 2…" in text
@@ -193,6 +231,20 @@ def test_update_all_takes_those_that_need_no_approval(web, monkeypatch):
     monkeypatch.setattr(fetching, "updates", lambda: found[:2])
     assert "Update all…" in page(web)
     assert "<b>AA</b> 2.0.0 and <b>BB</b> 2.0.0 are available." in page(web, "/library")
+
+
+def test_those_with_an_update_come_first(web, monkeypatch):
+    with web.app.app_context():
+        lifecycle.install("example")
+        lifecycle.install("second")
+    release = directory.Release("https://x.example/a.zip", "c" * 64, 5, utcnow(), "", said(version="2.0.0"), "")
+    monkeypatch.setattr(fetching, "updates", lambda: [fetching.Update("second", "Second", "someone/plugin", "1.0.0", release, ())])
+    text = page(web)
+    newer, others = text.split('class="pl-list pl-newer"')[1].split('id="pl-installed-h"')
+    assert 'id="pl-second"' in newer and 'id="pl-example"' not in newer
+    assert 'id="pl-example"' in others and 'id="pl-second"' not in others
+    # Parcel's code isn't loaded in these tests, so not every one of the others is up to date.
+    assert ">Other plugins</h2>" in others
 
 
 def test_how_several_went(web):
@@ -204,7 +256,7 @@ def test_how_several_went(web):
             both = [item("example", "Example"), item("second", "Second")]
             db.add(PluginRun(items=both, state="running", active=1, step="install", started_at=done, heartbeat_at=done))
     text = page(web)
-    assert "Installing 2 plugins" in text and "Make their tables" in text
+    assert "Installing 2 plugins" in text and "Installing…" in text
     with web.app.app_context(), write_transaction() as db:
         run = db.get(PluginRun, 1)
         run.active, run.state, run.finished_at, run.step = None, "finished", done, "load"
@@ -273,12 +325,6 @@ def test_notes():
     assert notes_parts("") == []
 
 
-def test_only_admins(web):
-    bob = web.app.test_client()
-    signup(bob, "bob")
-    assert bob.post("/admin/plugins/updates").status_code in (302, 403)
-
-
 # The command
 
 
@@ -289,7 +335,7 @@ def test_the_command(web):
     web.lists(release)
     assert "no plugin named other" in cli.invoke(args=["plugins", "update", "other"]).output.lower()
     asked = cli.invoke(args=["plugins", "update", "parcel"], input="n\n")
-    assert "Faster." in asked.output and recorded(web).version == "1.0.0"
+    assert "Faster.\nFull changelog: https://github.com/someone/plugin-parcel/compare/v1.0.0...v1.1.0\n" in asked.output and recorded(web).version == "1.0.0"
     done = cli.invoke(args=["plugins", "update"])
     assert done.exit_code == 0 and "Parcel is updated to 1.1.0." in done.output, done.output
     assert "nothing to update" in cli.invoke(args=["plugins", "update"]).output

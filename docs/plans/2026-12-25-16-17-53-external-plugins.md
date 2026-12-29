@@ -90,9 +90,10 @@ requirements.txt         only with libraries of its own: exact versions, with ha
   size, date, notes and its `plugin.json`, with the approval list. It also carries `blocked` and `notices`, and which plugins a new server suggests.
 - Published with GitHub Pages; `SANJURO_PLUGIN_DIRECTORY` points a server elsewhere. A server makes **one conditional
   request** instead of one to GitHub per plugin, which would run into its hourly limit.
-- **When a server asks**, by itself: while it's being set up, when an admin opens **Browse** and its copy is over a day old, and once a day only if a plugin from
-  outside is installed. The page shows the copy it has at once and never waits. The copy is kept in the data folder, so
-  browsing works offline, with the date it's from. Nothing about the server is sent.
+- **When a server asks**, by itself: while it's being set up, when an admin opens **Installed** or **Browse** and its
+  copy is over a day old, and once a day only if a plugin from outside is installed. The page
+  shows the copy it has at once and never waits. The copy is kept in the data folder, so browsing works offline, with
+  the date it's from. Nothing about the server is sent.
   A switch on **Browse** turns this off; then it asks only when an admin presses **Check for updates**.
 
 ### On the server
@@ -183,13 +184,15 @@ welcome cards' look.
 
 **Plugins** gets two tabs (`page_tabs`): **Installed** and **Browse**. Mockups come before building.
 
-- **Installed** (Manage today) lists only what's installed. "Not installed" goes. A row with a newer version says so
-  ("1.3.0 is available") with **Update…**, whose dialog has the release notes and any new access. **Update all** covers
-  those that need no new approval. **Background tasks** stays here. With nothing installed, it says so and leads to
-  **Browse**.
+- **Installed** (Manage today) lists only what's installed. "Not installed" goes. A row with a newer version comes
+  first and says so ("1.2.0 → 1.3.0") with **Update…**, whose dialog has the release notes and any new access.
+  **Update all** covers those that need no new approval. **Background tasks** stays here. With nothing installed, it
+  says so and leads to **Browse**.
+- **Both tabs** start with how things stand with updates and **Check now**, and have the switch for checking
+  automatically below their lists. The **Installed** tab has the number of updates.
 - **Browse** (`/admin/plugins/browse`) lists the directory: a search box, then 24 to a page with **Previous** and **Next**,
   in alphabetical order. Each has its name, publisher, description and version, and **Install…**, **Installed** or **Not
-  compatible**.
+  compatible**. One with a newer version has a badge, and is updated on **Installed**.
   Search and page are in the address, so both work without script. When the directory can't be reached and there's no copy, it
   says so and offers **Try again**.
 - **Sizes:** one list at every size, a row for each plugin, with its button at the row's end. On phones **Install…** is
@@ -235,6 +238,8 @@ can't download.
       only when there's an update or a blocked version. A run now waits up to 15 seconds for background work that's being
       started again, so a second plugin can be installed right after the first. Tried under gunicorn: two updated together in
       about four seconds, and none of about 690 requests failed.
+      - [x] Updates stand out: a panel for them at the top of **Installed**, a badge, the number on the tab, **Check now** and
+            the switch on both tabs, and no **Update…** in **Browse**.
 - [x] **6. Restoring** a backup downloads its plugins. Both reviews (the welcome flow's and **Backup & restore**'s) list those this
       server doesn't have, ticked, with what each uses; unticking one leaves it and its data out. A backup now says each plugin's
       name and the repository it's from, and another publisher's plugin of the same name isn't downloaded for it. The restore's

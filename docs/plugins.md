@@ -50,9 +50,11 @@ each plugin's GitHub releases; its README says how a plugin gets on it. Admins f
 there: the server downloads the release, and refuses it unless its SHA-256 is the list's and its `plugin.json` is what the
 dialog showed. `flask plugins browse` shows this server's copy of the list.
 
-**A new version:** a newer release is offered on **Installed**, with its release notes and whatever it uses beyond what was
-approved; `flask plugins update [name]` does the same. A plugin that's off stays off. It's off while its migrations run, and
-if they fail the version before comes back; after they succeed, only a backup goes back. The list can also block a version,
+**A new version:** a newer release is offered at the top of **Installed**, with its release notes and whatever it uses beyond
+what was approved; `flask plugins update [name]` does the same. **Browse** marks it with a badge, and both tabs have
+**Check now** and the switch for checking automatically. The notes are shown as the release has them,
+with a link to the full changelog, so write only what changed, a line for each change, for the people who'll update. A
+plugin that's off stays off. It's off while its migrations run, and if they fail the version before comes back; after they succeed, only a backup goes back. The list can also block a version,
 which turns it off on every server that has it, and say something beside some versions (a notice).
 
 **Restoring a backup** that has a plugin the server doesn't downloads the newest version on the list, when that isn't older than the

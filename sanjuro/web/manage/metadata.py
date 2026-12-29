@@ -91,9 +91,6 @@ def rail(db, filters):
 @editor_required
 def metadata_list():
     db = get_db()
-    if request.args.get("view") == "review":
-        # Needs review was a view of this list; it's a page of its own now.
-        return redirect(url_for("manage.review"))
     filters = finder.parse(db, request.args)
     if request.args.get("field") or "year_from" in request.args or "year_to" in request.args or "series_title" in request.args:
         # A rail search box: fold its value into the canonical URL. Words that name one value ("kurosawa") mean it.

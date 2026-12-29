@@ -347,7 +347,10 @@ def plugins_update(name, yes):
                 click.echo(f"{update.label} {update.version} needs more than was approved: flask plugins update {update.name}")
                 continue
             if name is not None:
-                click.echo(f"{update.label} {update.before} is installed. {update.version}:\n{update.release.notes}")
+                click.echo(f"{update.label} {update.before} is installed. {update.version}:")
+                if update.release.notes:
+                    click.echo(update.release.notes)
+                click.echo(f"Full changelog: {update.changelog}")
                 for _group, text in update.more:
                     click.echo(f"  It will also: {text}")
                 if not yes:

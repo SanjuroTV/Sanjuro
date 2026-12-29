@@ -108,7 +108,6 @@ def watch_up_next(video_id):
 
 
 @browse_bp.post("/my-list/toggle")
-@browse_bp.post("/collections/watch-later")  # the old address, for pages and bookmarks from before My List
 @viewer_required
 def my_list_toggle():
     """Put this video, series or set first in My List, or take it out when it's already there."""

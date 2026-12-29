@@ -116,6 +116,7 @@ def test_nothing_works_before_there_is_an_account(server):
     assert count(app, User.id) == 0
     assert client.get("/static/css/welcome.css").status_code == 200
     page = text(client.get("/welcome"))
+    assert "Set up a new library" in page
     assert 'href="/welcome/account"' in page and 'href="/welcome/restore"' in page
     assert "theater-day.jpg" in page and "theater-night.jpg" in page and "<script" not in page
 

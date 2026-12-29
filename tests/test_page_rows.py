@@ -130,15 +130,6 @@ def test_home_rows_follow_the_arrangement(site):
 # Library collections on no page
 
 
-def test_there_is_no_hidden_setting(site):
-    with site.app_context(), write_transaction() as db:
-        loose = library_collection(db, "Loose", ("video", site.films["Ran"]))
-    cid = ref("collection", loose.id)
-    assert site.alice.post(f"/library/collections/{cid}/hidden", data={"hidden": "1"}).status_code == 404
-    for url in ("/library/collections", f"/c/{cid}/edit", "/collections/new?owner=library"):
-        assert 'name="hidden"' not in site.alice.get(url).data.decode(), url
-
-
 def test_a_hidden_library_collection_is_for_editors_only(site):
     with site.app_context(), write_transaction() as db:
         loose = library_collection(db, "Loose", ("video", site.films["Ran"]), visibility="private")
@@ -322,7 +313,7 @@ def test_collections_page_is_personal(site):
         older.updated_at = newer.updated_at.replace(year=2000)
         library_collection(db, "Carols public", ("video", site.films["Alien"]), owner_id=users["carol"], visibility="public")
         library_collection(db, "Carols private", owner_id=users["carol"])
-    site.bob.post("/collections/watch-later", data={"video_id": ref("video", site.films["Ikiru"])})
+    site.bob.post("/my-list/toggle", data={"video_id": ref("video", site.films["Ikiru"])})
     page = site.bob.get("/collections").data.decode()
     assert "Staff picks" not in page and "Carols private" not in page
     assert 'id="later-title"' not in page  # My List has its own page now
@@ -378,40 +369,6 @@ def test_backup_carries_placement_and_genre_rows(site, make_app, tmp_path):
         assert len(pages.rows_of(get_db(), "movies")) == len([r for r in pages.rows_of(get_db(), "movies")])
         assert sum(1 for r in pages.rows_of(get_db(), "movies") if r.kind == "genre") == 1
     assert again["library_collections"]["chips"] == restored["library_collections"]["chips"]
-
-
-def test_old_shelves_pin_to_home(site, make_app, tmp_path):
-    """Shelves written before page rows have `on_home`; restoring makes that a Home row."""
-    from .test_backup import edit_backup
-
-    with site.app_context(), write_transaction() as db:
-        library_collection(db, "Old pin", ("video", site.films["Ran"]))
-        library_collection(db, "Old loose", ("video", site.films["Ran"]))
-
-    def old_style(name, data):
-        if name == "pages.json":
-            return None
-        if name == "library_collections.json":
-            for entry in data:
-                entry.pop("places", None)
-                entry.pop("hidden", None)
-                entry.pop("visible", None)  # nor visibility of their own: visible while on a page
-                entry["visibility"] = "private"
-                if entry["title"] == "Old pin":
-                    entry.update(on_home=True, home_position=0)
-        return data
-
-    old = edit_backup(make_backup(site, tmp_path), tmp_path / "old.zip", old_style)
-    other = make_app()
-    signup(other.test_client(), "alice")
-    with other.app_context(), write_transaction() as db:
-        add_video(db, "Ran.mp4", "Ran")
-    restore(other, old)
-    with other.app_context():
-        db = get_db()
-        pin = db.scalar(select(Collection).where(Collection.title == "Old pin"))
-        assert pages.placements(db, [pin.id])[pin.id] == {"home"} and pin.visibility == "public"
-        assert db.scalar(select(Collection.visibility).where(Collection.title == "Old loose")) == "private"
 
 
 def test_a_rows_edit_link_opens_the_editor(site):

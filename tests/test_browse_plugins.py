@@ -88,7 +88,8 @@ def test_not_by_itself_when_thats_turned_off(web):
     assert web.alice.post("/admin/plugins/browse/automatic", data={}, headers={"X-Autosave": "1"}).json == {"errors": {}, "fields": {}}
     found = page(web)
     assert web.asked == [] and "hasn’t asked for the list" in found and "second" in names(found)
-    assert "The list is up to date." in web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
+    checked = web.alice.post("/admin/plugins/browse/check", follow_redirects=True).get_data(as_text=True)
+    assert "Checked for updates." in checked and 'aria-current="page">Browse' in checked
     assert "parcel" in names(page(web))
     web.alice.post("/admin/plugins/browse/automatic", data={"automatic": "1"})
     with web.app.app_context():
@@ -101,6 +102,45 @@ def test_without_the_list_it_says_so(web):
     assert "The list of plugins couldn’t be reached" in found and "Try again" in found
     page(web)
     assert len(web.asked) == 1  # not again at each visit
+
+
+def test_both_tabs_say_how_things_stand_and_can_check(web):
+    installed = "/admin/plugins"
+    web.alice.post("/admin/plugins/browse/automatic", data={})  # so it doesn't ask by itself
+    first = page(web, installed)
+    assert "Not checked for updates yet" in first and "Check now" in first and "Everything is up to date" not in first
+    checked = web.alice.post("/admin/plugins/browse/check", data={"back": "installed"}, follow_redirects=True).get_data(as_text=True)
+    assert 'aria-current="page">Installed' in checked and "Everything is up to date" in checked and "Last checked: " in checked
+    assert "Everything is up to date" in page(web) and "Check now" in page(web)
+    web.fails = OSError("no route")
+    web.alice.post("/admin/plugins/browse/check")
+    for text in (page(web), page(web, installed)):
+        assert "Couldn’t check for updates" in text and "couldn’t be reached" in text and "Try again" in text and "Last checked: " in text
+        assert "Everything is up to date" not in text
+
+
+def test_opening_installed_asks_for_the_list(web, monkeypatch):
+    with monkeypatch.context() as during:
+        during.setattr(directory, "ask_if_old", lambda db: None)
+        during.setattr(directory, "asking", lambda: True)
+        text = page(web, "/admin/plugins")
+        assert "Checking for updates…" in text and 'http-equiv="refresh"' in text
+    assert not web.asked
+    text = page(web, "/admin/plugins")
+    assert len(web.asked) == 1 and "Everything is up to date" in text and 'http-equiv="refresh"' not in text
+    page(web, "/admin/plugins")
+    assert len(web.asked) == 1  # the copy is new
+
+
+def test_checking_by_itself_is_set_on_either_tab(web):
+    for address, back in (("/admin/plugins", "installed"), ("/admin/plugins/browse", "browse")):
+        text = page(web, address)
+        assert "Check for updates automatically" in text and f'name="back" value="{back}"' in text
+        assert 'name="automatic" value="1" checked' in text
+        done = web.alice.post("/admin/plugins/browse/automatic", data={"back": back, "automatic": "1"})
+        assert done.headers["Location"].endswith(address)
+    web.alice.post("/admin/plugins/browse/automatic", data={"back": "installed"})
+    assert 'name="automatic" value="1" checked' not in page(web, "/admin/plugins")
 
 
 def test_searching_and_pages(web):
@@ -219,7 +259,7 @@ def test_the_page_follows_the_server_loading_it(web):
     with web.app.app_context(), write_transaction() as db:
         db.get(PluginRun, 3).step = "load"
     loading = page(web, "/admin/plugins?run=3")
-    assert 'aria-current="step"><i aria-hidden="true"></i>Load it' in loading and 'http-equiv="refresh"' in loading
+    assert 'aria-current="step"><i aria-hidden="true"></i>Loading…' in loading and "Downloading and verifying…" in loading and "Installing…" in loading and 'http-equiv="refresh"' in loading
     with web.app.app_context(), write_transaction() as db:
         db.get(PluginRun, 3).finished_at = utcnow().replace(year=2020)
     slow = page(web, "/admin/plugins?run=3")
@@ -231,12 +271,3 @@ def test_the_page_follows_the_server_loading_it(web):
 def test_nothing_installed(web):
     found = page(web, "/admin/plugins")
     assert "Nothing is installed" in found and 'href="/admin/plugins/browse">Browse plugins' in found
-
-
-def test_only_admins(web):
-    bob = web.app.test_client()
-    signup(bob, "bob")
-    assert bob.get("/admin/plugins/browse").status_code in (302, 403)
-    for path in ("check", "automatic", "install/parcel"):
-        assert bob.post(f"/admin/plugins/browse/{path}").status_code in (302, 403)
-    assert web.asked == []

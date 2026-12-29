@@ -6,7 +6,7 @@ Views are grouped by who they're for, one blueprint each (`common.py` creates th
   history, and your account.
 - `manage/` → `manage`: library editors and scanners. Library (`/library/…`), plus the editors' pages
   that live beside what they edit (`/series/<id>/edit`, Arrange rows).
-- `admin/` → `admin`: admins (superusers). Library's admin pages (`/admin/…`) and the old addresses of its pages.
+- `admin/` → `admin`: admins (superusers). Library's admin pages (`/admin/…`).
 - `api/` → `api`: the JSON API under `/api/v1/` (for other clients), signed in with a bearer token only. It
   returns what `pages/` returns, as `browse/` renders it.
 - `welcome.py` → `welcome`: setting up a new server, before it has an account (nobody to sign in as yet), and what

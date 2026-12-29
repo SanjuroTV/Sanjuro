@@ -2512,6 +2512,7 @@ body {
 .adm > .page-tabs { margin: 0; }
 .page-tabs a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; color: var(--e-ink, var(--ink)); }
 .page-tabs a[aria-current="page"] { color: var(--on-ink); }
+.tab-count { display: grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin: 0 -4px 0 8px; padding: 0 6px; border-radius: 999px; background: #c9352f; color: #fff; font-size: 0.78rem; font-weight: 700; }
 @media (hover: none) { .page-tabs a { min-height: 44px; } }
 .library select, .library input:not([type="checkbox"]):not([type="radio"]) { border-radius: 8px; border-color: #dcdcdc; }
 .rows li { border-radius: 8px !important; }
@@ -2692,8 +2693,8 @@ body {
    details open by animating their height (grid rows 0fr → 1fr), the chevron turning with them. Below 760px a row
    keeps the switch, the name, its status and the chevron; the description and the actions move into the details.
    ------------------------------------------------------------------ */
-.pl { display: grid; gap: 14px; align-content: start; --pl-danger: #c25b52; --pl-turn: 0.28s ease; }
-[data-theme="dark"] .pl { --pl-danger: #e0897f; }
+.pl { display: grid; gap: 14px; align-content: start; --pl-danger: #c25b52; --pl-new-bg: #e3f3e8; --pl-new-ink: #1f6b38; --pl-turn: 0.28s ease; }
+[data-theme="dark"] .pl { --pl-danger: #e0897f; --pl-new-bg: #1d3a27; --pl-new-ink: #8fd6a5; }
 .pl .lib-head, .pl .crumbs { margin-bottom: 0; }
 .pl-sub { margin: 14px 0 0; font-size: 1.05rem; }
 .pl .pl-panel { padding: 0; overflow: hidden; }
@@ -2710,12 +2711,23 @@ body {
 .pl-row.is-off .pl-text, .pl-row.is-off h3 { color: var(--adm-muted); }
 .pl-warn { color: var(--adm-warn); font-weight: 600; }
 .pl-icons { flex: none; display: flex; align-items: center; }
-.pl-text .pl-new { margin-top: 3px; color: var(--adm-ink); font-weight: 600; }
+.pl-text .pl-new { margin-top: 3px; font-size: 0.9rem; }
+.pl-new b { color: var(--adm-ink); }
+.pl-badge { display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px 5px 7px; border-radius: 999px; background: var(--pl-new-bg); color: var(--pl-new-ink); font-size: 0.78rem; font-weight: 700; line-height: 1; white-space: nowrap; margin-left: 4px; vertical-align: 1px; }
 .pl-text .pl-notice, .pb-text .pl-notice { margin-top: 6px; padding-left: 10px; border-left: 3px solid var(--adm-line); color: var(--adm-ink); font-size: 0.9rem; }
 .library .pl-update { flex: none; min-height: 44px; }
-.pl .pl-updates { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 20px; }
+/* How things stand with updates, at the top of its panel; the plugins that have one follow. */
+.pl-updates { display: flex; align-items: center; gap: 12px 14px; padding: 16px 20px; }
+.pl-updates-text { flex: 1; min-width: 0; }
 .library .pl-updates h2 { margin: 0; font-size: 1.05rem; }
-.library .pl-updates .md-btn { min-height: 44px; }
+.pl-updates p { margin: 2px 0 0; color: var(--adm-muted); font-size: 0.9rem; }
+.pl-updates-do { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.pl-updates-do form { margin: 0; }
+.library .pl-updates .md-btn { min-height: 44px; justify-content: center; }
+.pl [data-checking] .md-btn { display: inline-flex; align-items: center; gap: 8px; }
+.pl-fine { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pl-new-bg); color: var(--pl-new-ink); }
+.pl-newer { border-top: 1px solid var(--adm-line); }
+.library .pl-rest { margin: 8px 0 -4px; font-size: 1rem; }
 .pl-gap { flex: none; width: 44px; }
 .library .pl-icon { flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--adm-muted); cursor: pointer; }
 .library .pl-icon:hover { background: var(--e-soft, var(--soft)); color: var(--adm-ink); }
@@ -2745,7 +2757,8 @@ body {
   .pl-desc, .pl-icons > :not(.pl-more) { display: none; }
   .pl-head { flex-wrap: wrap; }
   .library .pl-update { order: 1; flex: 0 0 calc(100% - 8px); justify-content: center; text-align: center; }
-  .library .pl-updates .md-btn { flex: 1 0 100%; justify-content: center; text-align: center; }
+  .pl-updates { flex-wrap: wrap; padding: 14px 16px; }
+  .pl-updates-do { flex: 1 0 100%; }
   .pl-about-body { padding: 12px 16px 16px; }
   .pl-about-desc { display: block; }
   .pl-sum { grid-template-columns: minmax(0, 1fr); }
@@ -2793,8 +2806,8 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .pb-pages > :first-child { justify-self: start; }
 .pb-none, .pb-run { display: grid; justify-items: start; gap: 12px; }
 .library .pb-none h2, .library .pb-run h2, .library .pb-list h2 { margin: 0; font-size: 1.05rem; }
-.pb-none form, .pb-from form { margin: 0; }
-.pb-none .adm-sub, .pb-run .adm-sub, .pb-from .adm-sub { margin: 0; }
+.pb-none form { margin: 0; }
+.pb-none .adm-sub, .pb-run .adm-sub { margin: 0; }
 .pb-none .md-btn, .pb-run .md-btn { min-height: 44px; }
 .pb-run .adm-progress { width: 100%; }
 .pb-steps { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; color: var(--adm-muted); }
@@ -2804,11 +2817,11 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .pb-steps .is-done, .pb-steps [aria-current] { color: var(--adm-ink); }
 .pb-steps [aria-current] { font-weight: 600; }
 .pb-steps [aria-current] i::before { background: var(--adm-ink); }
-.pb-from { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--adm-line); }
 .pb-list .cap-switch-row { margin: 0; }
 .pl-dialog h2:focus { outline: none; }
 .pl-notes { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; padding: 12px 14px; border-radius: 10px; background: var(--e-soft, var(--soft)); font-size: 0.9rem; overflow-wrap: anywhere; }
-.pl-notes p { margin: 0; }
+.pl-notes p, .pl-changelog { margin: 0; }
+.pl-changelog a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.9rem; }
 .pl-notes ul { display: grid; gap: 2px; margin: 0; padding-left: 20px; }
 .library .pl-notes h3, .library .pl-also { margin: 0; font-size: 1rem; }
 .pl-versions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -2819,7 +2832,7 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
   .pb-row { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; }
   .pb-row .pb-state { align-self: flex-start; }
   .pb-search .md-search { max-width: none; }
-  .pb-none form, .pb-from form, .pb-none .md-btn, .pb-from .md-btn { width: 100%; }
+  .pb-none form, .pb-none .md-btn { width: 100%; }
 }
 .form-dialog:has(.pl-dialog) { max-height: min(720px, calc(100vh - 48px)); overflow-y: auto; }
 .pl-uses li { display: flex; align-items: flex-start; gap: 12px; overflow-wrap: anywhere; }

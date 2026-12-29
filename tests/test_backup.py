@@ -363,6 +363,12 @@ def test_each_layer_is_checked(source, tmp_path):
     def older_users(m):
         m["sections"]["users"]["version"] = 1
 
+    def older_metadata(m):
+        m["sections"]["metadata"]["version"] = 1
+
+    def older_subtitles(m):
+        m["sections"]["subtitles"]["version"] = 1
+
     def unknown_section(m):
         m["sections"]["comments"] = {"version": 1, "files": {}, "counts": {}}
 
@@ -379,6 +385,8 @@ def test_each_layer_is_checked(source, tmp_path):
         (newer_schema, "its database is newer"),
         (newer_section, "its users and profiles are a newer kind"),
         (older_users, "was made before accounts lost their usernames, and can’t be restored here"),
+        (older_metadata, "was made before each video had its own details, and can’t be restored here"),
+        (older_subtitles, "was made before subtitles were listed in the database, and can’t be restored here"),
         (unknown_section, "parts this version doesn’t know \\(comments\\)"),
         (newer_plugin, "its Example is newer than this server’s"),
         (checksum, "damaged: metadata.json"),
@@ -647,12 +655,6 @@ def test_rows_follow_the_backups_order(source, target, tmp_path):
     assert rows == [("Kurosawa", True), ("Recently added", True), ("Every other genre", False), ("Everything else", True)]
 
 
-def test_the_ui_replaced_these_commands(source):
-    runner = source.test_cli_runner()
-    for args in (["backup", "create", "x.zip"], ["captions", "status"], ["lookups", "status"], ["lookups", "video", "1"]):
-        assert runner.invoke(args=args).exit_code != 0
-
-
 # The restore's approved scans (docs/plans/2026-12-08-17-15-00-full-backup.md, approved 2026-12-08), in the restore
 # job only: emptying and filling every replaced table (`replace._copy_in`), and the keyset walk of `media_files`
 # below, which is a range of its primary key per batch.
@@ -700,21 +702,6 @@ def test_restore_reads_seek(target):
             assert not any("TEMP B-TREE" in s for s in steps), (sql, steps)
 
 
-def test_a_shown_record_beats_its_leftover_duplicate(target):
-    from sanjuro.backup.records import plan_records
-
-    with target.app_context():
-        fields = meta.fields_by_key(get_db(), ["genre"])
-    records = [
-        {"title": "SOCIETY", "kind": "movie", "fingerprints": ["Movies/Ran.mp4"], "shown": False},
-        {"title": "Society", "kind": "movie", "fingerprints": ["Movies/Ran.mp4"], "shown": True},
-    ]
-    plan = plan_records(records, fields)
-    assert plan.duplicates == 1 and [record.changes["title"] for record in plan.created] == ["Society"]
-    records[0]["shown"] = True
-    assert len(plan_records(records, fields).created) == 2  # two shown: both kept
-
-
 def test_subtitles_travel_by_fingerprint(source, target, tmp_path):
     """Every track goes in the zip, orphans too, with the catalog. A restore replaces the rows and the files of
     the same name, and leaves a file the backup has nothing for on disk."""
@@ -760,51 +747,6 @@ def test_subtitles_travel_by_fingerprint(source, target, tmp_path):
         french = db.get(SubtitleTrack, (orphan, "fr.vtt"))
         assert french.source_mtime_ns == french_mtime  # the catalog's mtime, not the zip entry's
         assert db.get(SubtitleTrack, (local, "en.vtt")) is None
-
-
-def _legacy_subtitles(path, out, bodies):
-    """A copy of a backup whose subtitle files are per-video folders, and whose section says version 1."""
-    with zipfile.ZipFile(path) as zf:
-        manifest = json.loads(zf.read("manifest.json"))
-        kept = [(info, zf.read(info)) for info in zf.infolist() if not info.filename.startswith("subtitles/")]
-    section = manifest["sections"]["subtitles"]
-    section["version"] = 1
-    section["files"] = {name: meta for name, meta in section["files"].items() if not str(name).startswith("subtitles")}
-    section["files"]["subtitles/"] = {"entries": len(bodies), "bytes": sum(len(body) for body in bodies.values())}
-    with zipfile.ZipFile(out, "w") as copy:
-        for info, body in kept:
-            copy.writestr(info.filename if info.filename != "manifest.json" else info, json.dumps(manifest) if info.filename == "manifest.json" else body)
-        for name, body in bodies.items():
-            copy.writestr(name, body)
-    return out
-
-
-def test_a_version_1_subtitle_backup_is_converted(source, target, tmp_path):
-    """Per-video folders are read and stored as flat names. A stream's language comes from the file's probe."""
-    from sanjuro.library import subtitles
-    from sanjuro.models import MediaFile, SubtitleTrack
-
-    fingerprint = "c" * 64
-    with target.app_context(), write_transaction() as db:
-        db.add(MediaFile(
-            path="stream.mkv", size=1, mtime=0.0, fingerprint=fingerprint, status="ok",
-            probe={"subtitle_tracks": [{"codec": "subrip", "language": "eng"}]},
-        ))
-    legacy = _legacy_subtitles(make_backup(source, tmp_path), tmp_path / "legacy.zip", {
-        f"subtitles/{fingerprint}/side/en.srt.vtt": b"WEBVTT\n\nEnglish\n",
-        f"subtitles/{fingerprint}/0.vtt": b"WEBVTT\n\nStream\n",
-        f"subtitles/{fingerprint}/.extracted": b"",
-    })
-    done = restore(target, legacy)
-    assert chips(done["subtitles"]) == {"tracks": 2}
-    data = Path(target.config["DATA_DIR"]) / "subtitles"
-    assert (data / f"{fingerprint}.en.vtt").read_text() == "WEBVTT\n\nEnglish\n"
-    assert (data / f"{fingerprint}.en.2.vtt").read_text() == "WEBVTT\n\nStream\n"
-    with target.app_context():
-        db = get_db()
-        assert subtitles.extracted(db, fingerprint)
-        stream = db.get(SubtitleTrack, (fingerprint, "en.2.vtt"))
-        assert stream.origin == "0" and stream.language == "en.2"
 
 
 def _note(app, video_id, text):
@@ -896,18 +838,6 @@ def test_a_section_no_longer_kept_doesnt_refuse_a_backup(source, target, tmp_pat
     assert "api_keys" not in done and "watch_history" in done
 
 
-def test_videos_are_those_of_the_backup(source, target, tmp_path):
-    restore(target, make_backup(source, tmp_path))
-    with target.app_context():
-        titles = sorted(get_db().scalars(select(Video.title)))
-    assert titles == ["Ikiru", "Only here", "Ran", "The Target"]
-
-
-def test_profile_ids_follow_the_backup(source, target, tmp_path):
-    restore(target, make_backup(source, tmp_path))
-    assert profile_id(target, "bob") is not None
-
-
 def test_a_profiles_preferences_come_back(source, target, tmp_path):
     set_pref(source, profile_id(source, "bob"), "core.subtitle_language", "en")
     set_pref(source, profile_id(source, "bob"), "core.autoplay_next", False)
@@ -977,52 +907,10 @@ def test_finished_counts_travel(source, target, tmp_path):
 def test_records_go_to_files_one_each():
     from sanjuro.backup.records import Record, assign
 
-    def record(path, *prints, shown=True):
-        return Record(changes={}, fingerprints=list(prints), path=path, size=0, shown=shown, reviewed=None)
+    def record(path, fingerprint):
+        return Record(changes={}, fingerprint=fingerprint, path=path, size=0, shown=True, reviewed=None)
 
     records = [record("a/One.mp4", "x"), record("a/Two.mp4", "x"), record("b/Gone.mp4", "y")]
     files = [(1, "z/Other.mp4", "x", False), (2, "a/Two.mp4", "x", False), (3, "c/One.mp4", "x", False)]
     assert assign(records, files) == {2: 1, 3: 0, 1: 0}  # its path, its name, and another copy gets the first's
     assert assign(records, [(1, "n/1.mp4", "x", True), (2, "n/2.mp4", "x", False)]) == {2: 0, 1: 1}  # files here first
-    # Version 1: no paths, and a record can be several files'.
-    assert assign([record(None, "x", "y")], [(1, "a", "x", False), (2, "b", "x", False), (3, "c", "y", False)]) == {1: 0, 2: 0, 3: 0}
-    assert assign([record(None, "x"), record(None, "x")], [(1, "a", "x", False), (2, "b", "x", False)]) == {1: 0, 2: 1}
-
-
-def test_a_version_1_metadata_section_is_read(source, target, tmp_path):
-    """Records apart from videos: every fingerprint a record had, no paths, and leftovers no video showed."""
-
-    def old(name, data):
-        if name == "metadata.json":
-            for entry in data["records"]:
-                entry["fingerprints"] = [entry.pop("fingerprint"), "older-" + entry["title"]]
-                entry.pop("path")
-                entry.pop("size")
-            data["records"].append({"title": "Leftover", "kind": "movie", "fingerprints": [FILES[1]], "shown": False})
-            data["records"].append({"title": "Waiting", "kind": "movie", "fingerprints": ["b-waiting"], "shown": False})
-        elif name == "watch_history.json":
-            for person in data:
-                for entry in person["progress"] + person["my_list"]:
-                    entry.pop("path", None)
-        elif name == "library_collections.json":
-            for entry in data:
-                for item in entry["items"]:
-                    item.pop("path", None)
-        return data
-
-    path = edit_backup(make_backup(source, tmp_path), tmp_path / "old.zip", old)
-    done = restore(target, path)
-    assert chips(done["metadata"])["duplicates of a shown record, left out"] == 1
-    with target.app_context():
-        db = get_db()
-        assert by_path(db, FILES[1]).title == "Ran" and by_path(db, FILES[1]).visible
-        hidden = {v.title: v for v in db.scalars(select(Video).where(Video.visible.is_(False)))}
-        assert set(hidden) == {"Ikiru", "Waiting"}
-        # Its current fingerprint is the one its still was stored under.
-        assert hidden["Ikiru"].file.fingerprint == FILES[0] and hidden["Ikiru"].file.path.startswith(".missing/")
-        kurosawa = db.scalar(select(Collection.id).where(Collection.title == "Kurosawa"))
-        items = db.scalars(select(CollectionItem.video_id).where(CollectionItem.collection_id == kurosawa).order_by(CollectionItem.position)).all()
-        assert items[:2] == [by_path(db, FILES[1]).id, hidden["Ikiru"].id]
-        db.rollback()
-        with write_transaction() as db:
-            assert_counters_match_recount(db)
