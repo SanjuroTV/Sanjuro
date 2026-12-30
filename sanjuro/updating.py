@@ -77,6 +77,15 @@ def folder(app=None):
     return Path((app or current_app).config["DATA_DIR"]) / "app"
 
 
+def same_requirements(version):
+    """Whether a version that was downloaded asks for the same Python packages as the one that runs."""
+    try:
+        new, here = ((folder() / name / "code" / "requirements.txt").read_bytes() for name in (str(version), str(installed())))
+    except OSError:
+        return False
+    return new == here
+
+
 def stopping():
     """Whether Sanjuro is about to be stopped for an update, so nothing may start that mustn't be cut off."""
     return (folder() / "stopping").exists()

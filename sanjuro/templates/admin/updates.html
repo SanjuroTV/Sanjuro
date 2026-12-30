@@ -35,6 +35,18 @@ docker compose up -d</pre>
   {% endif %}
 {%- endmacro %}
 
+{#- What the panel has while it's being updated. -#}
+{% macro the_steps(going) -%}
+  <div><h2 id="up-h">Updating to Sanjuro {{ going_to }}</h2>
+    <p class="adm-sub">{% if going.away %}Sanjuro is away for a minute or so. This page shows when it’s back.{% else %}Everyone can keep watching until Sanjuro switches to the new version. You can leave this page.{% endif %}</p></div>
+  {{ progress(going.percent) }}
+  <ol class="up-steps">
+    {% for state, text, detail in going.steps %}
+      <li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span><span>{{ detail }}</span></li>
+    {% endfor %}
+  </ol>
+{%- endmacro %}
+
 {% block main %}
   <main class="library adm pl up">
     {{ page_head("Updates", "The version of Sanjuro that this server runs, and new ones when they come out.") }}
@@ -46,15 +58,9 @@ docker compose up -d</pre>
       </section>
     {% elif going %}
       <section class="adm-panel up-going" aria-labelledby="up-h" data-updating="here">
-        <div><h2 id="up-h">Updating to Sanjuro {{ going_to }}</h2>
-          <p class="adm-sub">Everyone can keep watching until the last step. You can leave this page.</p></div>
-        {{ progress(going.percent) }}
-        <ol class="up-steps">
-          {% for state, text, detail in going.steps %}
-            <li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span><span>{{ detail }}</span></li>
-          {% endfor %}
-        </ol>
+        {{- the_steps(going) -}}
       </section>
+      {% for step, then in away.items() %}<template data-while="{{ step }}">{{ the_steps(then) }}</template>{% endfor %}
     {% else %}
       {% if failed %}
         {% call warning() %}<b>{% if failed.back %}The update to {{ offered.version }} didn’t work.{% else %}Sanjuro wasn’t updated.{% endif %}</b> {{ failed.why }}{% if failed.at %}<p>{{ failed.at | local('when') }}</p>{% endif %}{% endcall %}
@@ -133,7 +139,7 @@ docker compose up -d</pre>
         <form method="post" action="{{ url_for('admin.install_update') }}" class="pl-dialog">
           {{ csrf() }}
           <h2 id="update-sanjuro-title" tabindex="-1" autofocus>Update to Sanjuro {{ offered.version }}?</h2>
-          <p class="hint">Sanjuro is away for a few minutes at most, and everyone sees a page that says so. Then it comes back by itself.</p>
+          <p class="hint">Sanjuro is away for a few minutes at most, and everyone else sees a page that says so. Then it comes back by itself.</p>
           {% if watching %}
             {% call warning() %}<b>{{ '1 person is' if watching == 1 else watching ~ ' people are' }} watching.</b> They’ll be interrupted, and can go on where they were.{% endcall %}
           {% else %}<p class="hint">Nobody is watching right now.</p>{% endif %}

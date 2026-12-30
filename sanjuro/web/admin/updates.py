@@ -16,14 +16,16 @@ from ..common import admin_bp, superuser_required
 from ..util import saved
 from .plugins import notes_parts
 
-# The steps while Sanjuro still runs, as the launcher calls them (its `updating.py`): to come, happening, done, and how
-# full the bar is as each begins.
+# The steps, as the launcher calls them (its `updating.py`): to come, happening, done, and how full the bar is as each begins. Sanjuro is
+# away in those of AWAY, so the page brings them along (`updating.js`).
 STEPS = (
     ("downloading", "Download Sanjuro", "Downloading Sanjuro…", "Sanjuro downloaded", 5),
     ("packages", "Download requirements", "Downloading requirements…", "Requirements downloaded", 25),
     ("trying", "Try the new version", "Trying the new version…", "New version tried", 75),
-    ("switching", "Switch to the new version", "Switching to the new version…", "Switched", 90),
+    ("switching", "Switch to the new version", "Switching to the new version…", "Switched", 85),
+    ("confirming", "Make sure that it works", "Making sure that it works…", "It works", 92),
 )
+AWAY = ("switching", "confirming")
 # How long the page says that it was just updated.
 JUST_S = 24 * 3600
 # An image this old lacks security fixes for what comes with it.
@@ -44,18 +46,19 @@ def _notes(version):
 
 
 def _going(progress):
-    """The steps of an update that's under way: `{"percent", "steps": [(state, text, detail)]}`. A step that isn't in `STEPS` counts as the
-    last: `confirming`, which nobody sees here as nobody gets in then, or one of a newer launcher's."""
+    """The steps of an update that's under way: `{"percent", "steps": [(state, text, detail)], "away"}`. A step that isn't in `STEPS`, of a
+    newer launcher's, counts as the last."""
     at = next((i for i, step in enumerate(STEPS) if step[0] == progress.get("step")), len(STEPS) - 1)
     percent, detail = STEPS[at][4], str(progress.get("detail") or "")
     if counted := re.fullmatch(r"(\d+) of (\d+)", detail):
         following = STEPS[at + 1][4] if at + 1 < len(STEPS) else 100
         percent += (following - percent) * int(counted[1]) // max(1, int(counted[2]))
+    same = STEPS[at][0] != "packages" and updating.same_requirements(progress.get("version"))
     steps = [
-        ("done", done, "") if i < at else ("now", now, detail) if i == at else ("todo", todo, "Sanjuro is away" if step == "switching" else "")
+        ("done", "Requirements haven’t changed" if step == "packages" and same else done, "") if i < at else ("now", now, detail) if i == at else ("todo", todo, "Sanjuro is away" if step == "switching" else "")
         for i, (step, todo, now, done, _percent) in enumerate(STEPS)
     ]
-    return {"percent": percent, "steps": steps}
+    return {"percent": percent, "steps": steps, "away": STEPS[at][0] in AWAY}
 
 
 def _in_the_way(said):
@@ -99,6 +102,7 @@ def updates_page():
         version=now,
         offered=offered,
         going=going,
+        away={step: _going({"version": last.get("version"), "step": step}) for step in AWAY} if going else {},
         going_to=last.get("version"),
         failed=failed and {"why": updating.why(failed.get("why")), "back": failed.get("why") in updating.WENT_BACK, "at": _when(failed.get("at"))},
         done=_when(last.get("at")) if done else None,

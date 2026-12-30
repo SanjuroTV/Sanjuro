@@ -203,7 +203,7 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
 **Then** Sanjuro asks the launcher for the version that was shown, by its number and SHA-256, and the launcher:
 
 1. downloads the file, checks its SHA-256 and unpacks it, and installs its packages from pypi.org as plugins' are: ready-made
-   only, with hashes
+   only, with hashes. When it asks for the same ones as the version that runs, they're copied from there
 2. tries it in a process of its own, on an empty data folder made for it: it runs its migrations there and loads. It never sees
    this server's data
 3. asks Sanjuro to get ready to stop. If a backup or a restore is running, or a plugin is being installed, the update ends here
@@ -235,8 +235,8 @@ What people and apps get meanwhile:
 | Steps | Pages | The API |
 |---|---|---|
 | 1 to 3, downloading and trying | Everything works | Everything works |
-| 4 and 5, Sanjuro is stopped | The launcher's page | `503 updating` |
-| 6, confirming | A page that says it's making sure that everything works, for admins too | `503 updating` |
+| 4 and 5, Sanjuro is stopped | The launcher's page; **Updates**, where it's open, goes on showing the steps | `503 updating` |
+| 6, confirming | A page that says it's making sure that everything works, for admins too; **Updates** as above | `503 updating` |
 
 **The outage in step 6 is there from the first request.** Before it runs anything of the new version, the launcher makes
 `app/unconfirmed`, which each process looks for as it starts. It's an outage of its own kind beside a restore's and an admin's
