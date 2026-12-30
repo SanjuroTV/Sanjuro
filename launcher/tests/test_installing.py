@@ -249,7 +249,7 @@ def _another_python(outside):
         (_another_file, problems.DOWNLOAD),
         (_another_package, problems.DOWNLOAD),
         (_newer_launcher, problems.LAUNCHER),
-        (_another_python, problems.PYTHON),
+        (_another_python, problems.RELEASE),
     ],
 )
 def test_a_release_that_can_t_be_installed_leaves_nothing_and_says_so(server, outside, break_, kind):

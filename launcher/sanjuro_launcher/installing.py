@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 import releases
-from problems import DOWNLOAD, INTERNET, PYTHON, ROOM, Problem, of_disk
+from problems import DOWNLOAD, INTERNET, PYTHON, RELEASE, ROOM, Problem, of_disk
 from version import PYTHON_HERE, say
 
 # The least free space to start with: a version with its packages takes about 100 MB, and the library needs some to begin.
@@ -92,7 +92,7 @@ class Installing:
             return there
         release = releases.find(self.store.wanted())
         if PYTHON_HERE not in release.python:
-            raise Problem(PYTHON, f"Sanjuro {release.version} doesn't run on Python {PYTHON_HERE}")
+            raise Problem(RELEASE, f"Sanjuro {release.version} doesn't run on Python {PYTHON_HERE}")
         with self._work() as work:
             say(f"downloading Sanjuro {release.version}")
             releases.download(release, work / "release.zip")

@@ -40,6 +40,7 @@ SAID = {
     problems.ROOM: ("There isn’t enough room", "Sanjuro needs more free space than there is on the disk where it keeps its data.", DO, "Delete something from that disk, or give Sanjuro a larger one."),
     problems.FOLDER: ("Sanjuro can’t save its data", "The folder where it keeps its data can’t be written to.", ADMIN, "Can the user Sanjuro runs as write to that folder? In the container that’s user 1000."),
     problems.LAUNCHER: ("Sanjuro can’t be installed", "It needs something newer than what this server starts it with.", ADMIN, "Get the newest Docker image, then start Sanjuro again."),
+    problems.RELEASE: ("Sanjuro can’t be installed", "The version to install doesn’t work with this Docker image. Nothing was installed.", ADMIN, "Get the newest Docker image, then start Sanjuro again. If you chose the version yourself, choose a newer one."),
     problems.PYTHON: ("Sanjuro can’t start", "The version that’s installed doesn’t work with this Docker image.", ADMIN, "Go back to the image you had, update Sanjuro, and then change the image."),
     problems.DATA: ("Sanjuro can’t start", "Its data was last used by another version, most likely a newer one. Nothing was changed.", ADMIN, "Go back to the version you had, or install a newer one. The server’s log says more."),
 }  # fmt: skip

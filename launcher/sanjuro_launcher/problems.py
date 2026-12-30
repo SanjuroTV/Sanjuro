@@ -7,6 +7,7 @@ DOWNLOAD = "download"  # it was reached, and what came isn't right, or isn't the
 ROOM = "room"  # the disk with the data folder is full
 FOLDER = "folder"  # the data folder can't be written
 LAUNCHER = "launcher"  # the release needs a newer launcher
+RELEASE = "release"  # the release to install doesn't run on this Python
 PYTHON = "python"  # the version that's installed doesn't run on this Python
 DATA = "data"  # the database is from another version
 
