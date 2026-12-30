@@ -188,7 +188,7 @@ def switch(store, supervisor, shown, name, commands):
         if supervisor.stopping:
             return None
         # From here on there's no way back but by hand: the database is the new version's.
-        store.write(current=name, previous=store.state()["current"], trying=None)
+        store.tell(name, "done", current=name, previous=store.state()["current"], trying=None)
         store.unconfirmed.unlink(missing_ok=True)  # and everyone gets in
     except (Problem, OSError, sqlite3.Error) as error:
         problem = error if isinstance(error, Problem) else of_disk(error) if isinstance(error, OSError) else Problem(COPY, str(error))
@@ -199,7 +199,6 @@ def switch(store, supervisor, shown, name, commands):
         undo(store, problem.kind)
         going.step = 1  # what's left is to start the old one
         return False
-    store.tell(name, "done")
     say(f"Sanjuro is updated to {name}")
     store.clean_older()
     return True
@@ -217,10 +216,9 @@ def undo(store, why=INTERRUPTED):
         before.replace(store.database)
         sync_folder(store.database.parent)
     store.remove(name)  # before anything is written: the disk may be full
-    store.write(trying=None)
+    store.tell(name, "failed", why=why, trying=None)
     store.unconfirmed.unlink(missing_ok=True)
     store.stopping.unlink(missing_ok=True)
-    store.tell(name, "failed", why=why)
     say(f"back to Sanjuro {store.state()['current']}, with the database as it was")
 
 

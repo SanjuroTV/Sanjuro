@@ -354,6 +354,7 @@ def _right(data, here, at):
     """Either all of the old or all of the new."""
     new = here.state()["current"] == "0.3.0"
     assert _notes(data) == (["old", "new", "later"] if new else ["old"]), at
+    assert here.state()["update"]["state"] == ("done" if new else "failed"), at
     assert not here.state().get("trying") and not here.unconfirmed.exists() and not here.stopping.exists()
     left = {path.name for path in here.folder.iterdir()} - {"state.json", "state.json.new"}
     assert left == ({"0.2.0", "0.3.0", "before-0.3.0.db"} if new else {"0.2.0"}), at

@@ -129,9 +129,9 @@ class Store:
             sync_folder(self.folder)
             self._state = state
 
-    def tell(self, version, state, step="", detail="", why=""):
-        """How an update is going, for Sanjuro's pages."""
-        self.write(update={"version": version, "state": state, "step": step, "detail": detail, "why": why, "at": int(time.time())})
+    def tell(self, version, state, step="", detail="", why="", **changes):
+        """How an update is going, for Sanjuro's pages. `changes` are written with it, so the two can't disagree after a power cut."""
+        self.write(**changes, update={"version": version, "state": state, "step": step, "detail": detail, "why": why, "at": int(time.time())})
 
     def _read(self):
         try:
