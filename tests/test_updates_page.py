@@ -1,6 +1,7 @@
 """Library → Updates, Overview's notice, and looking for a new release by itself (`sanjuro/web/admin/updates.py`, `sanjuro/update_checks.py`)."""
 
 import json
+import re
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -176,7 +177,29 @@ def test_while_it_goes(site):
     # A step this version doesn't know, from a newer launcher.
     progress(site, "running", step="tidying", detail="1 of 2")
     text = page(site)
-    assert "width: 95%" in text and "Switching to the new version…" in text
+    assert "width: 96%" in text and "Making sure that it works…" in text
+
+
+def test_the_page_brings_the_steps_for_while_sanjuro_is_away(site):
+    check(site)
+    assert "<template" not in page(site)
+    progress(site, "running", step="downloading")
+    now, switching, confirming = re.split(r'<template data-while="(?:switching|confirming)">', page(site))
+    assert "Downloading Sanjuro…" in now and "You can leave this page." in now
+    assert "Switching to the new version…" in switching and "Sanjuro is away for a minute" in switching
+    assert "Switched" in confirming and "Making sure that it works…" in confirming
+
+
+def test_requirements_that_haven_t_changed(site):
+    check(site)
+    for version, asks in (("0.2.0", "one==1"), ("0.3.0", "one==1")):
+        (site.folder / version / "code").mkdir(parents=True)
+        (site.folder / version / "code" / "requirements.txt").write_text(asks)
+    progress(site, "running", step="trying")
+    assert "Requirements haven’t changed" in page(site)
+    (site.folder / "0.3.0" / "code" / "requirements.txt").write_text("one==2")
+    text = page(site)
+    assert "Requirements downloaded" in text and "haven’t changed" not in text
 
 
 def test_how_it_ended(site, monkeypatch):
