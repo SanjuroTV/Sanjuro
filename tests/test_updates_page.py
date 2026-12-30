@@ -142,6 +142,10 @@ def test_while_it_goes(site):
     text = page(site)
     assert "Updating to Sanjuro 0.3.0" in text and "Sanjuro downloaded" in text and "Downloading requirements…" in text and "17 of 34" in text
     assert "width: 50%" in text and "updating.js" in text and "Update…" not in text
+    # A step this version doesn't know, from a newer launcher.
+    progress(site, "running", step="tidying", detail="1 of 2")
+    text = page(site)
+    assert "width: 95%" in text and "Switching to the new version…" in text
 
 
 def test_how_it_ended(site, monkeypatch):

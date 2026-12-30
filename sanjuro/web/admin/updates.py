@@ -44,11 +44,13 @@ def _notes(version):
 
 
 def _going(progress):
-    """The steps of an update that's under way: `{"percent", "steps": [(state, text, detail)]}`."""
+    """The steps of an update that's under way: `{"percent", "steps": [(state, text, detail)]}`. A step that isn't in `STEPS` counts as the
+    last: `confirming`, which nobody sees here as nobody gets in then, or one of a newer launcher's."""
     at = next((i for i, step in enumerate(STEPS) if step[0] == progress.get("step")), len(STEPS) - 1)
     percent, detail = STEPS[at][4], str(progress.get("detail") or "")
     if counted := re.fullmatch(r"(\d+) of (\d+)", detail):
-        percent += (STEPS[at + 1][4] - percent) * int(counted[1]) // max(1, int(counted[2]))
+        following = STEPS[at + 1][4] if at + 1 < len(STEPS) else 100
+        percent += (following - percent) * int(counted[1]) // max(1, int(counted[2]))
     steps = [
         ("done", done, "") if i < at else ("now", now, detail) if i == at else ("todo", todo, "Sanjuro is away" if step == "switching" else "")
         for i, (step, todo, now, done, _percent) in enumerate(STEPS)
