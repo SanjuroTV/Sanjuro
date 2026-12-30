@@ -1,5 +1,5 @@
-"""Updating Sanjuro itself (docs/plans/2026-12-29-01-10-56-releases-and-updates.md). The launcher does it (`launcher/`), as it has to
-stop this and start another version; here is what Sanjuro has to do with it:
+"""Updating Sanjuro itself (docs/plans/2026-12-29-01-10-56-releases-and-updates.md). The launcher does it, as it has to stop this and
+start another version (https://github.com/SanjuroTV/launcher); here is what Sanjuro has to do with it:
 
 - it reads what the newest release is (`check`), keeps it (`newest`), and asks the launcher for it (`install`)
 - it reads how that goes (`progress`)
@@ -29,7 +29,7 @@ from . import outside
 
 # Whether it may ask by itself, once a day (`update_checks`): on until an admin turns it off.
 AUTOMATIC = "updates_automatic"
-# What an update takes besides a copy of the database, and what has to be left free after it (`launcher/sanjuro_launcher/updating.py`).
+# What an update takes besides a copy of the database, and what has to be left free after it (the launcher's `updating.py`).
 TAKES = (200 + 1024) * 1024 * 1024
 RELEASES = "https://github.com/SanjuroTV/Sanjuro/releases"
 TIMEOUT_S = 20
@@ -43,7 +43,7 @@ BUSY = 4
 UPDATING = "Sanjuro is being updated. Try again when that’s done."
 OWN_BUILD = "This Sanjuro is a build of its own, not a release, so it’s updated by deploying again."
 
-# Why an update didn't happen, by what the launcher calls it (`launcher/sanjuro_launcher/problems.py`). First those after which nothing
+# Why an update didn't happen, by what the launcher calls it (its `problems.py`). First those after which nothing
 # had changed, then those it went back from.
 NOTHING_CHANGED = {
     "internet": "The server can’t reach the internet.",

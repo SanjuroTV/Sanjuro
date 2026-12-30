@@ -1,4 +1,4 @@
-"""How this version is started: what the launcher (`launcher/`) asks of it, as `python -m sanjuro.start <what>`.
+"""How this version is started: what the launcher (https://github.com/SanjuroTV/launcher) asks of it, as `python -m sanjuro.start <what>`.
 
 - `prepare`: migrate the database. When it's from a version this one doesn't know, it changes nothing and exits with 3.
 - `web`: the web server.

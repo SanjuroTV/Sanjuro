@@ -150,7 +150,7 @@ _stop = None
 
 
 def end():
-    """End the background process, which its supervisor starts again (launcher/). False when this isn't it."""
+    """End the background process, which the launcher starts again. False when this isn't it."""
     if _stop is None:
         return False
     _stop.set()
