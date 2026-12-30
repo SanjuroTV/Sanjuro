@@ -41,7 +41,7 @@ def create_app(overrides=None):
 
     db.init_app(app)
     # Before anything reads or writes the database: setting up the app does (`sync_permissions`, below).
-    migrate.refuse_newer(app.extensions["sanjuro.engine"])
+    migrate.refuse_unknown(app.extensions["sanjuro.engine"])
     public_ids.init_app(app)
     csrf.init_app(app)
     limiter.init_app(app)

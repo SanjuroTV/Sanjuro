@@ -52,8 +52,9 @@ def newer(tmp_path):
     return tmp_path
 
 
-def refused(done):
-    return done.returncode != 0 and "This database is from a newer Sanjuro. Nothing was changed." in done.stderr
+def refused(done, revision="9999"):
+    said = f"doesn't know this database (its revision is {revision}). Nothing was changed. It's most likely from a newer version"
+    return done.returncode != 0 and said in done.stderr
 
 
 def test_prepare_makes_the_database(tmp_path):
@@ -80,6 +81,13 @@ def test_a_newer_database_this_code_can_t_read_is_refused_the_same_way(newer):
     before = contents(newer)
     done = ask(newer, "prepare")
     assert refused(done) and "Traceback" not in done.stderr and contents(newer) == before
+
+
+def test_one_from_before_the_migrations_were_folded_is_refused_too(newer):
+    """Its revision isn't one of this code's either, and can't be told from a newer one's: so the message says "most likely"."""
+    edit(newer, "UPDATE alembic_version SET version_num = '0062'")
+    before = contents(newer)
+    assert refused(ask(newer, "prepare"), "0062") and contents(newer) == before
 
 
 def test_it_says_what_can_be_asked(tmp_path):

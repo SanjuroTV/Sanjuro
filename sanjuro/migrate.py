@@ -147,15 +147,19 @@ def known(revision, branch=CORE):
         return False
 
 
-class NewerDatabase(click.ClickException):
-    """The database is from a newer Sanjuro than this code. `flask` commands show it as their error."""
+class UnknownDatabase(click.ClickException):
+    """The database is at a revision this code doesn't have. `flask` commands show it as their error."""
 
 
-def refuse_newer(engine):
-    """Raise `NewerDatabase` when the core's revision in the database isn't one of this code's. Only reads."""
+def refuse_unknown(engine):
+    """Raise `UnknownDatabase` when the core's revision in the database isn't one of this code's: it's from a newer Sanjuro, or
+    from before the first migrations were folded into one, which can't be told apart. Only reads."""
     at = current(engine)
     if at is not None and not known(at):
-        raise NewerDatabase("This database is from a newer Sanjuro. Nothing was changed. Run that version, or a newer one.")
+        raise UnknownDatabase(
+            f"This version of Sanjuro doesn't know this database (its revision is {at}). Nothing was changed. "
+            "It's most likely from a newer version: run that one, or a newer one."
+        )
 
 
 def _groups(script, current, revision, up):
