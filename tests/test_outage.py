@@ -15,7 +15,7 @@ from sanjuro.db import engine, write_transaction
 from sanjuro.plugin_host import lifecycle, state
 from sanjuro.queues import runner
 
-from .conftest import new_client, signup
+from .conftest import new_client, signup, until
 from .test_backup import restore
 
 MESSAGE = "Moving the media drive. Back tonight."
@@ -28,15 +28,6 @@ def site(make_app):
     signup(app.test_client(), "bob")
     app.alice, app.bob = new_client(app, "alice"), new_client(app, "bob")
     return app
-
-
-def until(check, seconds=10):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if found := check():
-            return found
-        time.sleep(0.02)
-    raise AssertionError("it never happened")
 
 
 def test_an_admins_outage_closes_sanjuro_to_everyone_else(site):
