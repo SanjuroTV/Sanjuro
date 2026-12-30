@@ -2839,6 +2839,53 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .pl-uses svg { flex: none; margin-top: 1px; color: var(--adm-muted); }
 
 /* ------------------------------------------------------------------
+   Updates (Sanjuro's own): the plugins' panel (`.pl-updates`) with what's new under it, and Overview's notice of a new version.
+   One column at every width; on phones the notice's button goes under its words.
+   ------------------------------------------------------------------ */
+.up, .up-new { --up-warn: #fbeed6; --up-warn-ink: #5a4526; }
+.up-new { --pl-new-bg: #e3f3e8; --pl-new-ink: #1f6b38; display: flex; align-items: center; gap: 12px 14px; padding: 14px 20px; }
+[data-theme="dark"] :is(.up, .up-new) { --up-warn: #33291a; --up-warn-ink: #e2d2b4; }
+[data-theme="dark"] .up-new { --pl-new-bg: #1d3a27; --pl-new-ink: #8fd6a5; }
+.up-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pl-new-bg); color: var(--pl-new-ink); }
+.up-new > div { flex: 1; min-width: 0; }
+.library .up-new h2, .library .up h2, .library.up h2 { margin: 0; font-size: 1.05rem; }
+.up-new .adm-sub, .up .adm-panel > .adm-sub { margin: 2px 0 0; }
+.library .up-new .md-btn { min-height: 44px; justify-content: center; }
+.up-warn { display: flex; gap: 12px; padding: 13px 16px; border-radius: 10px; background: var(--up-warn); color: var(--up-warn-ink); }
+.up-warn svg { flex: none; margin-top: 1px; }
+.up-warn > div { flex: 1; min-width: 0; }
+.up-warn p { margin: 4px 0 0; font-size: 0.9rem; }
+.up-warn pre { overflow-x: auto; margin: 10px 0 0; padding: 12px 14px; border-radius: 8px; background: #141414; color: #f5f5f5; font: 0.85rem/1.6 ui-monospace, Menlo, monospace; }
+.up-blocked { padding: 0 20px 16px; }
+.up-notes { display: grid; gap: 8px; margin: 0 20px; padding: 16px 0 18px; border-top: 1px solid var(--adm-line); overflow-wrap: anywhere; }
+.library .up-notes h3 { margin: 0; font-size: 0.95rem; }
+.up-notes p { margin: 0; }
+.up-notes ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; }
+.up-facts { margin: 6px 0 -10px; }
+.up-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; }
+.up-facts > div + div { border-top: 1px solid var(--adm-line); }
+.up-facts dt { color: var(--adm-muted); }
+.up-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.up-going { display: grid; gap: 18px; }
+.up-going .adm-progress { width: 100%; }
+.up-steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.up-steps li { display: flex; align-items: center; gap: 12px; }
+.up-steps li > span:nth-of-type(1) { flex: 1; min-width: 0; }
+.up-steps li > span:nth-of-type(2) { color: var(--adm-muted); font-size: 0.9rem; font-weight: 400; }
+.up-steps i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid var(--adm-line); border-radius: 50%; color: #fff; font-size: 13px; font-style: normal; font-weight: 800; }
+.up-steps .is-todo { color: var(--adm-muted); }
+.up-steps .is-now { font-weight: 600; }
+.up-steps .is-now i { border-color: var(--accent); }
+.up-steps .is-now i::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.up-steps .is-done i { border: 0; background: #2f8f4e; }
+.lib-count { display: grid; place-items: center; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border-radius: 999px; background: #c9352f; color: #fff; font-size: 0.78rem; font-weight: 700; }
+@media (max-width: 760px) {
+  .up-new { flex-wrap: wrap; padding: 14px 16px; }
+  .up-new .md-btn { flex: 1 0 100%; }
+  .up .pl-updates { padding: 16px 20px; }
+}
+
+/* ------------------------------------------------------------------
    Backup & restore: what's included, the password, the upload zone, progress steps and the restore overview.
    Two panels side by side on desktops and tablets in landscape; one column below 1020px.
    ------------------------------------------------------------------ */

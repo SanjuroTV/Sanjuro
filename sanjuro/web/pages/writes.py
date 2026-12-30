@@ -108,7 +108,7 @@ def save_progress(video, position, param=None):
     point = SimpleNamespace(
         id=video.id, kind=video.kind, series_id=video.series_id, set_id=video.set_id, visible=video.visible
     )
-    activity.touch()
+    activity.touch(g.profile.id)
     db.rollback()
     with write_transaction() as writing:
         before = writing.get(WatchProgress, (g.profile.id, video_id))

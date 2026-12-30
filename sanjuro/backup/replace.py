@@ -31,7 +31,7 @@ from pathlib import Path
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
-from .. import background, migrate, outage, plugin_host, public_ids
+from .. import background, migrate, outage, plugin_host, public_ids, updating
 from ..db import engine, make_engine, write_transaction
 from ..library import meta, review, watch
 from ..library.scan import create_from_suggestion
@@ -65,6 +65,8 @@ KEPT_SETTINGS = [
     outage.KEY,
     # Whether it may ask for the list of plugins by itself.
     plugin_directory.AUTOMATIC,
+    # And for the newest release of Sanjuro.
+    updating.AUTOMATIC,
 ]
 # Folders of the data directory a restore replaces whole, and those it replaces entry by entry.
 WHOLE = ["art", "avatars"]

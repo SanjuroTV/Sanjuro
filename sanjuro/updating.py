@@ -12,10 +12,14 @@ there's no launcher to ask (`installed`), and none of the files.
 No table scans: `get_ready` looks for active runs by their index.
 """
 
+import datetime
 import json
 import os
 import re
+import shutil
 import socket
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -23,6 +27,10 @@ from flask import current_app
 
 from . import outside
 
+# Whether it may ask by itself, once a day (`update_checks`): on until an admin turns it off.
+AUTOMATIC = "updates_automatic"
+# What an update takes besides a copy of the database, and what has to be left free after it (`launcher/sanjuro_launcher/updating.py`).
+TAKES = (200 + 1024) * 1024 * 1024
 RELEASES = "https://github.com/SanjuroTV/Sanjuro/releases"
 TIMEOUT_S = 20
 ASK_S = 10
@@ -116,9 +124,27 @@ def _is_release(said):
 
 
 def check():
-    """Ask what the newest release is, and keep the answer (`newest`). Raises CantUpdate."""
+    """Ask what the newest release is, and keep the answer (`newest`), and how that went (`asked`). Raises CantUpdate."""
     if installed() is None:
         raise CantUpdate(OWN_BUILD)
+    now = int(time.time())
+    try:
+        said = _ask_for_newest()
+    except CantUpdate as error:
+        _write("asked.json", {**asked(), "tried": now, "problem": str(error)})
+        raise
+    _write("release.json", said)
+    _write("asked.json", {"tried": now, "checked": now, "problem": ""})
+    return said
+
+
+def asked():
+    """When it was asked for: `{"checked", "tried", "problem"}`, in seconds since 1970, `checked` the last time that it worked. Empty before
+    the first."""
+    return _read("asked.json") or {}
+
+
+def _ask_for_newest():
     base = (os.environ.get("SANJURO_RELEASES") or RELEASES).rstrip("/")
     try:
         status, _headers, body = outside.get(f"{base}/latest/download/release.json", TIMEOUT_S)
@@ -132,9 +158,6 @@ def check():
     if not _is_release(said):
         current_app.logger.warning("The newest release couldn't be read: status %s", status)
         raise CantUpdate("The list of releases couldn’t be read. Try again later.")
-    new = folder() / f"release.json.{os.getpid()}"
-    new.write_text(json.dumps(said))
-    new.replace(folder() / "release.json")
     return said
 
 
@@ -148,6 +171,70 @@ def offered():
     """The release this server can be updated to, as last heard, or None."""
     said, now = newest(), installed()
     return said if said is not None and now is not None and number(said["version"]) > number(now) else None
+
+
+def notes(version):
+    """What a release says is new in it: the newest one's, or the one's that runs. "" when it isn't known."""
+    for said in (newest(), _read(f"{version}/release.json")):
+        if said and said.get("version") == version and isinstance(said.get("notes"), str):
+            return said["notes"]
+    return ""
+
+
+def announced():
+    """The release to tell admins of outside **Updates**: not one that this server has tried and gone back from."""
+    said, last = offered(), progress() or {}
+    if said is not None and last.get("version") == said["version"] and last.get("state") == "failed" and last.get("why") in {"trial", *WENT_BACK}:
+        return None
+    return said
+
+
+# --- What's in the way ------------------------------------------------------------------------------------------
+
+
+def fits(said):
+    """Whether this server's launcher and its Python can run a release. Both come with the Docker image."""
+    try:
+        launcher = int(os.environ.get("SANJURO_LAUNCHER") or 0)
+        return said["launcher"] <= launcher and f"{sys.version_info.major}.{sys.version_info.minor}" in said["python"]
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def room():
+    """`(bytes an update needs on the data folder's disk, bytes that are free)`."""
+    size = sum(path.stat().st_size for path in folder().parent.glob("sanjuro.db*") if path.name in ("sanjuro.db", "sanjuro.db-wal"))
+    return TAKES + size, shutil.disk_usage(folder().parent).free
+
+
+def busy():
+    """What's running that mustn't be cut off, as a sentence, or "". (`get_ready` looks again, for good.)"""
+    from . import runs
+    from .db import get_db
+    from .models import BackupRun, PluginRun
+
+    if (run_id := runs.active_id(get_db(), BackupRun)) is not None:
+        return "A backup is being restored." if get_db().get(BackupRun, run_id).kind == "restore" else "A backup is being made."
+    return "A plugin is being installed." if runs.active_id(get_db(), PluginRun) is not None else ""
+
+
+def plugins_left_behind(said):
+    """The names of the plugins that are on here and won't work with a release: it has another plugin API."""
+    from .plugin_host import enabled_plugins, registry
+
+    api = said.get("plugin_api")
+    return sorted(plugin.label for plugin in enabled_plugins() if registry.api_fault(plugin.api, api)) if isinstance(api, str) else []
+
+
+def image():
+    """The Docker image this runs in, which says so itself: `(its version, the day it was built or None)`, or None without one."""
+    version = os.environ.get("SANJURO_IMAGE")
+    if not version:
+        return None
+    try:
+        return version, datetime.date.fromisoformat(os.environ.get("SANJURO_IMAGE_BUILT", ""))
+    except ValueError:
+        return version, None
 
 
 # --- The launcher ------------------------------------------------------------------------------------------------
@@ -230,3 +317,9 @@ def _read(name):
     except (OSError, ValueError):
         return None
     return found if isinstance(found, dict) else None
+
+
+def _write(name, what):
+    new = folder() / f"{name}.{os.getpid()}-{threading.get_ident()}"
+    new.write_text(json.dumps(what))
+    new.replace(folder() / name)

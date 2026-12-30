@@ -71,12 +71,13 @@ def create_app(overrides=None):
 
     # Services start in the background process, or with the first request, when `NIGHTLY` is on, so `flask` commands
     # (migrations, recovery) never run them. Before the checks below, which may answer the first request themselves.
+    from . import update_checks
     from .background import serve
     from .library import featured, watch
 
     from .queues import runner as queue_runner
 
-    serve(app, [featured.SERVICE, watch.SERVICE, directory.SERVICE, libraries.SERVICE, *plugin_host.services(), *queue_runner.services()])
+    serve(app, [update_checks.SERVICE, featured.SERVICE, watch.SERVICE, directory.SERVICE, libraries.SERVICE, *plugin_host.services(), *queue_runner.services()])
     app.before_request(_load_principal)
     app.before_request(_setting_up)
     app.before_request(_outage)
@@ -161,8 +162,7 @@ def _being_tried():
 
         response = error(503, "updating", message)
     else:
-        text = "Sanjuro has been updated, and is making sure that everything works. This page goes on by itself in a moment."
-        response = current_app.make_response((render_template("error.html", title="Almost there", message=text, again_s=5), 503))
+        response = current_app.make_response((render_template("updating.html"), 503))
     response.headers["Retry-After"] = "5"
     response.headers["X-Sanjuro-Launcher"] = "confirming"
     return response

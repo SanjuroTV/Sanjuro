@@ -23,6 +23,7 @@ More in [Screenshots](docs/screenshots.md).
   set import rules by path, choose a frame as a custom image, and arrange Home's, Movies' and Series' rows and
   **shelves**.
 - **Accounts** with roles and permissions. Sign-up can be open, or closed with admins adding accounts.
+- **Updates** to install a new version of Sanjuro from the browser. If it doesn't work, the old one is put back.
 - **Backup & restore** to move metadata, playlists, shelves, history and settings between servers.
 - **A JSON API** ([docs/api.md](docs/api.md)) for other clients, returning what the web's pages show.
 

@@ -1,0 +1,24 @@
+{#- What everyone gets while a new version is being tried after an update (`_being_tried`): it follows the launcher's page, so it looks like
+    it. The script asks again until Sanjuro lets people in; without it, the page asks by itself. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import brand_mark %}
+
+{% block theme_color %}#f3eee5{% endblock %}
+
+{% block title %}Almost there{% endblock %}
+
+{% block styles %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/updating.css') }}">
+  <noscript><meta http-equiv="refresh" content="5"></noscript>
+  <script src="{{ url_for('static', filename='js/updating.js') }}" defer></script>
+{% endblock %}
+
+{% block body %}
+  <main data-updating="trying">
+    <p class="brand">{{ brand_mark() }}Sanjuro</p>
+    <section>
+      <h1>Almost there</h1>
+      <p>Sanjuro has been updated, and is making sure that everything works. This page goes on by itself in a moment.</p>
+    </section>
+  </main>
+{% endblock %}

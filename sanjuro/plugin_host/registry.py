@@ -103,15 +103,16 @@ def _load_from(name, folder, installed):
     return plugin
 
 
-def api_fault(needs):
-    """Why a plugin that needs this plugin API can't be used here, or ""."""
+def api_fault(needs, here=None):
+    """Why a plugin that needs this plugin API can't be used with the plugin API `here` (this Sanjuro's), or ""."""
     from ..plugin_api import API_VERSION
 
-    wanted, have = api_of(needs), api_of(API_VERSION)
+    here = here or API_VERSION
+    wanted, have = api_of(needs), api_of(here)
     if wanted is None:
-        return f"Its plugin API, {needs}, isn’t a version such as {API_VERSION}."
+        return f"Its plugin API, {needs}, isn’t a version such as {here}."
     if wanted[0] != have[0] or wanted[1] > have[1]:
-        return f"It needs plugin API {needs}, and this server has {API_VERSION}."
+        return f"It needs plugin API {needs}, and this server has {here}."
     return ""
 
 

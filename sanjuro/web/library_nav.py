@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from flask import g, request, url_for
 
-from .. import plugin_host
+from .. import plugin_host, updating
 from ..auth.permissions import can
 from .common import browse_bp
 
@@ -63,6 +63,7 @@ GROUPS = (
         Item("backup", "Backup & restore", "admin.backup_page", "admin", (
             "admin.backup_restore", "admin.backup_run",
         )),
+        Item("updates", "Updates", "admin.updates_page", "admin"),
     )),
 )  # fmt: skip
 
@@ -120,7 +121,7 @@ def library_nav():
     """The sidebar for this page, or None when the page isn't in the Library area.
 
     `{"current": key or None, "groups": [(label, [item, ...]), ...], "wide": [item, ...]}`: each item a dict with
-    `key`, `label`, `url`, `wide`. `wide` lists the tablet-and-up items again, for the phone menu's last group.
+    `key`, `label`, `url`, `wide` and `waiting` (what a badge on it counts, or ""). `wide` lists the tablet-and-up items again, for the phone menu's last group.
     """
     every = _groups()
     found = _item_for(every, request.endpoint or "", request.args)
@@ -129,7 +130,14 @@ def library_nav():
     groups = []
     for label, items in every:
         shown = [
-            {"key": item.key, "label": item.label, "url": url_for(item.endpoint, **dict(item.args)), "wide": item.wide}
+            {
+                "key": item.key,
+                "label": item.label,
+                "url": url_for(item.endpoint, **dict(item.args)),
+                "wide": item.wide,
+                # A new version of Sanjuro: read from small files, not the database.
+                "waiting": "1 update" if item.key == "updates" and updating.announced() is not None else "",
+            }
             for item in items
             if _allowed(item)
         ]
