@@ -4,7 +4,7 @@ Sanjuro gets numbered releases. A small program, the **launcher**, downloads one
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
 without Docker, such as the ready-made image for small computers that's planned next.
 
-Status: **in progress**. Steps 1 to 4 are built.
+Status: **in progress**. Steps 1 to 5 are built.
 
 ## Today
 
@@ -137,6 +137,8 @@ it can do here is install the newest release.
 /data/app/0.3.0/code                 a version
 /data/app/0.3.0/packages-3.13        its Python packages, for this Python
 /data/app/before-0.3.0.db            the database as it was before that update
+/data/app/stopping                   Sanjuro is about to be stopped for an update: nothing new may start
+/data/app/unconfirmed                the version that runs is still being tried: nobody gets in
 ```
 
 `state.json` is a file, not a setting, because going back replaces the database. The running version and the one before it are
@@ -203,7 +205,7 @@ It also says that Sanjuro will be away for a few minutes and whether anyone is w
 2. tries it in a process of its own, on an empty data folder made for it: it runs its migrations there and loads. It never sees
    this server's data
 3. asks Sanjuro to get ready to stop. If a backup or a restore is running, or a plugin is being installed, the update ends here
-   and says so. Otherwise none can start from then on. Then it writes in `state.json` that the version is to be tried, and that the
+   and says so. Otherwise none can start from then on (`app/stopping`). Then it writes in `state.json` that the version is to be tried, and that the
    database hasn't been copied yet
 4. stops both processes, then copies the database. SQLite keeps the latest changes in a log beside it (`sanjuro.db-wal`), so the
    log is merged into the database first; if that can't be done, the update stops here. The copy is made under another name,
@@ -232,13 +234,13 @@ What people and apps get meanwhile:
 |---|---|---|
 | 1 to 3, downloading and trying | Everything works | Everything works |
 | 4 and 5, Sanjuro is stopped | The launcher's page | `503 updating` |
-| 6, confirming | The outage page, for admins too | `503 outage` |
+| 6, confirming | A page that says it's making sure that everything works, for admins too | `503 updating` |
 
-**The outage in step 6 is there from the first request.** The launcher starts the new version with `SANJURO_UNCONFIRMED=1`, which
-each process reads as it starts, before it answers anything. It's an outage of its own kind beside a restore's and an admin's
+**The outage in step 6 is there from the first request.** Before it runs anything of the new version, the launcher makes
+`app/unconfirmed`, which each process looks for as it starts. It's an outage of its own kind beside a restore's and an admin's
 (`sanjuro/outage.py`): nobody gets in, admins neither, and background work waits. Once the version is confirmed, the launcher
-says so in `state.json`, then tells the processes through their sockets to read it, and the outage ends. An admin's own outage
-is still on after it. Only the launcher's check gets an answer, from an address that shows nothing but that Sanjuro is up.
+says so in `state.json`, then deletes the file, and the outage ends: while there's one, it's looked for at each request. An admin's own outage
+is still on after it. Only the launcher's check gets an answer, from `/up`, which shows nothing but that Sanjuro is up.
 
 So nobody can change anything that going back would lose. For a moment, as the port passes from one to the other, a connection
 can be refused. `docs/api.md` will tell apps to keep trying then, as they do after a 503.
@@ -299,7 +301,7 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
       it's started. For a server that's deployed by hand, nothing changes.
 - [x] **4. Installing:** the **Release** workflow and `release.json`, a new server's first start, and the launcher's page after
       its mockup.
-- [ ] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
+- [x] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
       internet, a database from a newer version, a request for a version that isn't the newest, a backup or a restore that starts during the download, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
 - [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests. Then the

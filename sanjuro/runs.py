@@ -23,7 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import background, channel, outage
+from . import background, channel, outage, updating
 from .db import after_commit, engine, write_transaction
 from .models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun, Video, utcnow
 
@@ -176,6 +176,8 @@ def claim(kind, busy, values):
     now = utcnow()
     try:
         with write_transaction() as db:
+            if updating.stopping():
+                raise Busy(updating.UPDATING)
             running = _running(db)
             for other, message in blockers.items():
                 if other in running:

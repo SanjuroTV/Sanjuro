@@ -62,6 +62,9 @@ def create_app(overrides=None):
     runs.init_app(app)
     # After a restore left running is marked interrupted (`runs.init_app`), so what's read then is right.
     channel.serve(app)
+    app.add_url_rule("/up", "up", _up)
+    app.before_request(_whether_up)
+    app.before_request(_being_tried)
     app.before_request(_restoring)
     from . import plugin_host
     from .plugin_host import directory, fetching, libraries, reload  # noqa: F401  (`fetching` and `reload` answer messages)
@@ -129,6 +132,40 @@ NO_PROFILE_NEEDED = {
     "welcome.sign_in", "api.server", "api.sign_in", "api.sign_out", "api.profiles", "api.choose_profile",
     "api.about", "api.own_license", "api.core_licenses", "api.plugin_licenses", "api.license_text",
 }  # fmt: skip
+
+
+def _up():
+    """Whether Sanjuro works: the launcher's check after an update, and the image's health check. It says nothing else."""
+    from sqlalchemy import text
+
+    with db.engine().connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return "up\n", {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"}
+
+
+def _whether_up():
+    """Answered before anything else can: there's no outage, setup or signing in for it."""
+    return _up() if request.endpoint == "up" else None
+
+
+def _being_tried():
+    """503 for everyone while a new version is being tried after an update (`outage`). The launcher's page, if someone has it open, knows by
+    the header to wait a little more."""
+    from . import outage
+
+    if request.endpoint == "static" or not outage.current().unconfirmed:
+        return None
+    message = "Sanjuro is being updated. Try again shortly."
+    if request.path.startswith("/api/"):
+        from .web.api.common import error
+
+        response = error(503, "updating", message)
+    else:
+        text = "Sanjuro has been updated, and is making sure that everything works. This page goes on by itself in a moment."
+        response = current_app.make_response((render_template("error.html", title="Almost there", message=text, again_s=5), 503))
+    response.headers["Retry-After"] = "5"
+    response.headers["X-Sanjuro-Launcher"] = "confirming"
+    return response
 
 
 # What answers while a backup is being restored: its progress page (and what that page loads).

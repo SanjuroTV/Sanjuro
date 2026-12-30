@@ -3,8 +3,10 @@
 - `prepare`: migrate the database. When it's from a version this one doesn't know, it changes nothing and exits with 3.
 - `web`: the web server.
 - `background`: background work, in a process of its own beside it, so it can't slow playback.
+- `ready`: start nothing more that mustn't be cut off, as Sanjuro is about to be stopped for an update. Exits with 4 when something is
+  running that mustn't be (`sanjuro/updating.py`).
 
-The launcher may be older than this version, so these three keep their names and meaning; what they do can change.
+The launcher may be older than this version, so these keep their names and meaning; what they do can change.
 """
 
 import os
@@ -26,6 +28,7 @@ def commands():
             "--access-logfile", "-", "--access-logformat", ACCESS_LOG,
         ],
         "background": [*flask, "background", "run"],
+        "ready": [*flask, "update", "ready"],
     }  # fmt: skip
 
 

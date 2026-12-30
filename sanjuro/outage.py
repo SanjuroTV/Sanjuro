@@ -2,7 +2,8 @@
 
 There's one while a backup is being restored (its run in `backup_runs`), and while an admin has switched one on (the
 `outage` setting, kept through restores and never in a backup). During a restore nobody gets in; during an admin's
-outage admins still do.
+outage admins still do. There's a third kind: while a version is being tried after an update, nobody gets in and work waits, as
+whatever was done would be lost if it's undone (`updating.unconfirmed`, a file of the launcher's).
 
 Each process keeps what it knows in memory (`current`), read from the database the first time it's needed and again
 when something says it changed. A request reads only memory. Whatever changes it calls `changed` after its commit:
@@ -22,7 +23,7 @@ from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import channel
+from . import channel, updating
 from .db import after_commit, engine
 
 KEY = "outage"
@@ -43,11 +44,12 @@ class Switched:
 class State:
     restoring: bool = False
     admins: Switched | None = None
+    unconfirmed: bool = False
 
     @property
     def on(self):
         """Background work waits."""
-        return self.restoring or self.admins is not None
+        return self.restoring or self.unconfirmed or self.admins is not None
 
 
 class _Copy:
@@ -67,6 +69,12 @@ def current(app=None):
     """What this process knows: from memory, read the first time."""
     copy = _copy(app or current_app)
     state = copy.state
+    if state is not None and state.unconfirmed and not updating.unconfirmed(app):
+        # The launcher doesn't say so: it only deletes its file, which is looked for while there was one.
+        with copy.lock:
+            if copy.state is state:
+                copy.state = None
+            state = copy.state
     if state is None:
         with copy.lock:
             if copy.state is None:
@@ -88,7 +96,7 @@ def _read():
     with Session(engine()) as read:
         restoring = read.scalar(select(BackupRun.kind).where(BackupRun.active == 1)) == "restore"
         raw = read.scalar(select(Setting.value).where(Setting.key == KEY))
-    return State(restoring=restoring, admins=_parse(raw))
+    return State(restoring=restoring, admins=_parse(raw), unconfirmed=updating.unconfirmed())
 
 
 def _parse(raw):

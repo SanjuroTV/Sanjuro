@@ -1,4 +1,4 @@
-"""What answers on Sanjuro's port while Sanjuro isn't there to: how its installation is going, or what's wrong.
+"""What answers on Sanjuro's port while Sanjuro isn't there to: how its installation or an update is going, or what's wrong.
 
 Anyone on the network can open it, so it never shows a version, a path, an address or anything of the log. It's all in one answer and
 loads nothing.
@@ -6,30 +6,61 @@ loads nothing.
 
 import base64
 import json
-import os
 import threading
 import time
+from dataclasses import dataclass
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import installing
 import problems
-from version import say
+from version import HEADER, PORT, say
 
 HERE = Path(__file__).resolve().parent
-# In every answer of the launcher's, so the page and the health check (`healthy`) know it from one of Sanjuro's: "busy", or "stuck" when
-# only a person can help.
-HEADER = "X-Sanjuro-Launcher"
+@dataclass(frozen=True)
+class Work:
+    """Something that takes a while: its words, its steps (each to come, happening and finished), and how full the bar is as each begins."""
 
-# Each step: to come, happening, finished.
-STEPS = (
-    ("Download Sanjuro", "Downloading Sanjuro…", "Sanjuro downloaded"),
-    ("Download requirements", "Downloading requirements…", "Requirements downloaded"),
-    ("Start", "Starting…", "Started"),
-)
-# How full the bar is as each step begins, and at the end.
-BEGINS = (5, 25, 90, 100)
+    title: str
+    line: str
+    steps: tuple
+    begins: tuple
+    api: str
+    problem: bool = False  # it's there because something went wrong
+
+
+WORK = {
+    "install": Work(
+        "Installing Sanjuro",
+        "This can take a few minutes. When it’s done, this page opens your new server by itself.",
+        (
+            ("Download Sanjuro", "Downloading Sanjuro…", "Sanjuro downloaded"),
+            ("Download requirements", "Downloading requirements…", "Requirements downloaded"),
+            ("Start", "Starting…", "Started"),
+        ),
+        (5, 25, 90, 100),
+        "Sanjuro is being installed. Try again shortly.",
+    ),
+    "update": Work(
+        "Updating Sanjuro",
+        "It’s back in a few minutes, and then this page goes on to where you were. Your library and everything you’ve watched stay as they are.",
+        (
+            ("Copy the database", "Copying the database…", "Database copied"),
+            ("Update the database", "Updating the database…", "Database updated"),
+            ("Start the new version", "Starting the new version…", "New version started"),
+        ),
+        (10, 40, 70, 100),
+        "Sanjuro is being updated. Try again shortly.",
+    ),
+    "back": Work(
+        "The update didn’t work",
+        "Sanjuro is going back to the version it had. Nothing is lost.",
+        (("Restore the database", "Restoring the database…", "Database restored"), ("Start the previous version", "Starting the previous version…", "Previous version started")),
+        (20, 60, 100),
+        "Sanjuro is being updated. Try again shortly.",
+        True,
+    ),
+}  # fmt: skip
 
 # Each kind of problem: its title, a line about it, and what someone can do, under a title of its own.
 CHECK, DO, ADMIN = "What to check", "What to do", "For whoever runs this server"
@@ -51,7 +82,7 @@ PASSES = {problems.INTERNET, problems.DOWNLOAD, problems.ROOM, problems.FOLDER}
 class Stuck:
     """Something that only a person can help with, in place of an installation."""
 
-    step, detail, again_at = 0, "", None
+    kind, step, detail, again_at = "install", 0, "", None
 
     def __init__(self, problem):
         self.problem = problem
@@ -62,32 +93,39 @@ def _in(seconds):
     return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
 
+def _head(title, line):
+    return f'<div class="head"><span class="dot" aria-hidden="true">!</span><div><h1>{title}</h1><p>{line}</p></div></div>'
+
+
 def card(state):
     if state.problem is not None:
         title, line, what, do = SAID[state.problem]
         again = ""
         if state.problem in PASSES and state.again_at is not None:
             again = f"<p><b>It tries again by itself in {_in(state.again_at - time.monotonic())}.</b> You can leave this page open.</p>"
-        return f'<div class="head"><span class="dot" aria-hidden="true">!</span><div><h1>{title}</h1><p>{line}</p></div></div><div class="box"><b>{what}</b><p>{do}</p></div>{again}'
-    percent, rows = BEGINS[state.step], []
-    if state.step == installing.PACKAGES and state.detail:
-        got, total = map(int, state.detail.split(" of "))
-        percent += (BEGINS[state.step + 1] - percent) * got // max(1, total)
-    for i, (todo, now, done) in enumerate(STEPS):
-        kind, text = ("done", done) if i < state.step else ("now", now) if i == state.step else ("todo", todo)
+        return f'{_head(title, line)}<div class="box"><b>{what}</b><p>{do}</p></div>{again}'
+    # Read once: whoever does the work changes them meanwhile.
+    work, step, detail = WORK[state.kind], state.step, state.detail
+    percent, rows = work.begins[step], []
+    if " of " in detail:
+        got, total = map(int, detail.split(" of "))
+        percent += (work.begins[step + 1] - percent) * got // max(1, total)
+    for i, (todo, now, done) in enumerate(work.steps):
+        kind, text = ("done", done) if i < step else ("now", now) if i == step else ("todo", todo)
         rows.append(
             f'<li class="{kind}"{" aria-current=\"step\"" if kind == "now" else ""}><span class="dot" aria-hidden="true">{"✓" if kind == "done" else ""}</span>'
-            f"<span>{text}</span><span>{escape(state.detail) if kind == 'now' else ''}</span></li>"
+            f"<span>{text}</span><span>{escape(detail) if kind == 'now' else ''}</span></li>"
         )
+    head = _head(work.title, work.line) if work.problem else f"<div><h1>{work.title}</h1><p>{work.line}</p></div>"
     return (
-        "<div><h1>Installing Sanjuro</h1><p>This can take a few minutes. When it’s done, this page opens your new server by itself.</p></div>"
-        f'<div class="bar" role="progressbar" aria-label="Installing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{percent}"><i style="width: {percent}%"></i></div>'
-        f'<ol aria-label="Installing">{"".join(rows)}</ol>'
+        f'{head}<div class="bar" role="progressbar" aria-label="{work.title}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{percent}"><i style="width: {percent}%"></i></div>'
+        f'<ol aria-label="{work.title}">{"".join(rows)}</ol>'
+        + ("<p>An admin can see what went wrong in Library, once it’s back.</p>" if work.problem else "")
     )
 
 
 def _title(state):
-    return "Installing Sanjuro" if state.problem is None else SAID[state.problem][0]
+    return WORK[state.kind].title if state.problem is None else SAID[state.problem][0]
 
 
 def _document():
@@ -104,7 +142,7 @@ class _Handler(BaseHTTPRequestHandler):
     def answer(self):
         state = self.server.state
         if self.path.startswith("/api/"):
-            text = "Sanjuro is being installed. Try again shortly." if state.problem is None else SAID[state.problem][0] + "."
+            text = WORK[state.kind].api if state.problem is None else SAID[state.problem][0] + "."
             kind, body = "application/json", json.dumps({"error": "updating", "message": text})
         elif self.headers.get("X-Launcher") == "card":
             kind, body = "text/html; charset=utf-8", card(state)
@@ -134,23 +172,26 @@ class _Server(ThreadingHTTPServer):
         pass  # whoever asked is gone
 
 
-def port():
-    return int(os.environ.get("SANJURO_LAUNCHER_PORT") or 8080)
-
-
 class Page:
-    def __init__(self, state):
-        self._server = None
-        try:
-            self._server = _Server(("0.0.0.0", port()), _Handler)
-        except OSError as error:  # it goes on without
-            say(f"can't show how it's going on port {port()}: {error}")
-            return
-        self._server.state, self._server.document = state, _document()
-        threading.Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.1}, name="page", daemon=True).start()
+    """The page: `show` a state, or another in its place, and `hide` it to leave the port to Sanjuro."""
 
-    def close(self):
-        """Leave the port to Sanjuro."""
+    def __init__(self):
+        self._server = None
+
+    def show(self, state):
+        if self._server is not None:
+            self._server.state = state
+            return
+        try:
+            server = _Server(("0.0.0.0", PORT), _Handler)
+        except OSError as error:  # it goes on without
+            say(f"can't show how it's going on port {PORT}: {error}")
+            return
+        server.state, server.document = state, _document()
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, name="page", daemon=True).start()
+        self._server = server
+
+    def hide(self):
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
