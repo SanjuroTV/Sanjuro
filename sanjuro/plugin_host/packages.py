@@ -19,6 +19,7 @@ import re
 import shutil
 import stat
 import tempfile
+import threading
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -260,11 +261,14 @@ def said_in(folder):
         raise BadPackage("Its plugin.json can’t be read.") from None
 
 
+_looking = threading.Lock()
+
+
 @contextmanager
 def lock(root):
-    """One change to the code at a time, across processes. Raises BlockingIOError when another is under way."""
-    Path(root).mkdir(parents=True, exist_ok=True)
-    with open(Path(root) / ".lock", "w") as held:
+    """One change to the code at a time, across processes. Raises BlockingIOError when another is under way. It's a change to a plugin
+    too (`changing`)."""
+    with changing(root), open(Path(root) / ".lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
@@ -277,6 +281,17 @@ def changing(root, alone=False):
     with open(Path(root) / ".changing", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB if alone else fcntl.LOCK_SH)
         yield
+
+
+def is_changing(root):
+    """Whether a plugin is being installed or uninstalled now, by a page or a command. Looking doesn't get in the way of one that starts: it
+    waits for the moment this takes."""
+    with _looking:  # or two that look at once would see each other
+        try:
+            with changing(root, alone=True):
+                return False
+        except BlockingIOError:
+            return True
 
 
 @contextmanager

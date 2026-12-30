@@ -4,8 +4,8 @@ video's address and it fetches the file itself.
 A key names one video, the session that made it (by its token's hash, which is the sessions table's key) and when
 it ends. It works while that session lives and its account may watch, so signing out or losing `video.view` ends
 it too. It lasts six hours, or the rest of the video plus two hours when that's longer, so a long film paused for a
-while still plays to the end. Checking one is three primary-key seeks: the session, its user, and the user's
-permissions (`load_principal`).
+while still plays to the end. Checking one is four primary-key seeks: the session, its user and profile, and the
+user's permissions (`load_principal`).
 """
 
 import time
@@ -39,19 +39,19 @@ def make(video_id, token, duration_s=None, start_s=0):
     return _serializer().dumps([int(video_id), int(ends), token_hash(token)])
 
 
-def allows(db, key, video_id):
-    """Whether `key` opens this video now: signed here, for this video, not ended, its session alive, and its
-    account allowed to watch."""
+def viewer(db, key, video_id):
+    """Whose `key` opens this video now, as a Principal, or None when it doesn't: it has to be signed here, for this
+    video, not ended, its session alive, and its account allowed to watch."""
     if not key:
-        return False
+        return None
     try:
         found_id, ends, hashed = _serializer().loads(key)
     except (BadSignature, ValueError, TypeError):
-        return False
+        return None
     if found_id != int(video_id) or not isinstance(ends, int) or ends <= time.time():
-        return False
+        return None
     session = db.get(AuthSession, hashed) if isinstance(hashed, str) else None
     if session is None or session.expires_at <= utcnow():
-        return False
-    principal = load_principal(db, session.user)
-    return principal.is_authenticated and can(principal, "video.view")
+        return None
+    principal = load_principal(db, session.user, session.profile)
+    return principal if principal.is_authenticated and can(principal, "video.view") else None

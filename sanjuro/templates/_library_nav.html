@@ -7,14 +7,14 @@
     {% if shown %}
       <p class="lib-group">{{ label }}</p>
       {% for item in shown %}
-        <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+        <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}{% if item.waiting %} <span class="lib-count" aria-label="{{ item.waiting }}">{{ item.waiting.split()[0] }}</span>{% endif %}</a>
       {% endfor %}
     {% endif %}
   {% endfor %}
   {% if phone and nav.wide %}
     <p class="lib-group">Best on a larger screen</p>
     {% for item in nav.wide %}
-      <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}</a>
+      <a href="{{ item.url }}"{% if item.key == nav.current %} aria-current="page"{% endif %}>{{ item.label }}{% if item.waiting %} <span class="lib-count" aria-label="{{ item.waiting }}">{{ item.waiting.split()[0] }}</span>{% endif %}</a>
     {% endfor %}
   {% endif %}
 {%- endmacro %}

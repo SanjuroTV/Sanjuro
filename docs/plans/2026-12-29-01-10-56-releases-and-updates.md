@@ -4,7 +4,7 @@ Sanjuro gets numbered releases. A small program, the **launcher**, downloads one
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
 without Docker, such as the ready-made image for small computers that's planned next.
 
-Status: **in progress**. Steps 1 to 5 are built.
+Status: **in progress**. Steps 1 to 5 and 7 are built.
 
 ## Today
 
@@ -99,7 +99,8 @@ higher number.
 - **`2`:** a new Python, after 3.13. `compose.yaml` names `1`, so nobody gets a new Python by surprise. Release notes say when to move.
 
 The `launcher` repository's workflow builds it when a tag such as `v1.1` is pushed there. It's rebuilt by hand for security fixes: updating
-Sanjuro doesn't bring those. **Updates** says how old the image is, and suggests pulling a new one after six months.
+Sanjuro doesn't bring those. **Updates** says how old the image is, and suggests pulling a new one after six months. For that, the image sets
+`SANJURO_IMAGE` (its number, `1.1`) and `SANJURO_IMAGE_BUILT` (the day it was built, `2027-01-15`).
 
 **A new Python needs the packages again.** They're kept for each Python, so after a move to image `2` the launcher downloads
 them for the version that's installed. If that version doesn't run on this Python, nothing is changed: the page says to go back
@@ -179,6 +180,7 @@ The image's health check counts installing and updating as healthy, since some t
 A server reads `release.json` from the newest release, at an address that never changes. The request says nothing about the
 server beyond the User-Agent that every outside call has. It asks once a day by itself, unless an admin turns that off on
 **Updates**. The answer is kept in the data folder, so no page waits for it.
+After an answer it can't use, it asks again in an hour.
 
 An admin sees a new version on Library's **Overview**, where plugin updates are already announced, and on a new **Updates**
 page. **Check now** asks right away.
@@ -306,9 +308,9 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
       internet, a database from a newer version, a request for a version that isn't the newest, a backup or a restore that starts during the download, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
 - [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests. Then the
       image's workflow and `compose.yaml` there, and the short Dockerfile and the README here. From then on servers can
-      update with the command.
-- [ ] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
-      during an update.
+      update.
+- [x] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
+      during an update. Built before step 6, so the first release has the button.
 - [ ] **8. Rehearse** from one real release to the next in Docker, on Intel and ARM, with a copy of a real library's database.
       Include a release that fails on purpose.
 

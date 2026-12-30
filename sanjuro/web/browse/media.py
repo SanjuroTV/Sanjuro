@@ -5,7 +5,7 @@ from pathlib import Path
 import mimetypes
 from zlib import adler32
 
-from flask import Response, abort, current_app, request, send_file
+from flask import Response, abort, current_app, g, request, send_file
 from sqlalchemy import select
 from werkzeug.exceptions import RequestedRangeNotSatisfiable
 from werkzeug.http import parse_range_header
@@ -196,8 +196,10 @@ def _limited_range(header, size):
 def media(video_id):
     """The file, for someone signed in who may watch, or with a key from the watch page (`?k=`, for AirPlay)."""
     db = get_db()
-    if not can_view_library() and not media_keys.allows(db, request.args.get("k"), video_id):
+    viewer = g.principal if can_view_library() else media_keys.viewer(db, request.args.get("k"), video_id)
+    if viewer is None:
         return deny()
+    profile_id = viewer.profile.id if viewer.profile is not None else None
     video = db.get(Video, video_id)
     if video is None or not video.visible:
         abort(404)
@@ -205,7 +207,7 @@ def media(video_id):
     # A plugin's corrected header, read by key; with none, the file is sent exactly as it is on disk.
     header = _matching_header(db, video, path)
     db.rollback()
-    activity.touch()
+    activity.touch(profile_id)
     size = path.stat().st_size if header is None else int(header["size"]) - int(header["length"]) + Path(header["path"]).stat().st_size
     limited = _limited_range(request.environ.get("HTTP_RANGE"), size)
     if limited is not None:

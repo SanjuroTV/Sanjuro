@@ -13,7 +13,7 @@ from pathlib import Path
 from flask import current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import func, select
 
-from ... import outage
+from ... import outage, updating
 from ...auth.accounts import label
 from ...backup import jobs
 from ...db import get_db, write_transaction
@@ -75,6 +75,8 @@ def server_overview(db):
         "blind": blind_role(db),
         "outage": _outage_panel(db),
         "updates": fetching.updates(),
+        "release": updating.announced(),
+        "installed": updating.installed(),
         "blocked": [(plugin_state.label(name), plugin_state.why(name)) for name in plugin_state.names() if plugin_state.status(name) == plugin_state.BLOCKED],
     }
 

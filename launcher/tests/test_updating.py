@@ -450,3 +450,12 @@ def test_a_folder_whose_path_is_too_long_only_costs_the_button(tmp_path, monkeyp
     monkeypatch.setenv("SANJURO_DATA_DIR", str(data))
     updating.Updates(store.Store(), children.Children(), "0.2.0", lambda: None).close()
     assert "can't be updated by its button" in capsys.readouterr().err
+
+
+def test_only_an_installed_version_hears_that_it_can_be_updated(tmp_path, monkeypatch):
+    from version import LAUNCHER_VERSION, Version
+
+    monkeypatch.setenv("SANJURO_SECRET_KEY", "k" * 48)
+    env = Version(tmp_path / "0.2.0" / "code", tmp_path / "0.2.0" / "packages").environment()
+    assert (env["SANJURO_INSTALLED"], env["SANJURO_LAUNCHER"]) == ("0.2.0", str(LAUNCHER_VERSION))
+    assert not {"SANJURO_INSTALLED", "SANJURO_LAUNCHER"} & Version(tmp_path / "app").environment().keys()

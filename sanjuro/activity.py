@@ -13,9 +13,17 @@ _last = 0.0
 _told = 0.0
 
 
-def touch():
+# Who was playing something, and when (`time.monotonic`): in the web process alone, which hears of it.
+_playing = {}
+# A player asks for more of the video, or saves its place, more often than this, so whoever hasn't been heard of for so long isn't watching any more.
+WATCHING_S = 90
+
+
+def touch(profile_id=None):
     global _told
     _played()
+    if profile_id is not None:
+        _playing[profile_id] = _last
     if _last - _told >= TELL_EVERY_S:
         _told = _last
         channel.tell("played")
@@ -25,6 +33,15 @@ def touch():
 def _played():
     global _last
     _last = time.monotonic()
+
+
+def watching():
+    """How many profiles are playing something now, as far as the web process has heard."""
+    since = time.monotonic() - WATCHING_S
+    for profile_id, at in list(_playing.items()):
+        if at < since:
+            _playing.pop(profile_id, None)
+    return len(_playing)
 
 
 def quiet_for():

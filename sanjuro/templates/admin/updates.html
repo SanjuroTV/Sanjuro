@@ -1,0 +1,154 @@
+{#- Library → Updates: how things stand with Sanjuro's own version. One panel says it, with **Check now** and **Update…** and what's new; then
+    this server's facts and the switch for checking by itself. While it's being updated, the panel has the steps instead.
+    One column at every width; on phones the panel's buttons go under its heading, and the dialog is a sheet (`.form-dialog`).
+    Without script, `?install=1` shows the dialog open, and the steps are asked for again every 2 seconds. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head, progress %}
+
+{% block title %}Updates{% endblock %}
+
+{% block styles %}
+  {{ super() }}
+  {% if going %}<noscript><meta http-equiv="refresh" content="2"></noscript>
+  <script src="{{ url_for('static', filename='js/updating.js') }}" defer></script>{% endif %}
+{% endblock %}
+
+{% macro warning() -%}
+  <div class="up-warn"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg><div>{{ caller() }}</div></div>
+{%- endmacro %}
+
+{% macro pull() -%}
+  <pre>docker compose pull
+docker compose up -d</pre>
+{%- endmacro %}
+
+{% macro check_now(label='Check now') -%}
+  <form method="post" action="{{ url_for('admin.check_updates') }}" data-checking>{{ csrf() }}<button type="submit" class="md-btn"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6"/></svg><span>{{ label }}</span></button></form>
+{%- endmacro %}
+
+{% macro whats_new(title) -%}
+  {% if notes %}
+    <div class="up-notes">
+      <h3>{{ title }}</h3>
+      {% for kind, what in notes %}{% if kind == 'list' %}<ul>{% for line in what %}<li>{{ line }}</li>{% endfor %}</ul>{% else %}<p>{{ what }}</p>{% endif %}{% endfor %}
+    </div>
+  {% endif %}
+{%- endmacro %}
+
+{% block main %}
+  <main class="library adm pl up">
+    {{ page_head("Updates", "The version of Sanjuro that this server runs, and new ones when they come out.") }}
+
+    {% if own %}
+      <section class="adm-panel" aria-labelledby="up-h">
+        <h2 id="up-h">This is a build of its own</h2>
+        <p class="adm-sub">It was put on this server by hand, not installed from a release. It’s updated by deploying again, so this page has nothing to install and doesn’t check for new versions.</p>
+      </section>
+    {% elif going %}
+      <section class="adm-panel up-going" aria-labelledby="up-h" data-updating="here">
+        <div><h2 id="up-h">Updating to Sanjuro {{ going_to }}</h2>
+          <p class="adm-sub">Everyone can keep watching until the last step. You can leave this page.</p></div>
+        {{ progress(going.percent) }}
+        <ol class="up-steps">
+          {% for state, text, detail in going.steps %}
+            <li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span><span>{{ detail }}</span></li>
+          {% endfor %}
+        </ol>
+      </section>
+    {% else %}
+      {% if failed %}
+        {% call warning() %}<b>{% if failed.back %}The update to {{ offered.version }} didn’t work.{% else %}Sanjuro wasn’t updated.{% endif %}</b> {{ failed.why }}{% if failed.at %}<p>{{ failed.at | local('when') }}</p>{% endif %}{% endcall %}
+      {% endif %}
+      {% if image and image.old and not (blocked and blocked.kind == 'image') %}
+        {% call warning() %}<b>The Docker image is {{ image.age }} old.</b> A newer one has security fixes for the parts around Sanjuro. On the computer that runs it, in the folder with its compose file:{{ pull() }}{% endcall %}
+      {% endif %}
+
+      <section class="adm-panel pl-panel" aria-labelledby="up-h">
+        <div class="pl-updates">
+          {% if not offered and not withdrawn and not problem and checked %}<span class="pl-fine" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>{% endif %}
+          <div class="pl-updates-text" role="status">
+            <h2 id="up-h">
+              {%- if offered %}Sanjuro {{ offered.version }} is available
+              {%- elif problem %}Couldn’t check for updates
+              {%- elif withdrawn %}Version {{ version }} was withdrawn
+              {%- elif done %}Sanjuro is updated to {{ version }}
+              {%- elif checked %}Sanjuro is up to date
+              {%- else %}Not checked for updates yet{% endif -%}
+            </h2>
+            <p>
+              {%- if offered %}You have {{ version }}.
+              {%- elif problem %}You have {{ version }}.
+              {%- elif withdrawn %}A problem was found in it. This server keeps running it, and a fixed version will be offered here.
+              {%- elif done %}{{ done | local('when') }}. Everything is as you left it.
+              {%- elif checked %}{{ version }} is the newest version.
+              {%- else %}You have {{ version }}.{% endif -%}
+              {%- if problem %} <span class="pl-warn">{{ problem }}</span>{% endif -%}
+              {%- if checked and not done %} Last checked: {{ checked | local('when') }}.{% endif -%}
+            </p>
+          </div>
+          <div class="pl-updates-do">{{ check_now('Try again' if problem and not offered else 'Check now') }}
+            {%- if offered %}{% if blocked %}<button type="button" class="md-btn primary" disabled aria-describedby="up-blocked">Update…</button>{% else %}<a class="md-btn primary" href="{{ url_for('admin.updates_page', install=1) }}" data-open-dialog="update-sanjuro">{{ 'Try again…' if failed else 'Update…' }}</a>{% endif %}{% endif %}</div>
+        </div>
+        {% if blocked %}
+          <div class="up-blocked" id="up-blocked">
+            {% call warning() %}
+              {%- if blocked.kind == 'image' %}<b>This version needs a newer Docker image.</b> On the computer that runs Sanjuro, in the folder with its compose file:{{ pull() }}<p>That doesn’t change Sanjuro’s version. Come back here afterwards.</p>
+              {%- elif blocked.kind == 'room' %}<b>There isn’t enough room.</b> The update needs {{ blocked.needs | filesizeformat }} on the disk where Sanjuro keeps its data, and {{ blocked.free | filesizeformat }} are free.
+              {%- else %}<b>{{ blocked.what }}</b> You can update when it’s done.{% endif -%}
+            {% endcall %}
+          </div>
+        {% endif %}
+        {{ whats_new('What’s new' if offered else 'What’s new in ' ~ version) }}
+      </section>
+    {% endif %}
+
+    {% if not going %}
+      <section class="adm-panel" aria-labelledby="up-server-h">
+        <h2 id="up-server-h">This server</h2>
+        <dl class="up-facts">
+          <div><dt>Sanjuro</dt><dd>{{ version }}{% if own %}, a build of its own{% endif %}</dd></div>
+          {% if not own %}
+            {% if image %}<div><dt>Docker image</dt><dd>{{ image.version }}{% if image.age %}, {{ image.age }} old{% endif %}</dd></div>{% endif %}
+            <div><dt>Free space for its data</dt><dd>{{ free | filesizeformat }}</dd></div>
+          {% endif %}
+        </dl>
+      </section>
+      {% if not own %}
+        <section class="adm-panel pb-list" aria-labelledby="up-auto-h">
+          <form method="post" action="{{ url_for('admin.updates_automatic') }}" class="cap-switch-row" data-autosave>
+            {{ csrf() }}
+            <div>
+              <h2 id="up-auto-h">Check for updates automatically</h2>
+              <p class="adm-sub" id="up-auto-d">Sanjuro will notify you when a new version is available. You will be prompted to update, and nothing about your server is sent.</p>
+              <noscript><button type="submit" class="md-btn">Save</button></noscript>
+            </div>
+            <input type="checkbox" class="cap-switch" role="switch" name="automatic" value="1"{% if automatic %} checked{% endif %} aria-labelledby="up-auto-h" aria-describedby="up-auto-d">
+          </form>
+        </section>
+      {% endif %}
+    {% endif %}
+
+    {% if offered and not going and not blocked %}
+      <dialog id="update-sanjuro" class="form-dialog" aria-labelledby="update-sanjuro-title"{% if asking_to_install %} open data-show{% endif %}>
+        <form method="post" action="{{ url_for('admin.install_update') }}" class="pl-dialog">
+          {{ csrf() }}
+          <h2 id="update-sanjuro-title" tabindex="-1" autofocus>Update to Sanjuro {{ offered.version }}?</h2>
+          <p class="hint">Sanjuro is away for a few minutes at most, and everyone sees a page that says so. Then it comes back by itself.</p>
+          {% if watching %}
+            {% call warning() %}<b>{{ '1 person is' if watching == 1 else watching ~ ' people are' }} watching.</b> They’ll be interrupted, and can go on where they were.{% endcall %}
+          {% else %}<p class="hint">Nobody is watching right now.</p>{% endif %}
+          {% if left_behind %}
+            {% call warning() %}<b>{{ left_behind | join(', ') }} won’t work with {{ offered.version }}.</b> {% if left_behind | length == 1 %}It’s turned off until there’s a version of it that does. What it saved stays.{% else %}They’re turned off until there are versions of them that do. What they saved stays.{% endif %}{% endcall %}
+          {% endif %}
+          <p class="hint">If the new version doesn’t work, Sanjuro goes back to {{ version }} with everything as it was. Once it works, there’s no button to go back: <a href="{{ url_for('admin.backup_page') }}">make a backup</a> first if you may want to.</p>
+          <input type="hidden" name="version" value="{{ offered.version }}">
+          <input type="hidden" name="sha256" value="{{ offered.file.sha256 }}">
+          <div class="form-dialog-actions">
+            <a class="md-btn ghost" href="{{ url_for('admin.updates_page') }}" data-close-dialog>Cancel</a>
+            <button type="submit" class="md-btn primary">Update</button>
+          </div>
+        </form>
+      </dialog>
+    {% endif %}
+  </main>
+{% endblock %}

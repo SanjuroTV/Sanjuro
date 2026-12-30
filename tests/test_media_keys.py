@@ -7,10 +7,11 @@ from datetime import timedelta
 
 from sqlalchemy import text
 
+from sanjuro import activity
 from sanjuro.auth import media_keys
 from sanjuro.db import get_db
 
-from .conftest import revoke_from_role
+from .conftest import profile_id, revoke_from_role, set_pref
 from .test_library_web import FILES, ids, library  # noqa: F401  (the fixture)
 
 
@@ -76,3 +77,27 @@ def test_the_player_has_a_big_play_button_and_a_hidden_airplay_button(library):
     page = library.bob.get(f"/watch/{ids(library)['Ikiru']}").data.decode()
     assert 'class="vp-big"' in page and 'x-webkit-airplay="allow"' in page
     assert re.search(r'data-vp="airplay" hidden', page)
+
+
+def test_whoever_plays_is_watching(library, monkeypatch):
+    v = ids(library)["Ikiru"]
+    url = media_url(library.bob, v)
+    monkeypatch.setattr(activity, "_playing", {})
+    library.test_client().get(f"/media/{v}")  # refused
+    assert activity.watching() == 0
+    # From the first request on; an Apple TV and the browser that sent the video there are one person.
+    for client in (library.bob, library.test_client()):
+        assert client.get(url).status_code == 200
+        assert activity.watching() == 1
+    monkeypatch.setattr(activity, "_playing", {})
+    assert library.test_client().get(url).status_code == 200 and activity.watching() == 1
+    library.alice.get(f"/media/{v}")
+    assert activity.watching() == 2
+
+
+def test_someone_whose_history_is_paused_is_watching_too(library, monkeypatch):
+    set_pref(library, profile_id(library, "bob"), "core.history_paused", True)
+    monkeypatch.setattr(activity, "_playing", {})
+    v = ids(library)["Ikiru"]
+    assert library.bob.post(f"/watch/{v}/progress", data={"position": "30"}).status_code == 204
+    assert activity.watching() == 1

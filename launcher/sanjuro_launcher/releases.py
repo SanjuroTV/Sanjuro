@@ -14,10 +14,9 @@ import urllib.request
 from dataclasses import dataclass
 
 from problems import DOWNLOAD, INTERNET, LAUNCHER, Problem
+from version import LAUNCHER_VERSION
 
 RELEASES = "https://github.com/SanjuroTV/Sanjuro/releases"
-# What this launcher can start: a release names the least it needs. It rises when what's asked of a version changes (`version`).
-LAUNCHER_VERSION = 1
 USER_AGENT = "Sanjuro (self-hosted video library)"
 NUMBER = re.compile(r"\d{1,5}\.\d{1,5}\.\d{1,5}")
 TIMEOUT_S = 30

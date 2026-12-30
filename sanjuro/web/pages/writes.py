@@ -95,6 +95,7 @@ def save_progress(video, position, param=None):
     while their history is paused. From `finished_at`, it counts as watched, and as one more
     finished watch when it wasn't already there (`_counts`)."""
     db = get_db()
+    activity.touch(g.profile.id)  # someone's watching, also when it isn't recorded
     if prefs.value(db, g.profile.id, prefs.HISTORY_PAUSED.key):
         return
     completed = bool(video.duration_s) and position >= finished_at(db, video)
@@ -108,7 +109,6 @@ def save_progress(video, position, param=None):
     point = SimpleNamespace(
         id=video.id, kind=video.kind, series_id=video.series_id, set_id=video.set_id, visible=video.visible
     )
-    activity.touch()
     db.rollback()
     with write_transaction() as writing:
         before = writing.get(WatchProgress, (g.profile.id, video_id))

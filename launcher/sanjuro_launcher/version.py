@@ -30,6 +30,8 @@ PORT = int(os.environ.get("SANJURO_LAUNCHER_PORT") or 8080)
 # In every answer of the launcher's, so the page and the health check know it from one of Sanjuro's: "busy", or "stuck" when only a person
 # can help. Sanjuro sends "confirming" while it's being tried after an update: the page then waits a little more.
 HEADER = "X-Sanjuro-Launcher"
+# What this launcher can ask of a version, as a number: a release says which one it needs. It rises only when that changes.
+LAUNCHER_VERSION = 1
 OTHER_DATA = 3
 BUSY = 4
 
@@ -58,6 +60,7 @@ class Version:
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, filter(None, [self.code, self.packages])))}
         if self.packages is not None:
             env["SANJURO_INSTALLED"] = self.code.parent.name  # so it knows that it can be updated
+            env["SANJURO_LAUNCHER"] = str(LAUNCHER_VERSION)  # and to which releases
         env["SANJURO_SECRET_KEY"] = os.environ.get("SANJURO_SECRET_KEY") or secret_key(data_folder())
         return env
 
