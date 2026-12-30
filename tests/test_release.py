@@ -76,6 +76,4 @@ def test_what_it_says_it_needs_is_what_s_tested():
     needs = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["sanjuro"]["release"]
     tested = re.findall(r'python-version: "([\d.]+)"', (ROOT / ".github" / "workflows" / "tests.yml").read_text())
     assert set(needs["python"]) == set(tested)
-    image = re.search(r"^FROM python:([\d.]+)-slim", (ROOT / "Dockerfile").read_text(), re.M)[1]
-    assert image in needs["python"]
     assert isinstance(needs["launcher"], int) and re.fullmatch(r"\d+\.\d+", needs["ffmpeg"])

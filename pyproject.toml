@@ -26,7 +26,7 @@ dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6"]
 server = ["gunicorn>=23"]
 
 # What a release says it needs (bin/release): the Python versions it's tested on, the oldest FFmpeg it's tested with, and the launcher
-# version that can start it (launcher/sanjuro_launcher/releases.py).
+# version that can start it (LAUNCHER_VERSION in https://github.com/SanjuroTV/launcher).
 [tool.sanjuro.release]
 python = ["3.13"]
 ffmpeg = "6.1"
@@ -48,6 +48,6 @@ select = ["E4", "E7", "E9", "F"]
 "tests/*" = ["F811"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "launcher/tests"]
+testpaths = ["tests"]
 # sqlite3's default date and datetime adapters are deprecated (Python 3.12); `db` registers its own.
 filterwarnings = ["error:The default (date|datetime) (adapter|converter):DeprecationWarning"]

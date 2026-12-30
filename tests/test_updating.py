@@ -1,4 +1,4 @@
-"""Sanjuro's part in being updated (`sanjuro/updating.py`). The launcher's is in `launcher/tests/`."""
+"""Sanjuro's part in being updated (`sanjuro/updating.py`). The launcher's has tests of its own, in its repository."""
 
 import json
 import shutil
@@ -249,3 +249,10 @@ def test_install_ends_when_nothing_more_is_heard(app, launcher, monkeypatch):
 def test_install_when_there_s_no_launcher(app, released):
     done = app.test_cli_runner().invoke(args=["update", "install"])
     assert done.exit_code == 1 and "its launcher doesn’t answer" in done.output
+
+
+def test_every_problem_the_launcher_can_tell_of_has_its_words():
+    """Its `problems.py` has the same list, and a test for it. A new one goes here first."""
+    assert {*updating.NOTHING_CHANGED, *updating.WENT_BACK} >= {
+        "internet", "download", "room", "folder", "launcher", "release", "outdated", "trial", "busy", "interrupted", "copy", "migrate", "start",
+    }  # fmt: skip

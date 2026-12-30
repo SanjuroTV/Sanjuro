@@ -16,7 +16,7 @@ from ..common import admin_bp, superuser_required
 from ..util import saved
 from .plugins import notes_parts
 
-# The steps while Sanjuro still runs, as the launcher calls them (`launcher/sanjuro_launcher/updating.py`): to come, happening, done, and how
+# The steps while Sanjuro still runs, as the launcher calls them (its `updating.py`): to come, happening, done, and how
 # full the bar is as each begins.
 STEPS = (
     ("downloading", "Download Sanjuro", "Downloading Sanjuro…", "Sanjuro downloaded", 5),

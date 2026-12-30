@@ -95,7 +95,7 @@ higher number.
 
 `ghcr.io/sanjurotv/sanjuro`, for Intel and ARM, 64-bit. It has numbers of its own, which have nothing to do with Sanjuro's:
 
-- **`1.1`, `1.2`:** Debian's, Python's and FFmpeg's fixes, or a change to the launcher.
+- **`1.0`, `1.1`:** Debian's, Python's and FFmpeg's fixes, or a change to the launcher.
 - **`2`:** a new Python, after 3.13. `compose.yaml` names `1`, so nobody gets a new Python by surprise. Release notes say when to move.
 
 The `launcher` repository's workflow builds it when a tag such as `v1.1` is pushed there. It's rebuilt by hand for security fixes: updating
@@ -306,8 +306,8 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
 - [x] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
       internet, a database from a newer version, a request for a version that isn't the newest, a backup or a restore that starts during the download, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
-- [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests. Then the
-      image's workflow and `compose.yaml` there, and the short Dockerfile and the README here. From then on servers can
+- [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests (done). Then the
+      image's workflow and `compose.yaml` there, and the short Dockerfile and the README here (done). Then the image and the release are published. From then on servers can
       update.
 - [x] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
       during an update. Built before step 6, so the first release has the button.

@@ -1,5 +1,5 @@
 """Background work in a process of its own: the socket between the two (`sanjuro/channel.py`, `background.run`), with real
-processes. What starts them has its own tests (`launcher/tests/`)."""
+processes. The launcher, which starts them, has tests of its own, in its repository."""
 
 import logging
 import os

@@ -496,7 +496,7 @@ background_cli = AppGroup("background", help="Background work.")
 
 @background_cli.command("run")
 def background_run():
-    """Run background work until stopped: what the container runs beside the web server (launcher/)."""
+    """Run background work until stopped: what the container runs beside the web server."""
     import logging
     import os
 
