@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from sanjuro import background, channel
-from sanjuro.db import after_commit, get_db, write_transaction
+from sanjuro import background, channel, update_checks, updating
+from sanjuro.db import after_commit, engine, get_db, write_transaction
 from sanjuro.models import utcnow
-from sanjuro.plugin_host import lifecycle
+from sanjuro.plugin_host import directory, lifecycle
 from sanjuro.settings import get_setting, set_setting
 
-from .conftest import new_client, signup
+from .conftest import new_client, signup, until
 
 
 def test_only_the_framework_starts_threads():
@@ -91,6 +91,81 @@ def test_a_service_steps_on_after_an_error(make_app, monkeypatch):
     # It waits an hour, unless woken.
     background.wake("test-service")
     assert again.wait(5)
+
+
+def _turns_of(app, monkeypatch, step, setup=None):
+    """A service whose turns are taken when asked: `turn()` has it take the next one, and waits until it has."""
+    took = threading.Semaphore(0)
+
+    def counted(app):
+        try:
+            step(app)
+        finally:
+            took.release()
+        return 3600
+
+    monkeypatch.setattr(background, "_wakes", {})
+    service = background.Service("test-service", counted, start_delay_s=0, setup=setup)
+    background.start_thread(app, service.name, background._loop(app, service))
+
+    def turn(first=False):
+        if not first:
+            background._wakes[service.name].set()
+        assert took.acquire(timeout=5)
+
+    turn(first=True)
+    return turn
+
+
+def _all_copied_back(app):
+    """Whether what's written goes into the database itself, and doesn't pile up in the log beside it (`-wal`): SQLite
+    copies nothing that's newer than the oldest read still open."""
+    with app.app_context():
+        with write_transaction() as db:
+            set_setting(db, "test_written", "yes")
+        with engine().connect() as conn:
+            _busy, logged, copied = conn.exec_driver_sql("PRAGMA wal_checkpoint(PASSIVE)").one()
+    return copied == logged
+
+
+def test_a_services_reads_end_with_its_turn(app, monkeypatch):
+    seen = []
+
+    def read(_app):
+        seen.append(get_setting(get_db(), "test_setting", "before"))
+
+    turn = _turns_of(app, monkeypatch, read, setup=read)
+    until(lambda: _all_copied_back(app))
+    with app.app_context(), write_transaction() as db:
+        set_setting(db, "test_setting", "after")
+    turn()
+    assert seen == ["before", "before", "after"]
+    until(lambda: _all_copied_back(app))
+
+
+def test_a_services_read_ends_when_its_turn_fails(app, monkeypatch):
+    def fail(_app):
+        get_setting(get_db(), "test_setting", None)
+        raise ValueError("boom")
+
+    _turns_of(app, monkeypatch, fail)
+    until(lambda: _all_copied_back(app))
+
+
+@pytest.mark.parametrize("checks", [directory, update_checks], ids=["plugins", "sanjuro"])
+def test_turning_a_daily_check_off_ends_it(app, monkeypatch, checks):
+    asked = []
+    monkeypatch.setattr(checks, "wait_s", lambda: 0)
+    monkeypatch.setattr(directory.state, "names", lambda: ["example"])
+    monkeypatch.setattr(directory, "refresh", lambda: asked.append(1))
+    monkeypatch.setattr(updating, "installed", lambda: "0.2.0")
+    monkeypatch.setattr(updating, "check", lambda: asked.append(1))
+    turn = _turns_of(app, monkeypatch, checks.step)
+    assert len(asked) == 1
+    with app.app_context(), write_transaction() as db:
+        checks.set_automatic(db, False)
+    turn()
+    assert len(asked) == 1
 
 
 def test_a_wake_waits_for_the_commit(app, monkeypatch):

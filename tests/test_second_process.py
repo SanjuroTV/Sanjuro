@@ -28,7 +28,7 @@ from sanjuro.plugin_host import problems
 from sanjuro.queues import runner
 from sanjuro.settings import get_setting, set_setting
 
-from .conftest import new_client, signup
+from .conftest import new_client, signup, until
 from .library_helpers import add_video
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,15 +60,6 @@ long = background.Service("long", None, label="Long work")
 background._turns["long"] = background.Turn(long, utcnow() - timedelta(hours=1))
 background.run(app)
 """
-
-
-def until(check, seconds=20):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if found := check():
-            return found
-        time.sleep(0.02)
-    raise AssertionError("it never happened")
 
 
 @pytest.fixture

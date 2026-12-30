@@ -193,12 +193,16 @@ def run(app):
 
 
 def _loop(app, service):
+    """The service's loop, for `start_thread`. Each turn has an app context of its own, so what it read ends with it: the
+    thread's own context never ends, and a read left open there would see the database as it was then for good, and keep
+    SQLite from copying anything newer out of its log (`-wal`), which would only grow."""
     woken = _wakes.setdefault(service.name, threading.Event())
 
     def loop():
         time.sleep(service.start_delay_s)
         if service.setup is not None:
-            service.setup(app)
+            with app.app_context():
+                service.setup(app)
         while True:
             try:
                 if outage.current().on:
@@ -206,7 +210,8 @@ def _loop(app, service):
                     continue
                 _turns[service.name] = _thread.turn = Turn(service, utcnow())
                 began = time.monotonic()
-                wait = service.step(app)
+                with app.app_context():
+                    wait = service.step(app)
                 if (took := time.monotonic() - began) >= LOGGED_TURN_S:
                     app.logger.info("%s: a turn took %.1f s", service.name, took)
             except Exception:  # noqa: BLE001  (logged; the loop goes on)

@@ -1,6 +1,7 @@
 import fcntl
 import os
 import shutil
+import time
 from contextlib import contextmanager
 from types import SimpleNamespace
 
@@ -35,6 +36,16 @@ passwords._DUMMY_HASH = passwords._hasher.hash("not a real password")
 def strong_passwords(monkeypatch):
     """From here on, passwords are hashed as a server does."""
     monkeypatch.setattr(passwords, "_hasher", STRONG)
+
+
+def until(check, seconds=20):
+    """What `check()` returns, once it's something: for work another thread or process does."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if found := check():
+            return found
+        time.sleep(0.02)
+    raise AssertionError("it never happened")
 
 
 @contextmanager
