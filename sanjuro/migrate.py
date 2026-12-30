@@ -8,6 +8,7 @@ import logging
 import secrets
 from pathlib import Path
 
+import click
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -144,6 +145,17 @@ def known(revision, branch=CORE):
         return _script(branch).get_revision(revision) is not None
     except Exception:  # noqa: BLE001  (Alembic raises several kinds for a revision it doesn't have)
         return False
+
+
+class NewerDatabase(click.ClickException):
+    """The database is from a newer Sanjuro than this code. `flask` commands show it as their error."""
+
+
+def refuse_newer(engine):
+    """Raise `NewerDatabase` when the core's revision in the database isn't one of this code's. Only reads."""
+    at = current(engine)
+    if at is not None and not known(at):
+        raise NewerDatabase("This database is from a newer Sanjuro. Nothing was changed. Run that version, or a newer one.")
 
 
 def _groups(script, current, revision, up):

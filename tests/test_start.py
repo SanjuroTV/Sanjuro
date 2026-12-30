@@ -4,32 +4,82 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
+
+import pytest
 
 from sanjuro import migrate, start
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def ask(data, *what):
+def python(data, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("SANJURO_")}
     env |= {"SANJURO_DATA_DIR": str(data), "SANJURO_SECRET_KEY": "x" * 40, "PYTHONPATH": str(ROOT)}
-    return subprocess.run([sys.executable, "-m", "sanjuro.start", *what], env=env, cwd=data, capture_output=True, text=True, timeout=120)
+    return subprocess.run([sys.executable, *args], env=env, cwd=data, capture_output=True, text=True, timeout=120)
 
 
-def test_prepare_makes_the_database_and_refuses_a_newer_one(tmp_path):
+def ask(data, *what):
+    return python(data, "-m", "sanjuro.start", *what)
+
+
+def edit(data, *statements):
+    with closing(sqlite3.connect(data / "sanjuro.db")) as db, db:
+        for statement in statements:
+            db.execute(statement)
+
+
+def contents(data):
+    """Everything in the database, as SQL."""
+    with closing(sqlite3.connect(data / "sanjuro.db")) as db:
+        return list(db.iterdump())
+
+
+@pytest.fixture
+def newer(tmp_path):
+    """A data folder whose database a newer Sanjuro has used: with a permission this one doesn't know, given to a role, and
+    another description for one it does. Starting the app would sync these away."""
     done = ask(tmp_path, "prepare")
     assert done.returncode == 0, done.stderr
-    with sqlite3.connect(tmp_path / "sanjuro.db") as db:
+    edit(
+        tmp_path,
+        "UPDATE alembic_version SET version_num = '9999'",
+        "INSERT INTO permissions (code, description) VALUES ('future.feature', 'Use a feature to come')",
+        "INSERT INTO role_permissions (role_id, permission_code) SELECT id, 'future.feature' FROM roles LIMIT 1",
+        "UPDATE permissions SET description = 'Said differently' WHERE code = 'video.view'",
+    )
+    return tmp_path
+
+
+def refused(done):
+    return done.returncode != 0 and "This database is from a newer Sanjuro. Nothing was changed." in done.stderr
+
+
+def test_prepare_makes_the_database(tmp_path):
+    done = ask(tmp_path, "prepare")
+    assert done.returncode == 0, done.stderr
+    with closing(sqlite3.connect(tmp_path / "sanjuro.db")) as db:
         assert db.execute("SELECT version_num FROM alembic_version").fetchone() == (migrate.newest(),)
-        db.execute("UPDATE alembic_version SET version_num = '9999'")
-    db.close()
-    refused = ask(tmp_path, "prepare")
-    assert refused.returncode != 0 and "This database is from a newer Sanjuro. Nothing was changed." in refused.stderr
-    assert "Traceback" not in refused.stderr
-    with sqlite3.connect(tmp_path / "sanjuro.db") as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("9999",)
-    db.close()
+
+
+def test_a_newer_database_is_refused_and_left_as_it_was(newer):
+    before = contents(newer)
+    assert any("future.feature" in line and "role_permissions" in line for line in before)
+    done = ask(newer, "prepare")
+    assert refused(done) and "Traceback" not in done.stderr
+    # Nor does anything else that starts the app: background work and any other `flask` command, and the web server (Gunicorn,
+    # which only the image has, calls `create_app`).
+    assert refused(ask(newer, "background"))
+    assert refused(python(newer, "-c", "from sanjuro import create_app; create_app()"))
+    assert contents(newer) == before
+
+
+def test_a_newer_database_this_code_can_t_read_is_refused_the_same_way(newer):
+    edit(newer, "ALTER TABLE permissions RENAME COLUMN description TO about")
+    before = contents(newer)
+    done = ask(newer, "prepare")
+    assert refused(done) and "Traceback" not in done.stderr and contents(newer) == before
 
 
 def test_it_says_what_can_be_asked(tmp_path):

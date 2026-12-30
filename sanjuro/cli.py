@@ -40,8 +40,6 @@ def register(app):
 @db_cli.command("upgrade")
 def db_upgrade():
     """Apply database migrations (the core's, then each installed plugin's) and sync the permission list."""
-    if (at := migrate.current(engine())) is not None and not migrate.known(at):
-        raise click.ClickException("This database is from a newer Sanjuro. Nothing was changed. Run that version, or a newer one.")
     migrate.upgrade(engine())
     wrong = migrate.upgrade_installed(engine())
     sync_permissions(get_db())
