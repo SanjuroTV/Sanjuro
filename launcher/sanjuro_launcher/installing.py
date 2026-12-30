@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import zipfile
 from pathlib import Path
 
@@ -65,10 +66,14 @@ class Installing:
             try:
                 self.version = self._once()
                 self.step, self.detail = START, ""
-            except (Problem, OSError) as error:
-                problem = error if isinstance(error, Problem) else of_disk(error)
+            except Exception as error:  # noqa: BLE001  (whatever it is, it's tried again: without a version there's nothing to start)
                 if self._stopping.is_set():
                     return
+                if isinstance(error, (Problem, OSError)):
+                    problem = error if isinstance(error, Problem) else of_disk(error)
+                else:
+                    traceback.print_exc()
+                    problem = Problem(DOWNLOAD, repr(error))
                 wait_s = next(waits, AGAIN_S[-1])
                 say(f"Sanjuro can't be installed yet: {problem}. Trying again in {wait_s // 60} min")
                 self.again_at, self.problem = time.monotonic() + wait_s, problem.kind

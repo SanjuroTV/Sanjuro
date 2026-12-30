@@ -5,6 +5,7 @@ An https address is never followed to one that isn't.
 """
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -20,6 +21,8 @@ LAUNCHER_VERSION = 1
 USER_AGENT = "Sanjuro (self-hosted video library)"
 NUMBER = re.compile(r"\d{1,5}\.\d{1,5}\.\d{1,5}")
 TIMEOUT_S = 30
+# What a connection that's lost raises, or an answer that isn't one.
+LOST = (OSError, http.client.HTTPException)
 MAX_JSON = 1024 * 1024
 MAX_FILE = 200 * 1024 * 1024
 
@@ -71,7 +74,7 @@ def _open(url):
         return _opener.open(request, timeout=TIMEOUT_S)
     except urllib.error.HTTPError as error:
         raise Problem(DOWNLOAD, f"{url} answered {error.code}") from None
-    except OSError as error:
+    except LOST as error:
         raise Problem(INTERNET, f"{url} can't be reached: {getattr(error, 'reason', error)}") from None
 
 
@@ -82,11 +85,15 @@ def find(version=None):
     url = f"{_base()}/download/v{version}/release.json" if version else f"{_base()}/latest/download/release.json"
     with _open(url) as response:
         try:
-            release = read(json.loads(response.read(MAX_JSON)))
-        except ValueError as error:
-            raise Problem(DOWNLOAD, str(error)) from None
-        except OSError as error:
+            text = response.read(MAX_JSON)
+        except LOST as error:
             raise Problem(INTERNET, f"{url} broke off: {error}") from None
+        if len(text) < min(int(response.headers.get("Content-Length") or 0), MAX_JSON):  # `read` doesn't say so
+            raise Problem(INTERNET, f"{url} broke off")
+    try:
+        release = read(json.loads(text))
+    except ValueError as error:
+        raise Problem(DOWNLOAD, str(error)) from None
     if version and release.version != version:
         raise Problem(DOWNLOAD, f"asked for {version}, its release.json is {release.version}'s")
     if release.launcher > LAUNCHER_VERSION:
@@ -102,7 +109,7 @@ def download(release, path):
         while True:
             try:
                 chunk = response.read(65536)
-            except OSError as error:
+            except LOST as error:
                 raise Problem(INTERNET, f"{url} broke off: {error}") from None
             if not chunk:
                 break
@@ -111,7 +118,7 @@ def download(release, path):
                 break
             digest.update(chunk)
             out.write(chunk)
-    if left > 0 and response.headers.get("Content-Length") == str(release.size):  # all of it was promised
+    if left > 0 and response.headers.get("Content-Length") == str(release.size):  # all of it was promised, and `read` doesn't say so
         raise Problem(INTERNET, f"{url} broke off: {left} bytes are missing")
     if left or digest.hexdigest() != release.sha256:
         raise Problem(DOWNLOAD, f"{url} isn't the file release.json describes")

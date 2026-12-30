@@ -59,10 +59,10 @@ def wheel():
 
 class Outside:
     """GitHub's releases and the package index. `answers` is `{path: bytes, a status, or an address it leads to}`; `slow` holds the
-    release's file halfway until it's set."""
+    release's file halfway until it's set, and what's in `cut` breaks off there."""
 
     def __init__(self):
-        outside, self.asked, self.answers, self.go_on = self, [], {}, threading.Event()
+        outside, self.asked, self.answers, self.cut, self.go_on = self, [], {}, set(), threading.Event()
         self.go_on.set()
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -82,6 +82,9 @@ class Outside:
                     self.end_headers()
                     half = len(answer) // 2
                     self.wfile.write(answer[:half])
+                    if self.path in outside.cut:
+                        self.close_connection = True
+                        return
                     if self.path.endswith(".zip"):
                         self.wfile.flush()
                         outside.go_on.wait(20)
@@ -267,6 +270,14 @@ def test_without_internet_it_says_so(server, outside):
     assert "can't be reached" in stop(main) and main.returncode == 0
 
 
+@pytest.mark.parametrize("path", ["/download/v0.2.0/release.json", "/download/v0.2.0/sanjuro-0.2.0.zip"])
+def test_a_connection_that_s_lost_is_tried_again(server, outside, path):
+    outside.cut.add(path)
+    main = server.launch()
+    server.shows("This server can’t reach the internet.")
+    assert main.poll() is None and "Trying again in 1 min" in stop(main)
+
+
 def test_a_stop_ends_a_download_at_once_and_leaves_nothing(server, outside):
     outside.go_on.clear()
     main = server.launch()
@@ -347,6 +358,22 @@ def test_it_tries_again(tmp_path, outside, monkeypatch):
     until(lambda: work.problem == problems.DOWNLOAD)
     outside.answers["/latest/download/release.json"] = there
     assert work.wait(lambda: False).code == tmp_path / "app" / "0.2.0" / "code" and work.problem is None
+
+
+def test_an_error_nobody_thought_of_is_tried_again_too(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(installing, "AGAIN_S", (0.05,))
+    monkeypatch.setenv("SANJURO_DATA_DIR", str(tmp_path))
+    work, tries = installing.Installing(store.Store()), []
+
+    def once():
+        tries.append(1)
+        if len(tries) < 3:
+            raise RuntimeError("something else")
+        return "a version"
+
+    work._once = once
+    work.start()
+    assert work.wait(lambda: False) == "a version" and capsys.readouterr().err.count("RuntimeError: something else") == 2
 
 
 def test_a_full_disk_and_one_that_can_t_be_written(tmp_path, monkeypatch, outside):
