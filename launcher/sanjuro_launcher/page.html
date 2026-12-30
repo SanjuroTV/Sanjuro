@@ -76,7 +76,8 @@ async function look() {
   try {
     const answer = await fetch(location.href, { headers: { "X-Launcher": "card" }, cache: "no-store" });
     if (!answer.headers.has("X-Sanjuro-Launcher")) return location.replace(location.href.split("#")[0]);
-    const text = await answer.text();
+    // "confirming": Sanjuro itself, being tried after an update. It lets everyone in soon, so this page waits.
+    const text = answer.headers.get("X-Sanjuro-Launcher") === "confirming" ? shown : await answer.text();
     if (text !== shown) {
       card.innerHTML = shown = text;
       document.title = card.querySelector("h1").textContent;

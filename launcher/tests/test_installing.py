@@ -15,6 +15,7 @@ import urllib.request
 import zipfile
 
 import pytest
+import sanjuro.updating
 from test_launcher import LAUNCHER, START, Stand, stop, until
 
 sys.path.insert(0, str(LAUNCHER))
@@ -106,12 +107,13 @@ class Outside:
         self.answers["/simple/stand-in-package/"] = b'<a href="/packages/stand_in_package-1.0-py3-none-any.whl">stand_in_package-1.0-py3-none-any.whl</a>'
         self.release("0.2.0")
 
-    def release(self, version, newest=True, package_hash=None, **said):
+    def release(self, version, newest=True, package_hash=None, files=None, **said):
         code = zipped(
             {
                 "sanjuro/__init__.py": "",
                 "sanjuro/start.py": START,
                 "requirements.txt": f"stand-in-package==1.0 \\\n    --hash=sha256:{package_hash or self.hash}\n    # via sanjuro\n",
+                **(files or {}),
             }
         )
         file = {"name": f"sanjuro-{version}.zip", "size": len(code), "sha256": hashlib.sha256(code).hexdigest()}
@@ -164,7 +166,8 @@ class NewServer(Stand):
         return until(lambda: (answer := self.ask()) and text in answer[2] and answer)
 
     def installed(self):
-        return sorted(path.name for path in self.app.iterdir()) if self.app.is_dir() else []
+        """What's in `app/`, but for what's there while the launcher runs."""
+        return sorted(path.name for path in self.app.iterdir() if path.suffix not in (".lock", ".sock")) if self.app.is_dir() else []
 
 
 @pytest.fixture
@@ -427,8 +430,10 @@ def test_https_is_never_left():
 
 def test_every_problem_has_its_words():
     kinds = {value for name, value in vars(problems).items() if name.isupper()}
-    assert kinds == set(page.SAID) and page.PASSES < kinds
-    for kind in kinds:
+    assert page.PASSES < set(page.SAID) < kinds
+    # Those of an update are Sanjuro's to say.
+    assert kinds - {problems.PYTHON, problems.DATA} == {*sanjuro.updating.NOTHING_CHANGED, *sanjuro.updating.WENT_BACK}
+    for kind in page.SAID:
         assert page.SAID[kind][0] in page.card(page.Stuck(kind))
 
 

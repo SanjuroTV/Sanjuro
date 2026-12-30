@@ -7,18 +7,31 @@ What a version has to answer is `python -m sanjuro.start <what>`, in the folder 
   OTHER_DATA that the database is from a version this one doesn't know.
 - `web`: be the web server, until stopped.
 - `background`: be background work, until stopped.
+- `ready`: from now on, start nothing that mustn't be cut off, by making `app/stopping` in the data folder. BUSY when something like
+  that is running.
+
+`web` answers `/up` as soon as it works, also while the version is being tried (`store`).
 
 How it does that is its own business, so a release can change it without a new launcher.
 """
 
+import http.client
 import json
 import os
 import secrets
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 PYTHON_HERE = f"{sys.version_info.major}.{sys.version_info.minor}"
+# Where Sanjuro answers, and the launcher while Sanjuro doesn't. The other is for tests.
+PORT = int(os.environ.get("SANJURO_LAUNCHER_PORT") or 8080)
+# In every answer of the launcher's, so the page and the health check know it from one of Sanjuro's: "busy", or "stuck" when only a person
+# can help. Sanjuro sends "confirming" while it's being tried after an update: the page then waits a little more.
+HEADER = "X-Sanjuro-Launcher"
 OTHER_DATA = 3
+BUSY = 4
 
 
 def say(text):
@@ -43,6 +56,8 @@ class Version:
     def environment(self):
         """What its processes get, and `flask` commands too: this one's environment, its code, and the secret key."""
         env = {**os.environ, "PYTHONPATH": os.pathsep.join(map(str, filter(None, [self.code, self.packages])))}
+        if self.packages is not None:
+            env["SANJURO_INSTALLED"] = self.code.parent.name  # so it knows that it can be updated
         env["SANJURO_SECRET_KEY"] = os.environ.get("SANJURO_SECRET_KEY") or secret_key(data_folder())
         return env
 
@@ -75,3 +90,15 @@ def secret_key(data):
     finally:
         made.unlink()
     return path.read_text().strip()
+
+
+def up():
+    """What answers on the port: "up" when it's Sanjuro and it works, what the launcher's page says of itself (HEADER), or None."""
+    ask = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # a proxy for the internet isn't one for this machine
+    try:
+        with ask.open(f"http://127.0.0.1:{PORT}/up", timeout=4) as answer:
+            return "up" if answer.status == 200 else None
+    except urllib.error.HTTPError as error:
+        return error.headers.get(HEADER)
+    except (OSError, http.client.HTTPException):
+        return None

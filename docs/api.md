@@ -80,7 +80,8 @@ Sanjuro's version, and the licenses of what it's made with. For every account, w
 `{"error": code, "message"}` with the status: `400 bad_request` or `missing`, `401 signed_out` (no token, or
 one that has ended: sign in again), `403 no_access` (the account can't watch, or can't keep a My List), `404`,
 `409 profile_required` (pick a profile first), `429`, `503 restoring` (a backup is being restored: try again
-after `Retry-After` seconds; everyone is signed out when it's done), `503 outage` (an admin has taken the server
+after `Retry-After` seconds; everyone is signed out when it's done), `503 updating` (Sanjuro is being installed or updated: the
+same, and a connection can be refused for a moment too; nobody is signed out), `503 outage` (an admin has taken the server
 offline; `message` is theirs, or a default when they left none: show it, and try again after `Retry-After` seconds.
 Admins' tokens still get answers, and signing in still works), `503 setup` (a new server that isn't set up yet). A private collection, a hidden video or an unlisted series is a `404`, as on the web.
 

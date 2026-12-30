@@ -81,7 +81,7 @@ def decide(db, bound, now_local=None, quiet_s=None, s=None):
     if s.paused:
         return "paused"
     state = outage.current()
-    if state.restoring:
+    if state.restoring or state.unconfirmed:
         return "busy"
     if state.admins is not None:
         return "outage"

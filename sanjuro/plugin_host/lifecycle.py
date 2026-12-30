@@ -12,7 +12,7 @@ from pathlib import Path
 from flask import current_app
 from sqlalchemy import delete
 
-from .. import migrate
+from .. import migrate, updating
 from ..db import engine, write_transaction
 from ..models import Plugin as PluginRow, ProfilePref, Setting, utcnow
 from . import libraries, problems, registry, state
@@ -41,9 +41,16 @@ def _plugin(name):
     return plugin
 
 
+def not_while_stopping():
+    """Its files and tables change one after the other, which being stopped for an update of Sanjuro would cut off."""
+    if updating.stopping():
+        raise PluginError(updating.UPDATING)
+
+
 def install(name, *, user_id=None, keep_state=False):
     """Install a plugin (or approve a newer version's access): run its migrations, record what was approved, and
     turn it on. `keep_state`: one that was installed and off stays off (another version of it)."""
+    not_while_stopping()
     plugin = _plugin(name)
     try:
         migrate.upgrade_branch(engine(), name)
@@ -110,6 +117,7 @@ def uninstall(name, *, user_id=None):
     from ..queues import store as queue_store
     from . import packages, reload
 
+    not_while_stopping()
     plugin, row, label = registry.available().get(name), state.recorded(name), state.label(name)
     if row is None:
         raise PluginError(f"There’s no plugin named {name} installed.")

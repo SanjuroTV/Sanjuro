@@ -26,6 +26,9 @@ outage_cli = AppGroup(
 )
 
 
+update_cli = AppGroup("update", help="Update Sanjuro to its newest release.")
+
+
 def register(app):
     app.cli.add_command(db_cli)
     app.cli.add_command(users_cli)
@@ -35,6 +38,7 @@ def register(app):
     app.cli.add_command(plugins_cli)
     app.cli.add_command(outage_cli)
     app.cli.add_command(background_cli)
+    app.cli.add_command(update_cli)
 
 
 @db_cli.command("upgrade")
@@ -552,3 +556,79 @@ def outage_off():
 
     with write_transaction() as db:
         outage.switch_off(db)
+
+
+def _newest_release():
+    """What it can be updated to, asked for now. None, having said so, when it's up to date."""
+    from . import updating
+
+    try:
+        said = updating.check()
+    except updating.CantUpdate as error:
+        raise click.ClickException(str(error)) from None
+    if updating.offered() is None:
+        now = updating.installed()
+        if updating.number(said["version"]) < updating.number(now):
+            click.echo(f"Sanjuro {now} was withdrawn. A fixed release will have a higher number; there's none yet.")
+        else:
+            click.echo(f"Sanjuro {now} is the newest release.")
+        return None
+    return said
+
+
+@update_cli.command("check")
+def update_check():
+    """Say whether there's a newer release, and what's new in it."""
+    from . import updating
+
+    said = _newest_release()
+    if said is not None:
+        click.echo(f"Sanjuro {said['version']} is available (this is {updating.installed()}).")
+        if said.get("notes"):
+            click.echo(f"\n{said['notes']}\n")
+        click.echo("To install it: flask update install")
+
+
+@update_cli.command("install")
+def update_install():
+    """Update to the newest release. Sanjuro is away for a few minutes, and goes back by itself if the new version doesn't work."""
+    import time
+
+    from . import updating
+
+    said = _newest_release()
+    if said is None:
+        return
+    try:
+        updating.install(said)
+    except updating.CantUpdate as error:
+        raise click.ClickException(str(error)) from None
+    steps = {
+        "downloading": "Downloading Sanjuro…",
+        "packages": "Downloading requirements…",
+        "trying": "Trying the new version…",
+        "switching": "Updating the database. Sanjuro is away for a moment…",
+        "confirming": "Starting the new version, and making sure that it keeps running…",
+    }
+    shown = None
+    while True:
+        now = updating.progress() or {}
+        if now.get("version") == said["version"]:
+            if now["state"] == "done":
+                click.echo(f"Sanjuro is updated to {said['version']}.")
+                return
+            if now["state"] == "failed":
+                raise click.ClickException(f"Sanjuro wasn’t updated. {updating.why(now['why'])}")
+            if now["step"] != shown and now["step"] in steps:
+                shown = now["step"]
+                click.echo(steps[shown])
+        time.sleep(0.5)
+
+
+@update_cli.command("ready", hidden=True)
+def update_ready():
+    """For the launcher, before it stops Sanjuro (`sanjuro/start.py`)."""
+    from . import updating
+
+    if not updating.get_ready():
+        raise SystemExit(updating.BUSY)

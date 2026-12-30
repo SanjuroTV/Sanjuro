@@ -1,4 +1,4 @@
-{# Shared page for error responses: code, title and message come from the handler. #}
+{# Shared page for error responses: code, title and message come from the handler. `again_s`: it asks again by itself. #}
 {% extends "base.html" %}
 {% from "_macros.html" import brand_mark %}
 
@@ -6,6 +6,7 @@
 
 {% block styles %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+  {% if again_s is defined %}<meta http-equiv="refresh" content="{{ again_s }}">{% endif %}
 {% endblock %}
 
 {% block title %}{{ title }}{% endblock %}
@@ -17,7 +18,7 @@
       <div class="panel notice">
         <h1>{{ title }}</h1>
         <p>{{ message }}</p>
-        <a class="button" href="{{ url_for('browse.home') }}">Go to the home page</a>
+        {% if again_s is not defined %}<a class="button" href="{{ url_for('browse.home') }}">Go to the home page</a>{% endif %}
       </div>
     </div>
   </main>
