@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Make a release's files: `sanjuro-X.Y.Z.zip`, `release.json` and `notes.md`, from what's committed here.
+
+    bin/release [--tag vX.Y.Z] [--out FOLDER]
+
+The version is pyproject.toml's, and `docs/releases/X.Y.Z.md` has its notes, written by hand for people who run servers. `--tag` is the
+tag it's published under (.github/workflows/release.yml): it has to be that version's. The folder is `dist` unless given.
+The same commit always makes the same files."""
+
+import argparse
+import ast
+import datetime
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tomllib
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PARTS = ["sanjuro", "migrations", "alembic.ini", "pyproject.toml", "LICENSE", "requirements.txt"]
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True).stdout
+
+
+def at_head(path):
+    return git("show", f"HEAD:{path}")
+
+
+def plugin_api():
+    for node in ast.parse(at_head("sanjuro/plugin_api/__init__.py")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "API_VERSION":
+            return ast.literal_eval(node.value)
+    sys.exit("bin/release: sanjuro/plugin_api has no API_VERSION")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="See the top of this file.")
+    parser.add_argument("--tag")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    args = parser.parse_args()
+
+    project = tomllib.loads(at_head("pyproject.toml").decode())
+    version, needs = project["project"]["version"], project["tool"]["sanjuro"]["release"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit(f"bin/release: pyproject.toml's version is {version}: it has to be three numbers")
+    if args.tag and args.tag != f"v{version}":
+        sys.exit(f"bin/release: the tag is {args.tag}, and pyproject.toml's version is {version}")
+    try:
+        notes = at_head(f"docs/releases/{version}.md").decode().strip()
+    except subprocess.CalledProcessError:
+        sys.exit(f"bin/release: docs/releases/{version}.md isn't there: write what changed, for people who run servers")
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    date = datetime.datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), datetime.timezone.utc)
+    file = args.out / f"sanjuro-{version}.zip"
+    with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
+        for line in git("ls-tree", "-r", "-z", "HEAD", "--", *PARTS).decode().split("\0"):
+            if not line:
+                continue
+            mode, _kind, _sha, path = re.fullmatch(r"(\d+) (\w+) (\w+)\t(.+)", line, re.S).groups()
+            if mode == "120000":
+                sys.exit(f"bin/release: {path} is a link, which a release can't have")
+            item = zipfile.ZipInfo(path, date.timetuple()[:6])
+            item.external_attr = int(mode, 8) << 16
+            item.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(item, at_head(path))
+    said = {
+        "version": version,
+        "date": date.date().isoformat(),
+        "notes": notes,
+        "file": {"name": file.name, "size": file.stat().st_size, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()},
+        "python": needs["python"],
+        "ffmpeg": needs["ffmpeg"],
+        "launcher": needs["launcher"],
+        "plugin_api": plugin_api(),
+    }
+    (args.out / "release.json").write_text(json.dumps(said, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (args.out / "notes.md").write_text(notes + "\n", encoding="utf-8")
+    print(f"{file.name}: {said['file']['size'] / 1e6:.1f} MB, in {args.out}")
+
+
+if __name__ == "__main__":
+    main()

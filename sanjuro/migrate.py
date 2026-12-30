@@ -148,7 +148,10 @@ def known(revision, branch=CORE):
 
 
 class UnknownDatabase(click.ClickException):
-    """The database is at a revision this code doesn't have. `flask` commands show it as their error."""
+    """The database is at a revision this code doesn't have. `flask` commands show it as their error. Its exit code tells the launcher
+    apart from others `prepare` can have (`sanjuro/start.py`)."""
+
+    exit_code = 3
 
 
 def refuse_unknown(engine):

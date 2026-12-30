@@ -10,8 +10,9 @@ import os
 import select
 import signal
 import subprocess
-import sys
 import time
+
+from version import say
 
 GRACE_S = 8
 FIRST_WAIT_S = 1
@@ -20,16 +21,10 @@ LONGEST_WAIT_S = 60
 WELL_AFTER_S = 60
 
 
-def say(text):
-    print(f"launcher: {text}", file=sys.stderr, flush=True)
-
-
 class Supervisor:
-    def __init__(self, web, background=None, *, env=None, cwd=None):
-        """Their commands, and the environment and the folder they start in. Without `background`, there's only the web server.
-        From here on, a signal to stop is noted (`stopping`)."""
-        self.commands = {"web": web} if background is None else {"web": web, "background": background}
-        self.env, self.cwd = env, cwd
+    def __init__(self):
+        """From here on, a signal to stop is noted (`stopping`)."""
+        self.commands, self.env, self.cwd = {}, None, None
         self.pids = {}  # name: pid, while it runs
         self.codes = {}  # name: how it last ended
         self.stopping = False
@@ -82,7 +77,11 @@ class Supervisor:
         except (ProcessLookupError, PermissionError):
             pass  # nothing left in it
 
-    def run(self):
+    def run(self, web, background=None, *, env=None, cwd=None):
+        """Run them until stopped, given their commands, and the environment and the folder they start in. Without `background`,
+        there's only the web server."""
+        self.commands = {"web": web} if background is None else {"web": web, "background": background}
+        self.env, self.cwd = env, cwd
         for name in self.commands:
             self.start(name)
         started, wait_s, again_at = time.monotonic(), FIRST_WAIT_S, None

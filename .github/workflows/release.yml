@@ -1,0 +1,34 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 publishes a release, which servers then find. The tag has to be pyproject.toml's version, and
+# docs/releases/0.2.0.md its notes (bin/release).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # The same checks as a pull request's: nothing's published when one fails.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Make the release's files
+        run: bin/release --tag "$GITHUB_REF_NAME"
+      # The files are attached before the release is published, so it works with immutable releases.
+      - name: Publish the release
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/release.json --verify-tag --title "Sanjuro ${GITHUB_REF_NAME#v}" --notes-file dist/notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

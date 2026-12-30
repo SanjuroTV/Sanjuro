@@ -25,6 +25,13 @@ dependencies = [
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.6"]
 server = ["gunicorn>=23"]
 
+# What a release says it needs (bin/release): the Python versions it's tested on, the oldest FFmpeg it's tested with, and the launcher
+# version that can start it (launcher/sanjuro_launcher/releases.py).
+[tool.sanjuro.release]
+python = ["3.13"]
+ffmpeg = "6.1"
+launcher = 1
+
 [tool.setuptools.packages.find]
 include = ["sanjuro*"]
 
