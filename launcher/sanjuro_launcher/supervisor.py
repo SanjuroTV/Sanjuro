@@ -1,13 +1,9 @@
-"""The container's main process: runs the web server and background work side by side.
-
-    supervise.py <the web server's command> -- <background work's command>
+"""Runs the web server, and background work beside it where it has a process of its own.
 
 - Background work that ends is started again, after a second at first and up to a minute when it keeps failing. (It ends
   by itself, without an error, to load plugins again.) What it had running (ffmpeg, a plugin's programs) is killed first, so the new one doesn't work beside it. The web server isn't touched.
-- When the web server ends, so does this, with its exit code, and Docker starts the container again.
+- When the web server ends, so does this, with its exit code, and Docker (or whatever runs the launcher) starts it again.
 - On SIGTERM (`docker stop`) both are asked to stop, and killed after GRACE_S; Docker itself waits 10 seconds.
-
-Only the standard library, and nothing of Sanjuro's: it stays small, and nothing there can take it down.
 """
 
 import os
@@ -25,12 +21,15 @@ WELL_AFTER_S = 60
 
 
 def say(text):
-    print(f"supervise: {text}", file=sys.stderr, flush=True)
+    print(f"launcher: {text}", file=sys.stderr, flush=True)
 
 
 class Supervisor:
-    def __init__(self, web, background):
-        self.commands = {"web": web, "background": background}
+    def __init__(self, web, background=None, *, env=None, cwd=None):
+        """Their commands, and the environment and the folder they start in. Without `background`, there's only the web server.
+        From here on, a signal to stop is noted (`stopping`)."""
+        self.commands = {"web": web} if background is None else {"web": web, "background": background}
+        self.env, self.cwd = env, cwd
         self.pids = {}  # name: pid, while it runs
         self.codes = {}  # name: how it last ended
         self.stopping = False
@@ -49,7 +48,7 @@ class Supervisor:
     def start(self, name):
         """Each in a session, so a process group, of its own: all it started can be killed with it."""
         try:
-            child = subprocess.Popen(self.commands[name], start_new_session=True)
+            child = subprocess.Popen(self.commands[name], env=self.env, cwd=self.cwd, start_new_session=True)
         except OSError as error:
             say(f"can't start {name}: {error}")
             self.codes[name] = 127
@@ -84,12 +83,12 @@ class Supervisor:
             pass  # nothing left in it
 
     def run(self):
-        self.start("web")
-        self.start("background")
+        for name in self.commands:
+            self.start(name)
         started, wait_s, again_at = time.monotonic(), FIRST_WAIT_S, None
         while not self.stopping and "web" in self.pids:
             now = time.monotonic()
-            if "background" not in self.pids:
+            if "background" in self.commands and "background" not in self.pids:
                 if again_at is None:
                     if now - started >= WELL_AFTER_S or self.codes["background"] == 0:
                         wait_s = FIRST_WAIT_S
@@ -113,12 +112,6 @@ class Supervisor:
             os.kill(pid, signal.SIGTERM)
         until = time.monotonic() + GRACE_S
         while self.pids and time.monotonic() < until:
-            self.wait(until - time.monotonic())
+            self.wait(max(0, until - time.monotonic()))
         for pid in self.pids.values():
             self.kill_group(pid)
-
-
-if __name__ == "__main__":
-    args = sys.argv[1:]
-    split = args.index("--")
-    sys.exit(Supervisor(args[:split], args[split + 1 :]).run())

@@ -492,7 +492,7 @@ background_cli = AppGroup("background", help="Background work.")
 
 @background_cli.command("run")
 def background_run():
-    """Run background work until stopped: what the container runs beside the web server (docker/supervise.py)."""
+    """Run background work until stopped: what the container runs beside the web server (launcher/)."""
     import logging
     import os
 

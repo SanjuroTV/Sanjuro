@@ -41,6 +41,6 @@ select = ["E4", "E7", "E9", "F"]
 "tests/*" = ["F811"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "launcher/tests"]
 # sqlite3's default date and datetime adapters are deprecated (Python 3.12); `db` registers its own.
 filterwarnings = ["error:The default (date|datetime) (adapter|converter):DeprecationWarning"]

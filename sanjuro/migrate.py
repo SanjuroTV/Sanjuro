@@ -8,6 +8,7 @@ import logging
 import secrets
 from pathlib import Path
 
+import click
 from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -144,6 +145,21 @@ def known(revision, branch=CORE):
         return _script(branch).get_revision(revision) is not None
     except Exception:  # noqa: BLE001  (Alembic raises several kinds for a revision it doesn't have)
         return False
+
+
+class UnknownDatabase(click.ClickException):
+    """The database is at a revision this code doesn't have. `flask` commands show it as their error."""
+
+
+def refuse_unknown(engine):
+    """Raise `UnknownDatabase` when the core's revision in the database isn't one of this code's: it's from a newer Sanjuro, or
+    from before the first migrations were folded into one, which can't be told apart. Only reads."""
+    at = current(engine)
+    if at is not None and not known(at):
+        raise UnknownDatabase(
+            f"This version of Sanjuro doesn't know this database (its revision is {at}). Nothing was changed. "
+            "It's most likely from a newer version: run that one, or a newer one."
+        )
 
 
 def _groups(script, current, revision, up):

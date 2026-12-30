@@ -4,7 +4,7 @@ Sanjuro gets numbered releases. A small program, the **launcher**, downloads one
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
 without Docker, such as the ready-made image for small computers that's planned next.
 
-Status: **in progress**. Steps 1 and 2 are built.
+Status: **in progress**. Steps 1 to 3 are built.
 
 ## Today
 
@@ -294,7 +294,7 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
 
 - [x] **1. Locked packages,** and Python 3.13 instead of 3.12.
 - [x] **2. `SANJURO_MEDIA_DIR`.**
-- [ ] **3. The launcher, in `launcher/`, runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
+- [x] **3. The launcher, in `launcher/`, runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
       it's started. For a server that's deployed by hand, nothing changes.
 - [ ] **4. Installing:** the **Release** workflow and `release.json`, a new server's first start, and the launcher's page after
       its mockup.

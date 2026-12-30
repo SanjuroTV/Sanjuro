@@ -21,8 +21,9 @@ RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requireme
 COPY pyproject.toml alembic.ini LICENSE ./
 COPY migrations ./migrations
 COPY sanjuro ./sanjuro
-COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/sanjuro-entrypoint
-COPY docker/supervise.py /usr/local/lib/sanjuro-supervise.py
+# The launcher starts it all. Its `flask` takes the place of the package's, so commands run as Sanjuro does.
+COPY launcher/sanjuro_launcher /usr/local/lib/sanjuro-launcher
+COPY --chmod=755 launcher/flask /usr/local/bin/flask
 
 # The app scans SANJURO_MEDIA_DIR (/app/media, bind-mounted from the host) and writes only to /data.
 # A fresh named volume copies /data's ownership from the image.
@@ -44,4 +45,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/login', timeout=4)"
 
-ENTRYPOINT ["sanjuro-entrypoint"]
+ENTRYPOINT ["python", "-I", "/usr/local/lib/sanjuro-launcher"]

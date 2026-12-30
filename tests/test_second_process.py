@@ -1,5 +1,5 @@
-"""Background work in a process of its own: the socket between the two (`sanjuro/channel.py`, `background.run`) and
-the container's supervisor (`docker/supervise.py`), with real processes."""
+"""Background work in a process of its own: the socket between the two (`sanjuro/channel.py`, `background.run`), with real
+processes. What starts them has its own tests (`launcher/tests/`)."""
 
 import logging
 import os
@@ -32,7 +32,6 @@ from .conftest import new_client, signup
 from .library_helpers import add_video
 
 ROOT = Path(__file__).resolve().parents[1]
-SUPERVISE = ROOT / "docker" / "supervise.py"
 
 # The background process, with one service: it counts its turns, and waits an hour between them unless it's woken.
 BACKGROUND = """
@@ -447,69 +446,3 @@ def test_a_line_in_the_log_never_fails_a_run(make_app, monkeypatch):
 
         monkeypatch.setattr(runs, "engine", locked)
         assert runs._how_it_ended("featured", run_id) == "its row couldn't be read (OperationalError)"
-
-
-# The supervisor
-
-
-def supervise(tmp_path, web, background):
-    """Run it on two Python programs. Each is given the folder to leave its notes in."""
-    python = [sys.executable, "-c"]
-    return subprocess.Popen(
-        [sys.executable, str(SUPERVISE), *python, web, str(tmp_path), "--", *python, background, str(tmp_path)],
-        stderr=subprocess.PIPE, text=True,
-    )  # fmt: skip
-
-
-NOTE = "import os, pathlib, signal, subprocess, sys, time; d = pathlib.Path(sys.argv[1]); "
-WAITS = NOTE + "(d / '{0}').open('a').write(f'{{os.getpid()}}\\n'); time.sleep(60)"
-
-
-def notes(tmp_path, name):
-    path = tmp_path / name
-    return [int(line) for line in path.read_text().split()] if path.exists() else []
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-
-
-def test_background_work_that_dies_is_started_again_without_its_leftovers(tmp_path):
-    # It starts a program of its own (as captions does), which would go on without it.
-    starts = NOTE + "c = subprocess.Popen(['sleep', '60']); (d / 'child').open('a').write(f'{c.pid}\\n'); " + WAITS.format("bg")[len(NOTE):]
-    main = supervise(tmp_path, WAITS.format("web"), starts)
-    try:
-        first = until(lambda: notes(tmp_path, "bg"))[0]
-        child = notes(tmp_path, "child")[0]
-        server = until(lambda: notes(tmp_path, "web"))
-        os.kill(first, signal.SIGKILL)
-        until(lambda: len(notes(tmp_path, "bg")) == 2)
-        until(lambda: not alive(child))
-        assert notes(tmp_path, "web") == server and alive(server[0])  # the web server wasn't touched
-    finally:
-        main.send_signal(signal.SIGTERM)
-        _out, said = main.communicate(timeout=15)
-    assert main.returncode == 0 and "starting it again in 1 s" in said
-    assert not any(alive(pid) for pid in server + notes(tmp_path, "bg") + notes(tmp_path, "child"))
-
-
-def test_it_ends_with_the_web_server(tmp_path):
-    web = NOTE + "\nwhile not (d / 'bg').exists(): time.sleep(0.02)\nsys.exit(3)"
-    main = supervise(tmp_path, web, WAITS.format("bg"))
-    main.communicate(timeout=15)
-    assert main.returncode == 3
-    assert not alive(notes(tmp_path, "bg")[0])
-
-
-def test_background_work_that_keeps_dying_is_started_less_and_less_often(tmp_path):
-    main = supervise(tmp_path, WAITS.format("web"), NOTE + "(d / 'bg').open('a').write('1\\n'); sys.exit(1)")
-    try:
-        until(lambda: len(notes(tmp_path, "bg")) == 3)
-    finally:
-        main.send_signal(signal.SIGTERM)
-        _out, said = main.communicate(timeout=15)
-    assert [line.split(" in ")[1] for line in said.splitlines() if "again in" in line][:2] == ["1 s", "2 s"]

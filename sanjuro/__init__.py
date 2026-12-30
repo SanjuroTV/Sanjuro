@@ -5,7 +5,7 @@ from flask_wtf.csrf import CSRFError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import config as app_config
-from . import db, public_ids
+from . import db, migrate, public_ids
 from .auth import sessions
 from .auth.permissions import Principal, can, load_principal, sync_permissions
 from .extensions import csrf, limiter
@@ -40,6 +40,8 @@ def create_app(overrides=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
 
     db.init_app(app)
+    # Before anything reads or writes the database: setting up the app does (`sync_permissions`, below).
+    migrate.refuse_unknown(app.extensions["sanjuro.engine"])
     public_ids.init_app(app)
     csrf.init_app(app)
     limiter.init_app(app)
