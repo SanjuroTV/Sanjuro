@@ -6,10 +6,12 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Before a release is published (release.yml).
+  workflow_call:
 
 # A newer push to the same pull request (or branch) stops the run before it.
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

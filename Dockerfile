@@ -43,6 +43,6 @@ VOLUME /data
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/login', timeout=4)"
+    CMD ["python", "-I", "/usr/local/lib/sanjuro-launcher", "--healthy"]
 
 ENTRYPOINT ["python", "-I", "/usr/local/lib/sanjuro-launcher"]

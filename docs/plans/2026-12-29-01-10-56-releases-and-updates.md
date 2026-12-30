@@ -4,7 +4,7 @@ Sanjuro gets numbered releases. A small program, the **launcher**, downloads one
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
 without Docker, such as the ready-made image for small computers that's planned next.
 
-Status: **in progress**. Steps 1 to 3 are built.
+Status: **in progress**. Steps 1 to 4 are built.
 
 ## Today
 
@@ -65,11 +65,12 @@ stops if the tag and the version differ or the tests fail. It publishes:
 |---|---|
 | `sanjuro-X.Y.Z.zip` | The code, its migrations, `alembic.ini`, `pyproject.toml`, `LICENSE` and `requirements.txt` |
 | `release.json` | What a server needs to know before it downloads anything (below) |
-| Release notes | Written by hand, for the people who run servers |
+| Release notes | Written by hand, for the people who run servers: `docs/releases/X.Y.Z.md` |
 
 `release.json` has:
 
-- the version, its date, its notes as plain text, and the file's address, size and SHA-256
+- the version, its date, its notes as plain text, and the file's name, size and SHA-256. It has no address: the launcher puts that together
+  from the version, so a `release.json` can't send a server elsewhere
 - the Python versions it runs on, and the oldest FFmpeg
 - the launcher version it needs
 - its plugin API version
@@ -296,7 +297,7 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
 - [x] **2. `SANJURO_MEDIA_DIR`.**
 - [x] **3. The launcher, in `launcher/`, runs a build of one's own:** it takes over from `entrypoint.sh` and `supervise.py`, and a version says how
       it's started. For a server that's deployed by hand, nothing changes.
-- [ ] **4. Installing:** the **Release** workflow and `release.json`, a new server's first start, and the launcher's page after
+- [x] **4. Installing:** the **Release** workflow and `release.json`, a new server's first start, and the launcher's page after
       its mockup.
 - [ ] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no

@@ -1,6 +1,6 @@
 """How this version is started: what the launcher (`launcher/`) asks of it, as `python -m sanjuro.start <what>`.
 
-- `prepare`: migrate the database. Fails, and changes nothing, when it's from a newer Sanjuro.
+- `prepare`: migrate the database. When it's from a version this one doesn't know, it changes nothing and exits with 3.
 - `web`: the web server.
 - `background`: background work, in a process of its own beside it, so it can't slow playback.
 
