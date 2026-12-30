@@ -114,6 +114,20 @@ def test_not_ready_while_a_command_installs_a_plugin(app):
         assert not updating.get_ready() and not updating.stopping()
 
 
+@pytest.mark.parametrize("change", [lifecycle.install, lifecycle.uninstall])
+def test_not_ready_while_a_plugin_s_tables_change(app, monkeypatch, change):
+    """As `flask plugins install` does it: there's no run to see."""
+    with app.app_context():
+        if change is lifecycle.uninstall:
+            lifecycle.install("example")
+        found, real = [], lifecycle.state.refresh
+        monkeypatch.setattr(lifecycle.state, "refresh", lambda *args, **more: (found.append(updating.get_ready()), real(*args, **more))[1])
+        change("example")
+        assert found and not any(found) and not updating.stopping()
+        monkeypatch.undo()
+        assert updating.get_ready()
+
+
 def test_getting_ready_scans_no_table(app):
     asked = []
     with app.app_context():
@@ -187,10 +201,17 @@ def launcher(app, released):
             except OSError:
                 return
             with asker:
-                heard.append(json.loads(asker.makefile("rb").readline()))
+                line = asker.makefile("rb").readline()
+                if not line:  # only looking whether it's there
+                    continue
+                heard.append(json.loads(line))
                 update = {"version": "0.3.0", "step": "", "detail": "", "why": "", "at": 0, **tells["update"]}
                 (short / "app" / "state.json").write_text(json.dumps({"current": "0.2.0", "update": update}))
                 asker.sendall(json.dumps(tells["answer"]).encode() + b"\n")
+            if tells.get("dies"):
+                listening.close()
+                (short / "app" / "launcher.sock").unlink()
+                return
 
     threading.Thread(target=serve, daemon=True).start()
     tells["heard"] = heard
@@ -211,6 +232,18 @@ def test_install(app, launcher):
     assert "Nothing was changed." in run.invoke(args=["update", "install"]).output
     launcher["answer"] = {"refused": "running"}
     assert "already under way" in run.invoke(args=["update", "install"]).output
+
+
+def test_install_ends_when_nothing_more_is_heard(app, launcher, monkeypatch):
+    launcher["update"] = {"state": "running", "step": "trying"}
+    monkeypatch.setattr(updating, "SILENT_S", 1)
+    done = app.test_cli_runner().invoke(args=["update", "install"])
+    assert done.exit_code == 1 and "Trying the new version…" in done.output and "may still be running" in done.output
+    monkeypatch.setattr(updating, "GONE_S", 0.5)
+    monkeypatch.setattr(updating, "SILENT_S", 60)
+    launcher["dies"] = True
+    done = app.test_cli_runner().invoke(args=["update", "install"])
+    assert done.exit_code == 1 and "the launcher is gone" in done.output
 
 
 def test_install_when_there_s_no_launcher(app, released):

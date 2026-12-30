@@ -592,17 +592,11 @@ def update_check():
 @update_cli.command("install")
 def update_install():
     """Update to the newest release. Sanjuro is away for a few minutes, and goes back by itself if the new version doesn't work."""
-    import time
-
     from . import updating
 
     said = _newest_release()
     if said is None:
         return
-    try:
-        updating.install(said)
-    except updating.CantUpdate as error:
-        raise click.ClickException(str(error)) from None
     steps = {
         "downloading": "Downloading Sanjuro…",
         "packages": "Downloading requirements…",
@@ -611,18 +605,18 @@ def update_install():
         "confirming": "Starting the new version, and making sure that it keeps running…",
     }
     shown = None
-    while True:
-        now = updating.progress() or {}
-        if now.get("version") == said["version"]:
-            if now["state"] == "done":
-                click.echo(f"Sanjuro is updated to {said['version']}.")
-                return
+    try:
+        updating.install(said)
+        for now in updating.follow(said["version"]):
             if now["state"] == "failed":
                 raise click.ClickException(f"Sanjuro wasn’t updated. {updating.why(now['why'])}")
-            if now["step"] != shown and now["step"] in steps:
+            if now["state"] == "done":
+                click.echo(f"Sanjuro is updated to {said['version']}.")
+            elif now["step"] != shown and now["step"] in steps:
                 shown = now["step"]
                 click.echo(steps[shown])
-        time.sleep(0.5)
+    except updating.CantUpdate as error:
+        raise click.ClickException(str(error)) from None
 
 
 @update_cli.command("ready", hidden=True)

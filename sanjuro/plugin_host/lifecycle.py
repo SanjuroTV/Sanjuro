@@ -5,6 +5,7 @@ Installing approves everything the plugin's manifest says it uses: there's nothi
 approved again, the same way, when a new version needs more.
 """
 
+import functools
 import json
 import shutil
 from pathlib import Path
@@ -15,7 +16,7 @@ from sqlalchemy import delete
 from .. import migrate, updating
 from ..db import engine, write_transaction
 from ..models import Plugin as PluginRow, ProfilePref, Setting, utcnow
-from . import libraries, problems, registry, state
+from . import libraries, packages, problems, registry, state
 
 
 # What's recorded when a plugin's migrations fail at a start (`migrate.upgrade_installed`).
@@ -47,10 +48,23 @@ def not_while_stopping():
         raise PluginError(updating.UPDATING)
 
 
+def _kept_whole(change):
+    """For what changes a plugin's tables and rows one after the other: Sanjuro isn't stopped for an update meanwhile
+    (`updating.get_ready`), and it isn't begun once Sanjuro is about to be."""
+
+    @functools.wraps(change)
+    def whole(*args, **more):
+        with packages.changing(current_app.config["PLUGIN_CODE"]):
+            not_while_stopping()
+            return change(*args, **more)
+
+    return whole
+
+
+@_kept_whole
 def install(name, *, user_id=None, keep_state=False):
     """Install a plugin (or approve a newer version's access): run its migrations, record what was approved, and
     turn it on. `keep_state`: one that was installed and off stays off (another version of it)."""
-    not_while_stopping()
     plugin = _plugin(name)
     try:
         migrate.upgrade_branch(engine(), name)
@@ -109,15 +123,15 @@ def _prefix_range(column, prefix):
     return (column >= prefix) & (column < prefix[:-1] + chr(ord(prefix[-1]) + 1))
 
 
+@_kept_whole
 def uninstall(name, *, user_id=None):
     """Delete its settings, preferences and files, then drop its tables. Turned off first, so nothing of it runs
     meanwhile; a backup is offered before (the dialog). Without its code, the tables recorded when it was installed
     are dropped. One installed from a file loses its code too, and the server loads the plugins again without it. Returns
     its label."""
     from ..queues import store as queue_store
-    from . import packages, reload
+    from . import reload
 
-    not_while_stopping()
     plugin, row, label = registry.available().get(name), state.recorded(name), state.label(name)
     if row is None:
         raise PluginError(f"There’s no plugin named {name} installed.")

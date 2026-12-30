@@ -270,6 +270,16 @@ def lock(root):
 
 
 @contextmanager
+def changing(root, alone=False):
+    """Held while a plugin is installed or uninstalled, whoever asked for it: several may be (one inside another, across processes), but
+    not while Sanjuro gets ready to stop, which takes it `alone` and raises BlockingIOError when anything is."""
+    Path(root).mkdir(parents=True, exist_ok=True)
+    with open(Path(root) / ".changing", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB if alone else fcntl.LOCK_SH)
+        yield
+
+
+@contextmanager
 def unpacked(root, path):
     """A plugin's file unpacked beside the others, until it's put in place (`place`) or the block ends."""
     folder = Path(tempfile.mkdtemp(prefix=".new-", dir=root))

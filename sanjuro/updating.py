@@ -16,6 +16,7 @@ import json
 import os
 import re
 import socket
+import time
 from pathlib import Path
 
 from flask import current_app
@@ -25,6 +26,10 @@ from . import outside
 RELEASES = "https://github.com/SanjuroTV/Sanjuro/releases"
 TIMEOUT_S = 20
 ASK_S = 10
+# How long `follow` waits for a launcher that's gone (it may be starting again), and for one that says nothing new. The second is longer
+# than anything takes that has a limit there; a migration has none.
+GONE_S = 60
+SILENT_S = 30 * 60
 # `get_ready`'s exit code when something is running that mustn't be cut off.
 BUSY = 4
 UPDATING = "Sanjuro is being updated. Try again when that’s done."
@@ -85,8 +90,9 @@ def get_ready():
     for model in (BackupRun, PluginRun):
         runs.reap_stale(model)
     try:
-        # A plugin can also be installed without a run, by a command: then the lock on the plugins' code is held.
-        with packages.lock(current_app.config["PLUGIN_CODE"]), write_transaction() as db:
+        # A plugin can also be installed or uninstalled without a run, by a command: then one of these is held.
+        code = current_app.config["PLUGIN_CODE"]
+        with packages.lock(code), packages.changing(code, alone=True), write_transaction() as db:
             if any(runs.active_id(db, model) is not None for model in (BackupRun, PluginRun)):
                 return False
             (folder() / "stopping").touch()
@@ -167,11 +173,48 @@ def install(said):
         raise CantUpdate("The launcher didn’t take the request.")
 
 
+def launcher_answers():
+    """Whether a launcher is there to be asked."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as launcher:
+            launcher.settimeout(ASK_S)
+            launcher.connect(str(folder() / "launcher.sock"))
+        return True
+    except OSError:
+        return False
+
+
 def progress():
     """How the last update is going or went, as the launcher keeps it: `{"version", "state": "running" | "done" | "failed", "step", "detail",
     "why", "at"}`, or None."""
     found = (_read("state.json") or {}).get("update")
     return found if isinstance(found, dict) else None
+
+
+def follow(version):
+    """How the update to this version goes: `progress` each time it changes, until it's done or failed. Raises CantUpdate when nothing is
+    heard of it any more."""
+    last, heard = None, time.monotonic()
+    there = heard
+    while True:
+        found, now = progress(), time.monotonic()
+        if found is not None and found.get("version") != version:
+            found = None
+        if found is not None and found != last:
+            last, heard = found, now
+            yield found
+            if found.get("state") != "running":
+                return
+        if found is not None and launcher_answers():
+            there = now
+        if now - there > GONE_S:
+            raise CantUpdate(
+                "The update stopped partway: the launcher is gone. When Sanjuro starts again it goes back to the version it had, "
+                "unless the update was already done. The server’s log says more."
+            )
+        if now - heard > SILENT_S:
+            raise CantUpdate("Nothing has been heard of the update for a while. It may still be running: the server’s log says more.")
+        time.sleep(0.5)
 
 
 def why(kind):
