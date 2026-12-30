@@ -31,15 +31,25 @@ Built with Flask, SQLAlchemy on SQLite, Alembic and Jinja.
 
 ## Running it
 
-On a server, with Docker: [the launcher's page](https://github.com/SanjuroTV/launcher#running-sanjuro) has the few steps. It downloads Sanjuro, and new versions
-are installed from the browser.
+Sanjuro runs in Docker, on Linux or a Mac. Install [Docker](https://docs.docker.com/get-started/get-docker/) if you don't have it, then
+paste this in a terminal:
 
-A new server opens on a welcome page: set up a new library (its first account is the admin), or restore a backup from another Sanjuro. Scans start from **Library → Overview → Scan now** (the account menu
-opens Library).
+```sh
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/SanjuroTV/launcher/master/install.sh)"
+```
+
+It asks where your videos are, shows you what it's about to do, and starts Sanjuro once you press Y. Run it again to change the folder
+with your videos, the port or the time zone. New versions are installed from the browser.
+[The launcher's page](https://github.com/SanjuroTV/launcher#running-sanjuro) has the other settings, and the steps for setting it up by
+hand.
+
+A new server opens on a welcome page: set up a new library (its first account is the admin), or restore a backup from another Sanjuro.
+Scans start from **Library → Overview → Scan now** (the account menu opens Library).
 
 ## Working on it
 
-You need Python 3.13 or newer, and FFmpeg (for `ffprobe` and stills).
+To change Sanjuro's code, run it without Docker. This isn't meant for a server. You need Python 3.13 or newer, and FFmpeg (for
+`ffprobe` and stills).
 
 ```sh
 ln -s /path/to/videos media   # the folder to scan
