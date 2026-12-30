@@ -1,48 +1,26 @@
-FROM python:3.13-slim
+# A build of one's own, from this checkout: the published image (https://github.com/SanjuroTV/launcher), which has Python, FFmpeg and the
+# launcher, with Sanjuro's code and packages added. The launcher always runs the code in /app when there is some.
+FROM ghcr.io/sanjurotv/sanjuro:1
 
-# ffmpeg also provides ffprobe, which scans need. tzdata, so TZ names a local time for the nightly work.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg tzdata \
-    && rm -rf /var/lib/apt/lists/*
-
+USER root
+# For files that only another user may read: `--build-arg UID=…`. A new data volume copies /data's ownership from the image.
 ARG UID=1000
 ARG GID=1000
-RUN groupadd --gid "$GID" sanjuro \
-    && useradd --uid "$UID" --gid "$GID" --create-home --shell /usr/sbin/nologin sanjuro
-
-WORKDIR /app
+RUN if [ "$UID:$GID" != 1000:1000 ]; then \
+        groupmod --non-unique --gid "$GID" sanjuro && usermod --non-unique --uid "$UID" sanjuro && chown sanjuro:sanjuro /data; \
+    fi
 
 # Dependencies first, so code changes don't reinstall them.
 # Exact versions with their hashes (`bin/dev lock`), and ready-made only: nothing is compiled here.
+# The image's `flask` goes through the launcher, so commands run as Sanjuro does. pip would put the package's in its place.
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.txt
+RUN cp -p /usr/local/bin/flask /tmp/flask \
+    && pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.txt \
+    && mv /tmp/flask /usr/local/bin/flask
 
 # The version and what About lists come from pyproject.toml, and About shows the license.
 COPY pyproject.toml alembic.ini LICENSE ./
 COPY migrations ./migrations
 COPY sanjuro ./sanjuro
-# The launcher starts it all. Its `flask` takes the place of the package's, so commands run as Sanjuro does.
-COPY launcher/sanjuro_launcher /usr/local/lib/sanjuro-launcher
-COPY --chmod=755 launcher/flask /usr/local/bin/flask
-
-# The app scans SANJURO_MEDIA_DIR (/app/media, bind-mounted from the host) and writes only to /data.
-# A fresh named volume copies /data's ownership from the image.
-RUN mkdir -p /app/media /data && chown sanjuro:sanjuro /data
-
-ENV FLASK_APP=sanjuro \
-    SANJURO_DATA_DIR=/data \
-    SANJURO_MEDIA_DIR=/app/media \
-    SANJURO_NIGHTLY=1 \
-    SANJURO_BACKGROUND=process \
-    PYTHONPATH=/app \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
 
 USER sanjuro
-VOLUME /data
-EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD ["python", "-I", "/usr/local/lib/sanjuro-launcher", "--healthy"]
-
-ENTRYPOINT ["python", "-I", "/usr/local/lib/sanjuro-launcher"]

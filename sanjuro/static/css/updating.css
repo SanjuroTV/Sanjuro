@@ -1,4 +1,4 @@
-/* The page while a new version is being tried: the launcher's look (launcher/sanjuro_launcher/page.html), as people come from there. */
+/* The page while a new version is being tried: the look of the launcher's own page (its `page.html`), as people come from there. */
 *, *::before, *::after { box-sizing: border-box; }
 :root { color-scheme: light dark; --bg: #f3eee5; --ink: #1f1a14; --muted: #6b5f52; --panel: #fbf8f2; --shadow: rgba(60, 40, 20, 0.16); }
 @media (prefers-color-scheme: dark) {

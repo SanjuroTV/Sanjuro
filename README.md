@@ -31,6 +31,14 @@ Built with Flask, SQLAlchemy on SQLite, Alembic and Jinja.
 
 ## Running it
 
+On a server, with Docker: [the launcher's page](https://github.com/SanjuroTV/launcher#running-sanjuro) has the few steps. It downloads Sanjuro, and new versions
+are installed from the browser.
+
+A new server opens on a welcome page: set up a new library (its first account is the admin), or restore a backup from another Sanjuro. Scans start from **Library → Overview → Scan now** (the account menu
+opens Library).
+
+## Working on it
+
 You need Python 3.13 or newer, and FFmpeg (for `ffprobe` and stills).
 
 ```sh
@@ -39,8 +47,7 @@ ln -s /path/to/videos media   # the folder to scan
 bin/dev run                   # sets up .venv, migrates, and serves on http://127.0.0.1:8080
 ```
 
-A new server opens on a welcome page: set up a new library (its first account is the admin), or restore a backup from another Sanjuro. Scans start from **Library → Overview → Scan now** (the account menu
-opens Library). `bin/dev help` lists the other tasks.
+`bin/dev help` lists the other tasks.
 
 ## Tests
 
@@ -48,11 +55,11 @@ opens Library). `bin/dev help` lists the other tasks.
 bin/dev test
 ```
 
-GitHub Actions runs them on every pull request and every push to `master`, on Python 3.13, which the Docker image uses.
+GitHub Actions runs them on every pull request and every push to `master`, on Python 3.13, which servers run.
 
-## Deploying
+## Deploying a build of your own
 
-Docker is for deploying; development stays on `bin/dev`.
+To run this checkout on a server, instead of a release:
 
 ```sh
 bin/deploy --media /path/to/videos myhost   # the first time
