@@ -98,9 +98,8 @@ def get_ready():
     for model in (BackupRun, PluginRun):
         runs.reap_stale(model)
     try:
-        # A plugin can also be installed or uninstalled without a run, by a command: then one of these is held.
-        code = current_app.config["PLUGIN_CODE"]
-        with packages.lock(code), packages.changing(code, alone=True), write_transaction() as db:
+        # A plugin can also be installed or uninstalled without a run, by a page or a command: then this is held.
+        with packages.changing(current_app.config["PLUGIN_CODE"], alone=True), write_transaction() as db:
             if any(runs.active_id(db, model) is not None for model in (BackupRun, PluginRun)):
                 return False
             (folder() / "stopping").touch()
@@ -212,10 +211,13 @@ def busy():
     from . import runs
     from .db import get_db
     from .models import BackupRun, PluginRun
+    from .plugin_host import packages
 
     if (run_id := runs.active_id(get_db(), BackupRun)) is not None:
         return "A backup is being restored." if get_db().get(BackupRun, run_id).kind == "restore" else "A backup is being made."
-    return "A plugin is being installed." if runs.active_id(get_db(), PluginRun) is not None else ""
+    if runs.active_id(get_db(), PluginRun) is not None:
+        return "A plugin is being installed."
+    return "A plugin is being installed or uninstalled." if packages.is_changing(current_app.config["PLUGIN_CODE"]) else ""
 
 
 def plugins_left_behind(said):

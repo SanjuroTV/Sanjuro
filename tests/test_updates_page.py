@@ -10,7 +10,7 @@ import pytest
 from sanjuro import activity, outside, update_checks, updating
 from sanjuro.db import get_db, write_transaction
 from sanjuro.models import BackupRun, utcnow
-from sanjuro.plugin_host import lifecycle
+from sanjuro.plugin_host import lifecycle, packages
 
 from .conftest import new_client, signup
 
@@ -134,6 +134,37 @@ def test_what_s_in_the_way(site, monkeypatch):
     with site.app_context(), write_transaction() as db:
         db.add(BackupRun(kind="backup", state="running", active=1, steps=[], started_at=utcnow(), heartbeat_at=utcnow()))
     blocked("A backup is being made.")
+
+
+@pytest.mark.parametrize("change", [lifecycle.install, lifecycle.uninstall])
+def test_a_plugin_that_changes_without_a_run_is_in_the_way(site, monkeypatch, change):
+    """As its own page and `flask plugins install` do it."""
+    check(site)
+    called, seen, real = [], [], lifecycle.state.refresh
+    monkeypatch.setattr(updating, "install", called.append)
+    with site.app_context():
+        if change is lifecycle.uninstall:
+            lifecycle.install("example")
+
+        def look(*args, **more):
+            if not seen:
+                seen.append("")  # a page refreshes them too
+                seen[0] = page(site)
+                site.alice.post("/admin/updates/install", data={"version": "0.3.0", "sha256": "a" * 64})
+            return real(*args, **more)
+
+        monkeypatch.setattr(lifecycle.state, "refresh", look)
+        change("example")
+    assert "A plugin is being installed or uninstalled." in seen[0] and "Update to Sanjuro" not in seen[0] and not called
+    assert "Update to Sanjuro" in page(site)
+
+
+def test_the_code_of_a_plugin_that_s_being_put_in_place_is_in_the_way(site):
+    code = site.config["PLUGIN_CODE"]
+    with site.app_context():
+        with packages.lock(code):
+            assert packages.is_changing(code) and updating.busy()
+        assert not packages.is_changing(code) and not updating.busy()
 
 
 def test_while_it_goes(site):

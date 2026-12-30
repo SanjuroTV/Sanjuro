@@ -15,7 +15,7 @@ _told = 0.0
 
 # Who was playing something, and when (`time.monotonic`): in the web process alone, which hears of it.
 _playing = {}
-# A player saves its place more often than this, so whoever hasn't been heard of for so long isn't watching any more.
+# A player asks for more of the video, or saves its place, more often than this, so whoever hasn't been heard of for so long isn't watching any more.
 WATCHING_S = 90
 
 

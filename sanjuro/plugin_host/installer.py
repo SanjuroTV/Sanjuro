@@ -56,7 +56,7 @@ def install(path, *, user_id=None, load=True):
             fail("A backup is being restored. Try again when it has finished.")
     try:
         with packages.lock(root), packages.unpacked(root, path) as folder:
-            lifecycle.not_while_stopping()  # under the lock, which `updating.get_ready` takes too
+            lifecycle.not_while_stopping()  # under the lock, which `updating.get_ready` doesn't get past
             _agrees(trial.run("look", name, config=current_app.config, folder=folder), said, fail)
             before = packages.current(root, name)
             after = packages.place(root, folder, said, digest)
