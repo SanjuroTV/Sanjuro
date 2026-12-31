@@ -2,7 +2,7 @@
 
 Sanjuro gets numbered releases. A small program, the **launcher**, downloads one when a server starts for the first time, and
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
-without Docker, such as the ready-made image for the Raspberry Pi (`2026-12-30-17-30-00-raspberry-pi.md`).
+without Docker, such as the ready-made image for the Raspberry Pi, which has a repository and a plan of its own: `Pijuro`.
 
 Status: **in use** since 0.2.0, published on 2026-12-30. Steps 1 to 7 are done, and most of step 8.
 
