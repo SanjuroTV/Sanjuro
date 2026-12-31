@@ -2,9 +2,9 @@
 
 Sanjuro gets numbered releases. A small program, the **launcher**, downloads one when a server starts for the first time, and
 installs a newer one when an admin asks for it. It works the same in a Docker container and on a computer that runs Sanjuro
-without Docker, such as the ready-made image for small computers that's planned next.
+without Docker, such as the ready-made image for the Raspberry Pi (`2026-12-30-17-30-00-raspberry-pi.md`).
 
-Status: **in progress**. Steps 1 to 5 and 7 are built.
+Status: **in use** since 0.2.0, published on 2026-12-30. Steps 1 to 7 are done, and most of step 8.
 
 ## Today
 
@@ -306,15 +306,30 @@ Each step is a pull request, and brings `AGENTS.md` (above all **Deploying**), t
 - [x] **5. Updating and going back,** with `flask update check` and `flask update install`. Tested with real processes, as the
       supervisor is now: a version that doesn't start, one whose migration fails, one that dies after 10 seconds, a full disk, no
       internet, a database from a newer version, a request for a version that isn't the newest, a backup or a restore that starts during the download, changes still in SQLite's log, both when copying and when going back, and being killed at every step.
-- [ ] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moves out with its tests (done). Then the
-      image's workflow and `compose.yaml` there, and the short Dockerfile and the README here (done). Then the image and the release are published. From then on servers can
-      update.
+- [x] **6. The launcher's own repository, the image and the first release, 0.2.0:** `launcher/` moved out with its tests, and the
+      image's workflow and `compose.yaml` are there. The short Dockerfile and the README stay here. Image 1.0 and release 0.2.0 were published on 2026-12-30.
 - [x] **7. Mockups, then the pages:** **Overview**'s notice and **Updates**, and asking once a day. `docs/api.md` says what apps get
       during an update. Built before step 6, so the first release has the button.
 - [ ] **8. Rehearse** from one real release to the next in Docker, on Intel and ARM, with a copy of a real library's database.
-      Include a release that fails on purpose.
+      Include a release that fails on purpose. Done on Intel: from 0.2.0 to 0.2.1 on a copy of a real library, then on the server itself, and
+      on to 0.2.2. Done on ARM with releases made for trying, on an empty server, one of which failed and went back. Left: ARM from one
+      published release to the next.
 
 Steps 4 and 5 are tried with releases from a folder, before anything is published.
+
+## Added after the first release
+
+These were built on 2026-12-30 without a plan of their own.
+
+- **One command sets up a server** (`install.sh` in `launcher`), on Linux and a Mac. It asks where the videos are, shows the time zone and the port it found, and
+  changes nothing before Y is pressed. It never looks for folders by itself, as a Mac then warns about it, and never installs Docker, which is
+  large and not ours to install: without it, it says so and stops. There's none for Windows. People run it straight from
+  `master`, so merging a change publishes it.
+- **Background work's reads end with each turn** (0.2.1). The daily checks had kept a read of the database open for good, so SQLite's log beside it grew until a
+  restart, and turning a check off did nothing until then.
+- **Updates stays open for the whole update** (0.2.2). While Sanjuro is away it shows the last two steps itself, which it brought along. When something goes
+  wrong it leaves for the launcher's page, which explains it. Everyone else sees the launcher's page, as before.
+- **Unchanged packages aren't downloaded again** (image 1.1). They're copied from the version that runs, so each version still has its own.
 
 ## Decided on 2026-12-29
 
