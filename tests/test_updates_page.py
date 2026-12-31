@@ -269,6 +269,9 @@ def test_a_server_without_docker(site, monkeypatch):
     site.config["HELPER"] = "/nowhere"
     monkeypatch.setattr(helper, "glance", lambda: {"computer": "Raspberry Pi"})
     assert "Connect to the Raspberry Pi over SSH" in page(site)
+    for said in (None, {}):  # it doesn't answer, or it's an older one
+        monkeypatch.setattr(helper, "glance", lambda said=said: said)
+        assert "Connect to the server over SSH" in page(site)
     # `apt` doesn't bring another Python.
     site.newest = {**RELEASE, "launcher": 2, "python": ["3.99"]}
     text = check(site)

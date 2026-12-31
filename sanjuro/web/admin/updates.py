@@ -70,7 +70,7 @@ def _in_the_way(said):
         if not updating.python_fits(said):
             return {"kind": "system"}
         there = helper.glance() if helper.present() else None
-        return {"kind": "launcher", "computer": there["computer"] if there else "server"}
+        return {"kind": "launcher", "computer": (there or {}).get("computer") or "server"}
     needs, free = updating.room()
     if free < needs:
         return {"kind": "room", "needs": needs, "free": free}
