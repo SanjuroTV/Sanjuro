@@ -3,9 +3,11 @@
 `context` is the series or collection it's watched in (the watch page's `?in=`), which decides Up next and Previous.
 """
 
+from pathlib import Path
+
 from flask import current_app, g, request, url_for
 
-from ... import plugin_host, prefs, public_ids
+from ... import helper, plugin_host, prefs, public_ids
 from ...library import collection_store, contexts, display, meta, subtitles
 from ...library.paging import decode_cursor, encode_cursor
 from ...models import Collection
@@ -85,11 +87,21 @@ def _media(doc, shown=None):
     }
 
 
+def _unavailable(video):
+    """What the videos' folder is on, when this video's file isn't there because that's away: "drive", "elsewhere" (another computer), "card" or
+    "other", else None. Only servers with a helper know (`helper`), and it's asked only when the file isn't there."""
+    if not helper.present() or video.file is None or (Path(current_app.config["CONTENT_DIR"]) / video.file.path).is_file():
+        return None
+    there = helper.glance()
+    chosen = there["chosen"] if there else None
+    return chosen["kind"] if chosen and not chosen["available"] else None
+
+
 def watch(db, video, param):
     """`{"video": card with "description", "playable" (in a browser) and "media" (what the file is, so a client
     decides whether its own player plays it: see `_media`), "facts", "context", "up_next", "up_next_more",
     "previous", "start", "autoplay_next", "preferences", "segments", "previews", "subtitles", "start_subtitle",
-    "default_subtitle", "chapters", "remove_from", "shelves", "plugins"}`. `plugins` is what enabled plugins add, each under
+    "default_subtitle", "chapters", "remove_from", "shelves", "plugins", "unavailable"}`. `plugins` is what enabled plugins add, each under
     its name (`plugin_host.page_data`).
 
     `preferences` are the profile's (`prefs.of`), by key. `start_subtitle` is the subtitle track the player turns on
@@ -109,6 +121,8 @@ def watch(db, video, param):
 
     `shelves` are what enabled plugins show under the details, as `Cards.shelves`:
     for a visible movie or other video, never an episode (its series' page has them).
+
+    `unavailable` says why it can't play for now (`_unavailable`), or None.
     """
     context = _context(db, video, param)
     up_next = context.up_next(db, video.id, UP_NEXT + 1) if context is not None and video.visible else None
@@ -146,6 +160,7 @@ def watch(db, video, param):
     languages = prefs.device_languages(request.accept_languages)
     return {
         "video": card,
+        "unavailable": _unavailable(video),
         "facts": [
             {"key": key, "label": fields[key].label, "values": vals}
             for key, vals in values.items()

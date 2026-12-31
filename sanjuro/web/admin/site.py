@@ -42,6 +42,11 @@ def _visitors_can_watch(db):
     return role is not None and "video.view" in role_codes(db, [role.id])[role.id]
 
 
+def _oldest_account(db):
+    """When this server's first account was made: about how long the server has been in use."""
+    return db.scalar(select(User.created_at).order_by(User.id).limit(1))
+
+
 def server_overview(db):
     """What admins see on Library's Overview, under the library's own status: who can get in, the last backup, and
     how the server is set up."""
@@ -63,7 +68,7 @@ def server_overview(db):
         "signup_role": get_setting(db, DEFAULT_SIGNUP_ROLE, "user"),
         "visitors_watch": _visitors_can_watch(db),
         "latest": latest,
-        "notices": videos_folder.notices(there, latest[2] if latest else None, g.user.created_at),
+        "notices": videos_folder.notices(there, latest[2] if latest else None, _oldest_account(db)),
         "there": there,
         "server": {
             "media": chosen["at"] if chosen else config["CONTENT_DIR"],

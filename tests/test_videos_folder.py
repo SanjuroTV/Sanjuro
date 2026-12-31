@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 
 from sanjuro import channel, helper, welcome
+from sanjuro.auth.accounts import create_account
 from sanjuro.db import engine, write_transaction
 from sanjuro.library import scanning, watch
 from sanjuro.models import User, utcnow
 from sanjuro.web import library_nav, videos_folder
 from sqlalchemy.orm import Session
 
+from .conftest import PASSWORD, login
 from .helper_stand_in import MOVIES, SHARED, UNREADABLE, StandIn, serve
 from .test_backup import make_backup, source  # noqa: F401  (`source` is a fixture)
 from .test_scan import put
@@ -299,6 +301,9 @@ def test_overview_and_the_video_say_that_the_drive_is_away(helped):
         with Session(engine()) as read:
             film = encode("video", read.query(Video).one().id)
     before = len(there.asked)
+    session = client.post("/api/v1/session", json={"identifier": "maya@example.com", "password": PASSWORD}).json["token"]
+    unavailable = lambda: app.test_client().get(f"/api/v1/videos/{film}", headers={"Authorization": f"Bearer {session}"}).json["unavailable"]  # noqa: E731
+    assert unavailable() is None
     assert "data-player" in text(client.get(f"/watch/{film}")) and len(there.asked) == before  # nothing's asked while the file is there
     assert "vf-notice" not in text(client.get("/library"))
     there.unplug()
@@ -307,6 +312,7 @@ def test_overview_and_the_video_say_that_the_drive_is_away(helped):
     assert "The drive with your videos isn’t connected." in page and "The Raspberry Pi doesn’t get enough power." in page
     page = text(client.get(f"/watch/{film}"))
     assert "The drive with this video isn’t connected" in page and "data-player" not in page
+    assert unavailable() == "drive"
     page = text(client.get("/library/videos-folder"))
     assert "Movies isn’t connected" in page and "500 GB" not in page  # another drive isn't taken for it
     there.fails["places"] = "away"
@@ -320,6 +326,12 @@ def test_a_backup_is_suggested_after_a_month(helped):
     assert "no backup from the last month" not in text(client.get("/library"))
     with app.app_context(), write_transaction() as db:
         db.query(User).one().created_at = utcnow() - timedelta(days=40)
+    # It goes by the server's age, so an admin who's new here is told too.
+    with app.app_context():
+        create_account("ben@example.com", PASSWORD, "ben")
+    assert app.test_cli_runner().invoke(args=["users", "set-role", "ben", "admin"]).exit_code == 0
+    client = app.test_client()
+    login(client, "ben")
     page = text(client.get("/library"))
     assert "There’s no backup from the last month." in page and "cards wear out" in page
 

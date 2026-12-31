@@ -1,11 +1,10 @@
 """Watching: the watch page, saving your place, My List's +, and a card's menu of actions."""
 
 import math
-from pathlib import Path
 
-from flask import abort, current_app, flash, g, jsonify, make_response, redirect, render_template, request, url_for
+from flask import abort, flash, g, jsonify, make_response, redirect, render_template, request, url_for
 
-from ... import helper, plugin_host, prefs, public_ids
+from ... import plugin_host, prefs, public_ids
 from ...auth import media_keys
 from ...auth.permissions import can, deny
 from ...db import get_db
@@ -54,7 +53,7 @@ def watch(video_id):
         start = at
     page = render_template(
         "browse/watch.html",
-        away=_away(video),
+        away=found["unavailable"],
         video=found["video"],
         context=context,
         theater=request.cookies.get("watch_view") == "theater",
@@ -84,16 +83,6 @@ def watch(video_id):
     # opened at, so the video would start over from there.
     response.headers["Cache-Control"] = "no-store"
     return response
-
-
-def _away(video):
-    """What the chosen folder is on, when this video's file isn't there because of it: "drive", "elsewhere", "other" or "card". Only on servers that have a
-    helper to ask (`helper`), and it's asked only when the file isn't there."""
-    if not helper.present() or (Path(current_app.config["CONTENT_DIR"]) / video.file.path).is_file():
-        return None
-    there = helper.glance()
-    chosen = there["chosen"] if there else None
-    return chosen["kind"] if chosen and not chosen["available"] else None
 
 
 @browse_bp.get("/watch/<video:video_id>/up-next")
