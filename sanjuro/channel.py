@@ -14,6 +14,7 @@ and the web process's own changes (docs/plans/2026-12-20-19-14-07-outage.md).
 | `plugins` | what's installed changed | server | `tell_server` | `plugin_host.state` |
 | `loaded` | which plugins, in which versions, have you loaded? | background | `ask` | `plugin_host.reload` |
 | `libraries` | whose Python packages are being downloaded, or couldn't be? | background | `ask` | `plugin_host.libraries` |
+| `zone` | the system's time zone changed | background | `tell` | `helper` |
 | `reload` | load the plugins' code again | background, server | `ask`, `ask_server` | `plugin_host.reload` |
 
 To background work: with `BACKGROUND_APART` (the container) a message goes over a Unix socket in the data folder that

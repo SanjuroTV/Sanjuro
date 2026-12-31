@@ -1,0 +1,57 @@
+{#- Where the videos are: what's mounted, the drives that aren't, and the card last. A group with nothing in it isn't shown. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import head %}
+{% from "welcome/_videos.html" import icon, leave, waiting, what %}
+{% block title %}Where are your videos?{% endblock %}
+{% block styles %}{{ super() }}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endblock %}
+{% set card = there.card %}
+{% set on_card = 'the memory card' if card.kind == 'card' else 'this ' ~ there.computer %}
+
+{% macro row(place, sub, url, shape, act=none) -%}
+  <li><a href="{{ url }}"><span class="welcome-shape">{{ icon(shape) }}</span><span class="welcome-what"><b>{{ name_of(place) }}</b><span>{{ sub }}</span></span>{% if act %}<span class="welcome-act">{{ act }}</span>{% else %}{{ icon('next', 20) }}{% endif %}</a></li>
+{%- endmacro %}
+
+{% macro cant(drive, why) -%}
+  <li class="is-dead"><span class="welcome-shape">{{ icon('drive') }}</span><span class="welcome-what"><b>{% if drive.name %}{{ drive.name }}{% else %}{{ what(drive) }}{% endif %}</b><span>{{ why }}</span></span></li>
+{%- endmacro %}
+
+{% macro dead(drives) -%}
+  {% for d in drives if not d.id %}{{ cant(d, 'Another drive that’s connected has the same ID. Disconnect one of them' if d.problem == 'twin' else 'Sanjuro can’t read this one') }}{% endfor %}
+{%- endmacro %}
+
+{% block card %}
+  {{ leave(setup) }}
+  {% if usable %}
+    <div data-welcome-live="{{ live }}"><h1>Where are your videos?</h1><p>Choose a drive or a folder.</p></div>
+    {% if there.mounted %}
+      <section class="welcome-places"><h2>Mounted</h2><ul>
+        {% for p in there.mounted %}
+          {{ row(p, p.at ~ (', on another computer' if p.kind == 'elsewhere' else (', ' ~ (p.size | room) if p.size else '')), url_for('welcome.folders', place=p.id), 'network' if p.kind == 'elsewhere' else 'drive') }}
+        {% endfor %}
+      </ul></section>
+    {% endif %}
+    {% if there.not_mounted %}
+      <section class="welcome-places"><h2>Not mounted yet</h2><ul>
+        {% for d in there.not_mounted if d.id %}{{ row(d, what(d), url_for('welcome.mount', place=d.id), 'drive', 'Mount…') }}{% endfor %}
+        {{ dead(there.not_mounted) }}
+      </ul></section>
+    {% endif %}
+    <section class="welcome-places"><h2>On the {{ there.computer }}</h2><ul>
+      <li><a href="{{ url_for('welcome.folders', place='card') }}"><span class="welcome-shape">{{ icon('card') }}</span><span class="welcome-what"><b>{{ 'Memory card' if card.kind == 'card' else 'Its own disk' }}</b><span>{{ card.free | room }} free</span></span>{{ icon('next', 20) }}</a></li>
+    </ul></section>
+    <p class="hint">Connect another drive, and it shows up here.</p>
+    <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+  {% elif there.not_mounted %}
+    {% call head('warn', 'Sanjuro can’t read this drive' if there.not_mounted | length == 1 else 'Sanjuro can’t read these drives') %}{{ 'The drive is connected, but it was' if there.not_mounted | length == 1 else 'They’re connected, but they were' }} set up in a way that the {{ there.computer }} can’t read. Nothing on {{ 'it' if there.not_mounted | length == 1 else 'them' }} was changed.{% endcall %}
+    <section class="welcome-places"><ul>{{ dead(there.not_mounted) }}</ul></section>
+    <p class="hint">Connect another drive, or copy your videos to one that’s formatted as exFAT. Windows, Mac and Linux can all use those.</p>
+    {{ waiting('Waiting for another drive', 'This page goes on by itself once it’s connected.', live) }}
+    <a class="is-link" href="{{ url_for('welcome.folders', place='card') }}">Use a folder on {{ on_card }}</a>
+  {% else %}
+    <div><h1>Connect the drive with your videos</h1><p>Plug it into one of the {{ there.computer }}’s USB ports. The blue ones are faster.</p></div>
+    {{ waiting('Waiting for a drive', 'This page goes on by itself once it’s connected.', live) }}
+    {% if there.power == 'low' %}<div class="welcome-box is-warn"><b>The {{ there.computer }} doesn’t get enough power</b><p>A drive may not start. Use the power supply made for it, or a drive with a power supply of its own.</p></div>{% endif %}
+    {% if setup %}<p class="hint">Sanjuro has nothing to show without your videos, so the setup waits here. You can close this page, and come back when you have the drive.</p>{% endif %}
+    <a class="is-link" href="{{ url_for('welcome.folders', place='card') }}">Use a folder on {{ on_card }}</a>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_parts.html" import error as say %}
+{% block title %}Your time zone{% endblock %}
+
+{% block card %}
+  <div><h1>Your time zone</h1><p>Sanjuro uses it for its nightly work.</p></div>
+  {{ say(error) }}
+  <form method="post" data-once>
+    {{ csrf() }}
+    <div class="field"><label for="zone">Nearest city</label>
+      <select id="zone" name="zone" required>
+        {% if not known %}<option value="" selected>Choose a city</option>{% endif %}
+        {% for continent, cities in groups %}<optgroup label="{{ continent }}">{% for value, name in cities %}<option value="{{ value }}"{% if value == now %} selected{% endif %}>{{ name }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select></div>
+    <button type="submit">Save</button>
+  </form>
+  <a class="is-link" href="{{ url_for('welcome.after') }}">Back</a>
+{% endblock %}

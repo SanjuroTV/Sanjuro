@@ -1,0 +1,43 @@
+{#- The folders in a place, or in one of its folders: use all of it or one inside, or open one. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_videos.html" import back, icon %}
+{% set here = folder.rpartition('/')[2] if folder else name %}
+{% set top = place == 'card' and not folder %}
+{% block title %}Which folder?{% endblock %}
+
+{% block card %}
+  <div>
+    {% if not folder %}{{ back(url_for('welcome.videos'), 'Drives and folders') }}
+    {% elif place == 'card' and folder.count('/') < 2 %}{{ back(url_for('welcome.folders', place=place), 'Memory card' if shown.kind == 'card' else computer) }}
+    {% else %}{% set up = folder.rpartition('/')[0] %}{{ back(url_for('welcome.folders', place=place, folder=up) if up else url_for('welcome.folders', place=place), up.rpartition('/')[2] if up else name) }}{% endif %}
+    {% if folder %}
+      <h1>{{ here }}</h1><p>{{ 'Use all of it, or choose a folder inside it.' if inside.folders else 'There are no folders inside it.' }}</p>
+    {% else %}
+      <h1>Which folder on {{ name }}?</h1>
+      <p>{% if top %}It has {{ shown.free | room }} free. A drive is better for more than a few videos.{% else %}Sanjuro looks for videos in it, and in every folder inside it.{% endif %}</p>
+    {% endif %}
+    {% if not top %}<p class="welcome-path">{{ inside.at }}</p>{% endif %}
+  </div>
+  {% if top and not inside.folders %}
+    <div class="welcome-box"><p>There are no folders for videos on it.</p></div>
+  {% else %}
+    <form method="post" action="{{ url_for('welcome.folders') }}" data-once>
+      {{ csrf() }}<input type="hidden" name="place" value="{{ place }}">
+      <fieldset class="welcome-places" aria-label="Folder"><ul>
+        {% if not top %}<li><label><input type="radio" name="use" value="{{ folder }}" checked><span class="welcome-what"><b>All of {{ here }}</b></span></label></li>{% endif %}
+        {% for f in inside.folders %}
+          <li><label><input type="radio" name="use" value="{{ f.folder }}"{% if top and loop.first %} checked{% endif %}><span class="welcome-shape">{{ icon('folder', 22) }}</span><span class="welcome-what"><b>{{ f.name }}</b>{% if f.closed %}<span>Sanjuro isn’t allowed to open it</span>{% endif %}</span></label>
+            {%- if not f.closed %}<a class="welcome-open" href="{{ url_for('welcome.folders', place=place, folder=f.folder) }}" aria-label="Open {{ f.name }}">{{ icon('next', 20) }}</a>{% endif %}</li>
+        {% endfor %}
+      </ul></fieldset>
+      {% if inside.more %}<p class="hint">Only the first 2,000 folders are shown.</p>{% endif %}
+      {% if shown.kind == 'elsewhere' and not shown.comes_back %}<div class="welcome-box is-warn"><b>This folder is on another computer</b><p>Someone mounted it on this {{ computer }}. After a restart, it has to be mounted again before Sanjuro can use it.</p></div>
+      {% elif place != 'card' and not shown.ours and not shown.comes_back %}<div class="welcome-box is-warn"><b>This drive was mounted by hand</b><p>After a restart, it has to be mounted again before Sanjuro can use it.</p></div>{% endif %}
+      {% if not setup %}<div class="welcome-box is-warn"><b>Videos that aren’t in this folder leave the library</b><p>Their details and history are kept for 30 days, in case you choose the old folder again.</p></div>{% endif %}
+      <button type="submit" data-busy="One moment…">Use this folder</button>
+    </form>
+  {% endif %}
+  {% if setup and not folder %}<p class="hint">You can change this any time in <b>Library → Videos folder</b>.</p>{% endif %}
+  <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,25 @@
+{#- Why something wasn't done, by the helper's word for it. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import head %}
+{% set drive = name or 'The drive' %}
+{% set title = {
+  'damaged': drive ~ ' can’t be mounted', 'unreadable': drive ~ ' can’t be read', 'closed': 'Sanjuro can’t open this folder',
+  'busy': drive ~ ' is being used', 'slow': 'That took too long', 'twin': 'Two drives have the same ID',
+}.get(why, 'That didn’t work') %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block card %}
+  {% call head('warn', title) %}
+    {%- if why == 'damaged' %}The drive may be damaged. Check it on a computer, then connect it again. Nothing on it was changed.
+    {%- elif why == 'unreadable' %}It was set up in a way that the {{ computer }} can’t read. Nothing on it was changed.
+    {%- elif why == 'closed' %}<b>{{ at }}</b> belongs to another user, so Sanjuro isn’t allowed to read it.
+    {%- elif why == 'busy' %}Something else on the {{ computer }} is using it. Nothing was changed.
+    {%- elif why == 'slow' %}The drive or the network folder didn’t answer in time.
+    {%- elif why == 'twin' %}One may be a copy of the other, so Sanjuro can’t tell them apart. Disconnect one of them.
+    {%- elif why == 'away' %}The part of this server that mounts drives doesn’t answer. Try again in a minute. If that doesn’t help, restart the server.
+    {%- else %}Nothing was changed. Try again.{% endif -%}
+  {% endcall %}
+  {% if why == 'closed' %}<p class="hint">Let everyone read the folder and the files in it, then try again.</p>{% endif %}
+  <a class="button" href="{{ again }}">Try again</a>
+  {% if again != url_for('welcome.videos') %}<a class="is-link" href="{{ url_for('welcome.videos') }}">Choose something else</a>{% endif %}
+{% endblock %}

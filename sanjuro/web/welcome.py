@@ -20,7 +20,7 @@ from functools import wraps
 from flask import abort, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy import func, select
 
-from .. import runs, welcome
+from .. import helper, runs, welcome
 from ..auth.accounts import AccountError, AccountTaken, SignupClosed, authenticate, create_admin, has_users, name_for
 from ..auth.forms import LoginForm, SignupForm
 from ..auth.routes import signed_in
@@ -32,6 +32,7 @@ from ..library import scanning
 from ..models import LibraryStats, MediaFile, PluginRun, utcnow
 from ..plugin_host import directory, fetching, lifecycle, manifest, registry, reload, restoring, state as plugin_state
 from ..settings import SIGNUP_ENABLED, set_setting, signup_enabled
+from . import videos_folder
 from .common import superuser_required, welcome_bp
 
 MAX_PASSWORD = 1024
@@ -62,7 +63,7 @@ def new_server(view):
 @welcome_bp.get("/welcome")
 @new_server
 def start():
-    return render_template("welcome/start.html")
+    return render_template("welcome/start.html", helped=helper.present())
 
 
 @welcome_bp.route("/welcome/account", methods=["GET", "POST"])
@@ -286,6 +287,8 @@ def after():
     found = welcome.pending(get_db())
     if found is None:
         return redirect(url_for("browse.home"))
+    if (stop := videos_folder.first()) is not None:
+        return stop
     if found["kind"] == welcome.RESTORE:
         return redirect(url_for("welcome.recap"))
     return redirect(url_for("welcome.features" if found.get("settled") or found.get("plugins") else "welcome.joining"))
@@ -298,6 +301,8 @@ def joining():
     db = get_db()
     if _pending(welcome.NEW) is None:
         return redirect(url_for("browse.home"))
+    if (stop := videos_folder.first()) is not None:
+        return stop
     if request.method == "POST":
         mode = request.form.get("mode")
         if mode not in ("open", "closed"):
@@ -322,7 +327,7 @@ def _choosing(view):
         found = _pending(welcome.NEW)
         if found is None or found.get("settled"):
             return redirect(url_for("browse.home" if found is None else "welcome.intro"))
-        return view(found, *args, **kwargs)
+        return videos_folder.first() or view(found, *args, **kwargs)
 
     return superuser_required(wrapped)
 
@@ -442,7 +447,10 @@ def intro():
     found = _pending(welcome.NEW)
     if found is None or not found.get("settled"):
         return redirect(url_for("browse.home" if found is None else "welcome.features"))
-    return render_template("welcome/intro.html", files=first_scan(get_db()), profile=g.profile, remade=_remade(_plugins_on()))
+    there = helper.glance()
+    return render_template(
+        "welcome/intro.html", files=first_scan(get_db()), profile=g.profile, remade=_remade(_plugins_on()), zone=videos_folder.zone_shown(there), helped=helper.present(),
+    )  # fmt: skip
 
 
 @welcome_bp.get("/welcome/restored")
@@ -453,6 +461,8 @@ def recap():
     run = jobs.get_run(found.get("run")) if found is not None else None
     if run is None or run.kind != "restore":
         return redirect(url_for("browse.home"))
+    if (stop := videos_folder.first()) is not None:
+        return stop
     files = first_scan(get_db())
     issues = issues_of(run.result or [])
     missing = _missing_files(get_db()) if files.state == DONE else 0
@@ -465,6 +475,7 @@ def recap():
         many=MANY,
         rows=_restored(run.result or []),
         remade=_remade(_plugins_on()),
+        helped=helper.present(),
     )
 
 
@@ -483,6 +494,8 @@ def look_again():
 @superuser_required
 def done():
     """Go to Home: nothing is left to show."""
+    if (stop := videos_folder.first()) is not None:
+        return stop
     get_db().rollback()
     with write_transaction() as db:
         welcome.finish(db)
@@ -496,7 +509,8 @@ def _scan():
         current_app.logger.warning("The first scan didn't start: %s", error)
 
 
-# What the first scan has come to. `MISSING` and `UNREADABLE` are the media folder's (`scanning.folder_problem`).
+# What the first scan has come to. `MISSING` and `UNREADABLE` are the media folder's (`scanning.folder_problem`); `AWAY` is it too, on a server that knows what it's on (`helper`).
+AWAY = "away"
 SCANNING = "scanning"
 EMPTY = "empty"
 STOPPED = "stopped"
@@ -513,6 +527,8 @@ class Files:
 def first_scan(db):
     """How finding the videos is going: the folder itself, then the newest scan (a seek or two)."""
     problem = scanning.folder_problem(current_app)
+    if problem == scanning.MISSING and (there := helper.glance()) and there["chosen"] and not there["chosen"]["available"]:
+        return Files(AWAY, error=helper.whats_away(there["chosen"]))
     if problem is not None:
         return Files(problem)
     active = scanning.active_run()

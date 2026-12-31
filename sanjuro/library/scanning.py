@@ -17,7 +17,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import runs
+from .. import helper, runs
 from ..db import engine, write_transaction
 from ..models import MediaFile, ScanRun, Video
 from ..settings import get_setting
@@ -171,6 +171,12 @@ def content_root(app):
     that's unplugged often leaves the empty folder it was connected at, and a scan of that would take every video for missing."""
     configured = Path(app.config["CONTENT_DIR"])
     root = configured.resolve()
+    if app.config.get("HELPER") and (not root.is_dir() or _empty(root)):
+        with app.app_context():
+            there = helper.glance()
+        chosen = there and there["chosen"]
+        if there and not (chosen and chosen["available"]):
+            raise NoFolder(helper.whats_away(chosen) if chosen else "No folder with videos has been chosen yet.")
     if not root.is_dir():
         raise NoFolder(
             f"The media folder {configured} doesn't exist. Create it, or make it a symlink to your videos."

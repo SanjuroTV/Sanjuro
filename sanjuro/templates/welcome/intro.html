@@ -8,7 +8,7 @@
   {% if files.state in ('scanning', 'done') %}
     <div>
       <h1>You’re all set{% if profile %}, {{ profile.name }}{% endif %}</h1>
-      <p>{% if files.state == 'scanning' %}Sanjuro is going through your media folder now. Videos appear as they’re found.{% else %}Sanjuro has gone through your media folder, and your videos are ready.{% endif %}</p>
+      <p>{% if files.state == 'scanning' %}Sanjuro is going through your {{ 'videos' if helped else 'media folder' }} now. Videos appear as they’re found.{% else %}{% if helped %}Sanjuro has gone through the folder you chose{% else %}Sanjuro has gone through your media folder{% endif %}, and your videos are ready.{% endif %}</p>
     </div>
     {% if files.state == 'scanning' %}
       {{ scanning(files, 'Finding your videos', 'You don’t have to wait here.') }}
@@ -24,12 +24,16 @@
       <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
         <span><b>Add more features</b><span><b>Library → Plugins</b> shows what’s installed, and has more to browse.</span></span></li>
     </ul>
+    {% if zone %}
+      <div class="welcome-box welcome-line"><p>Your time zone is <b>{{ zone }}</b>. Sanjuro does its nightly work at 2 AM there.</p><a href="{{ url_for('welcome.zone') }}">Change</a></div>
+    {% endif %}
     {{ go_home() }}
   {% else %}
     {% call head('warn', trouble_title(files.state)) %}{{ trouble_line(files) }}{% endcall %}
-    {{ check_box(files.state) }}
+    {{ check_box(files.state, helped) }}
     <p>Everything else is ready. Sanjuro also keeps looking by itself.</p>
     {{ look_again() }}
+    {% if helped %}<a class="is-link" href="{{ url_for('welcome.videos') }}">Choose another folder</a>{% endif %}
     {{ go_home('Go to Home anyway', link=true) }}
   {% endif %}
 {% endblock %}

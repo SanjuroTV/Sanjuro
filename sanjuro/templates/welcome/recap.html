@@ -31,7 +31,7 @@
   {% if count %}
     <ul class="welcome-issues">
       {% if trouble %}
-        {% call issue(trouble_title(files.state)) %}<p>{{ trouble_line(files) }} {{ trouble_check(files.state) }} Until its files are found, the backup’s videos are kept but not shown, for 30 days.</p>{% endcall %}
+        {% call issue(trouble_title(files.state)) %}<p>{{ trouble_line(files) }} {{ trouble_check(files.state, helped) }} Until its files are found, the backup’s videos are kept but not shown, for 30 days.</p>{% endcall %}
       {% endif %}
       {% if missing %}
         {% call issue((('More than ' ~ '{:,}'.format(many)) if missing > many else '{:,}'.format(missing)) ~ (' video has' if missing == 1 else ' videos have') ~ ' no file here') %}<p>{{ 'Its' if missing == 1 else 'Their' }} details and history are kept for 30 days. Add the {{ 'file' if missing == 1 else 'files' }} to your media folder and Sanjuro matches {{ 'it' if missing == 1 else 'them' }}.</p>{% endcall %}
@@ -48,5 +48,5 @@
   {% if not failed %}{{ list_rows(rows, 'What was restored') }}{% endif %}
   <p>A backup leaves out what Sanjuro can make again, such as {{ remade }}. It’s doing that in the background.</p>
   <p>Everyone signs in here with the email and password they already have. This recap stays in <b>Library → Backup &amp; restore</b>.</p>
-  {% if trouble %}{{ look_again() }}{{ go_home('Go to Home anyway', link=true) }}{% else %}{{ go_home() }}{% endif %}
+  {% if trouble %}{{ look_again() }}{% if helped %}<a class="is-link" href="{{ url_for('welcome.videos') }}">Choose another folder</a>{% endif %}{{ go_home('Go to Home anyway', link=true) }}{% else %}{{ go_home() }}{% endif %}
 {% endblock %}

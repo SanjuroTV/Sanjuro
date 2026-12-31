@@ -13,7 +13,7 @@ from pathlib import Path
 from flask import current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import func, select
 
-from ... import outage, updating
+from ... import helper, outage, updating
 from ...auth.accounts import label
 from ...backup import jobs
 from ...db import get_db, write_transaction
@@ -22,7 +22,7 @@ from ...models import ANONYMOUS_ROLE, Role, User
 from ...plugin_host import fetching, state as plugin_state
 from ...settings import DEFAULT_SIGNUP_ROLE, SIGNUP_ENABLED, get_setting, set_setting, signup_enabled
 from .users import assignable_roles, blind_role, role_codes
-from .. import times
+from .. import times, videos_folder
 from ..common import admin_bp, superuser_required
 
 
@@ -46,6 +46,9 @@ def server_overview(db):
     """What admins see on Library's Overview, under the library's own status: who can get in, the last backup, and
     how the server is set up."""
     config = current_app.config
+    there = helper.glance()
+    latest = jobs.latest_export()
+    chosen = there["chosen"] if there else None
     accounts = {"all": 0, "admins": 0, "disabled": 0}
     # approved: a few admin-only rows, as on Users
     for is_superuser, is_active, n in db.execute(
@@ -59,9 +62,11 @@ def server_overview(db):
         "signup": signup_enabled(db),
         "signup_role": get_setting(db, DEFAULT_SIGNUP_ROLE, "user"),
         "visitors_watch": _visitors_can_watch(db),
-        "latest": jobs.latest_export(),
+        "latest": latest,
+        "notices": videos_folder.notices(there, latest[2] if latest else None, g.user.created_at),
+        "there": there,
         "server": {
-            "media": config["CONTENT_DIR"],
+            "media": chosen["at"] if chosen else config["CONTENT_DIR"],
             "data": config["DATA_DIR"],
             "database_size": _database_size(config["DATA_DIR"]),
             "cookie_secure": bool(config.get("SESSION_COOKIE_SECURE")),
