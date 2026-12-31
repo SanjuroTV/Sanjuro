@@ -4,6 +4,7 @@ import pytest
 from flask import request
 
 from sanjuro.config import SECRET_KEY_FILE, resolve_secret_key
+from sanjuro.db import make_engine
 
 from .conftest import signup
 
@@ -62,3 +63,16 @@ def test_raw_sql_compares_datetimes_as_the_orm_stores_them(app):
         db.flush()
         assert db.execute(text("SELECT :when"), {"when": moment}).scalar() == "2026-11-27 00:13:14.000000"
         assert db.execute(text("SELECT count(*) FROM scan_runs WHERE started_at = :when"), {"when": moment}).scalar() == 1
+
+
+@pytest.mark.parametrize(("given", "synchronous"), [(None, 2), ("", 2), ("0", 2), ("1", 1)])
+def test_only_slow_storage_saves_less_often(tmp_path, monkeypatch, given, synchronous):
+    """SQLite's own setting, FULL (2), everywhere but where `SANJURO_SLOW_STORAGE` asks for NORMAL (1)."""
+    monkeypatch.delenv("SANJURO_SLOW_STORAGE", raising=False)
+    if given is not None:
+        monkeypatch.setenv("SANJURO_SLOW_STORAGE", given)
+    engine = make_engine(f"sqlite:///{tmp_path / 'one.db'}")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("PRAGMA synchronous").scalar() == synchronous
+        assert db.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+    engine.dispose()

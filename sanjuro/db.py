@@ -9,6 +9,7 @@ from flask import current_app, g
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 
+from .config import slow_storage
 
 _WORD = re.compile(r"\w+", re.UNICODE)
 
@@ -47,6 +48,7 @@ sqlite3.register_adapter(date, date.isoformat)
 
 def make_engine(url):
     engine = create_engine(url)
+    slow = slow_storage()
 
     @event.listens_for(engine, "connect")
     def _on_connect(dbapi_conn, _record):
@@ -56,6 +58,10 @@ def make_engine(url):
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=5000")
+        if slow:
+            # Don't wait for the storage after each change, which holds up everyone else who writes. A power cut can
+            # then lose the last few changes, but doesn't harm the database.
+            cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.close()
         dbapi_conn.create_function("words_start", 3, words_start, deterministic=True)
 
