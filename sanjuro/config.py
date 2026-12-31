@@ -20,6 +20,11 @@ def database_url(data_dir):
     return f"sqlite:///{Path(data_dir) / 'sanjuro.db'}"
 
 
+def slow_storage():
+    """`SANJURO_SLOW_STORAGE`: the data is on storage that takes long to save, such as a memory card. Off unless it's asked for."""
+    return _flag("SANJURO_SLOW_STORAGE", False)
+
+
 def media_dir():
     """The folder with the videos, as an absolute path. A link stays one: it's followed each time it's used
     (`library.scanning.content_root`), so it can come to point elsewhere while the server is up."""
