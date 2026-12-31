@@ -6,6 +6,8 @@
 - `ready`: start nothing more that mustn't be cut off, as Sanjuro is about to be stopped for an update. Exits with 4 when something is
   running that mustn't be (`sanjuro/updating.py`).
 
+The web server listens on port 8080, or on `SANJURO_LAUNCHER_PORT`, the launcher's own setting: its page is there while Sanjuro is away.
+
 The launcher may be older than this version, so these keep their names and meaning; what they do can change.
 """
 
@@ -18,12 +20,13 @@ ACCESS_LOG = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" range=
 def commands():
     """`{what: the arguments Python is run with}`."""
     flask = ["-m", "flask", "--app", "sanjuro"]
+    port = os.environ.get("SANJURO_LAUNCHER_PORT") or "8080"
     return {
         "prepare": [*flask, "db", "upgrade"],
         # One worker: the rate limiter counts in memory, and restores run on a thread in it.
         # Threads serve concurrent requests and video streams.
         "web": [
-            "-m", "gunicorn", "sanjuro:create_app()", "--bind", "0.0.0.0:8080", "--workers", "1", "--worker-class", "gthread",
+            "-m", "gunicorn", "sanjuro:create_app()", "--bind", f"0.0.0.0:{port}", "--workers", "1", "--worker-class", "gthread",
             "--threads", os.environ.get("SANJURO_THREADS") or "8", "--timeout", "120",
             "--access-logfile", "-", "--access-logformat", ACCESS_LOG,
         ],

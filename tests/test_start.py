@@ -103,3 +103,13 @@ def test_the_web_server_has_one_worker_and_as_many_threads_as_asked(monkeypatch)
     assert web[web.index("--workers") + 1] == "1" and web[web.index("--threads") + 1] == "8"
     monkeypatch.setenv("SANJURO_THREADS", "3")
     assert "3" == start.commands()["web"][web.index("--threads") + 1]
+
+
+def test_the_web_server_uses_the_launchers_port(monkeypatch):
+    """The launcher's page takes the same port while Sanjuro is away, so they can't differ."""
+    monkeypatch.delenv("SANJURO_LAUNCHER_PORT", raising=False)
+    web = start.commands()["web"]
+    assert web[web.index("--bind") + 1] == "0.0.0.0:8080"
+    for given, used in (("80", "80"), ("", "8080")):
+        monkeypatch.setenv("SANJURO_LAUNCHER_PORT", given)
+        assert start.commands()["web"][web.index("--bind") + 1] == f"0.0.0.0:{used}"
