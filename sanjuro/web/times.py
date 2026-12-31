@@ -23,9 +23,10 @@ STYLES = {
 
 
 def server_zone():
-    """The server's own zone: `TZ` (which bin/deploy sets from the host), else UTC."""
+    """The server's own zone: `TZ` (which Docker's setup gives), else None, which `datetime` takes as the system's. The
+    nightly work runs by the same one."""
     try:
-        return ZoneInfo(os.environ["TZ"]) if os.environ.get("TZ") else UTC
+        return ZoneInfo(os.environ["TZ"]) if os.environ.get("TZ") else None
     except (ZoneInfoNotFoundError, ValueError):
         return UTC
 
