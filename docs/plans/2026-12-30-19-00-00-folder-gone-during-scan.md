@@ -31,14 +31,26 @@ enough, because an empty folder can be left where the drive was.
 | The videos' folder is gone, can't be read, or is another one | The scan stops |
 | The videos' folder is the same one, and a folder inside it can't be read | As today, the same as one that's gone. There are 30 days to put it right before anything is deleted |
 
+**A drive connected inside the videos' folder isn't covered,** such as one at `media/usb`. When only that drive goes away, the videos' folder is
+still the same one, so the drive's videos are marked missing, as today. The next full scan after it's back finds them again, and there
+are 30 days for that.
+
 **A scan that stops this way has failed,** and says why: "The videos' folder went away during the scan. Nothing was marked missing." What it
 found until then is kept, and the next scan goes on from there.
 
-**The nightly scan is tried again the same night,** after 5 minutes, then 10, 20 and 40, then every hour, until 08:00. That goes for one that
-stopped because the folder went away, and for one that couldn't start because the folder wasn't there. Today the first isn't tried again: the
-watcher notes when it starts a scan (`scan_full_started`), and starts no other that night, even if it failed. So that note is taken back in the
-transaction that ends such a scan. A scan that someone stopped, or that failed for another reason, isn't tried again, as today. A new
-server's first full scan, when the watcher starts it, is tried again the same way, at any hour.
+**The nightly scan is tried again the same night,** after 5 minutes, then 10, 20 and 40, then every hour, until 08:00. It's for two cases:
+
+- **It couldn't start, because the folder wasn't there.** Today that's already tried again, every 5 minutes. Only the longer waits are new.
+- **It stopped, because the folder went away.** Today that isn't tried again: the watcher notes when it starts a full scan
+  (`scan_full_started`), and `nightly_due` allows no other that night. So the transaction that ends such a scan takes that note back.
+
+A scan that someone stopped, or that failed for another reason, isn't tried again, as today.
+
+The first full scan that the watcher starts on a server (`first_due`) works the same. It has no hours, and the same note makes it wait a day
+today. With the note taken back it's tried again with these waits, at any hour.
+
+How many times it was tried, and when to try next, are kept in a setting of their own. `nightly_due` and `first_due` wait for that time, as the
+watcher also wakes for other things in between. A full scan that finishes clears it.
 
 An admin who doesn't want to wait starts a scan by hand. Once that finishes, there's nothing left to try again that night.
 
@@ -47,7 +59,7 @@ What it costs: one look at the videos' folder for each batch of folders, and not
 ## Table scans and approvals
 
 None. Whether the folder is still there is asked of the disk, not the database, and files are marked missing and deleted with today's queries
-and indexes. The watcher's note is one row of the settings, by its key.
+and indexes. The watcher's note and the tries are two rows of the settings, each read and written by its key.
 
 ## Tasks
 
