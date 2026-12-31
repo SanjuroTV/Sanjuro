@@ -1,6 +1,6 @@
 {#- The end of setting up a new library: the first scan and four tips, or what's wrong with the media folder. -#}
 {% extends "welcome/_layout.html" %}
-{% from "welcome/_parts.html" import check_box, go_home, head, look_again, scanning, trouble_line, trouble_title %}
+{% from "welcome/_parts.html" import check_box, go_home, head, look_again, scanning, trouble_line, trouble_title, zone_line %}
 {% block title %}Ready{% endblock %}
 {% block styles %}{{ super() }}{% if files.state == 'scanning' %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
 
@@ -24,9 +24,7 @@
       <li><span class="welcome-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
         <span><b>Add more features</b><span><b>Library → Plugins</b> shows what’s installed, and has more to browse.</span></span></li>
     </ul>
-    {% if zone %}
-      <div class="welcome-box welcome-line"><p>Your time zone is <b>{{ zone }}</b>. Sanjuro does its nightly work at 2 AM there.</p><a href="{{ url_for('welcome.zone') }}">Change</a></div>
-    {% endif %}
+    {{ zone_line(zone) }}
     {{ go_home() }}
   {% else %}
     {% call head('warn', trouble_title(files.state)) %}{{ trouble_line(files) }}{% endcall %}

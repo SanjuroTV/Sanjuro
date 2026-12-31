@@ -475,6 +475,7 @@ def recap():
         many=MANY,
         rows=_restored(run.result or []),
         remade=_remade(_plugins_on()),
+        zone=videos_folder.zone_shown(helper.glance()),
         helped=helper.present(),
     )
 

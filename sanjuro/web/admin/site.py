@@ -44,7 +44,7 @@ def _visitors_can_watch(db):
 
 def _oldest_account(db):
     """When this server's first account was made: about how long the server has been in use."""
-    return db.scalar(select(User.created_at).order_by(User.id).limit(1))
+    return db.scalar(select(User.created_at).where(User.id == select(func.min(User.id)).scalar_subquery()))
 
 
 def server_overview(db):

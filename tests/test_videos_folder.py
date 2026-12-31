@@ -246,7 +246,12 @@ def test_a_restore_waits_for_the_folder_too(helped, source, tmp_path):  # noqa: 
     assert goes(client.get("/welcome/next")) == "/videos-folder" and goes(client.get("/welcome/restored")) == "/videos-folder"
     put(app.content, "Films/One (2001).mp4")
     client.post("/videos-folder/mount", data={"place": PLACE, "read_only": "1"})
+    client.set_cookie("tz", "Europe%2FParis")
     assert goes(choose(client)) == "/welcome/restored"
+    page = text(client.get("/welcome/restored"))
+    assert "Your time zone is <b>Paris</b>" in page and 'href="/welcome/time-zone"' in page
+    assert goes(client.post("/welcome/time-zone", data={"zone": "Asia/Tokyo"})) == "/welcome/next"
+    assert "<b>Tokyo</b>" in text(client.get("/welcome/restored"))
     with app.app_context():
         assert scanning.last_run() is not None
 

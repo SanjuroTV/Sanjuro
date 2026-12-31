@@ -60,3 +60,8 @@
   {% set text = trouble_check(state, helped) | trim %}
   {% if text %}<div class="welcome-box is-warn"><b>What to check</b><p>{{ text }}</p></div>{% endif %}
 {%- endmacro %}
+
+{#- The server's time zone, on the setup's last page, where the helper can change it. -#}
+{% macro zone_line(zone) -%}
+  {% if zone %}<div class="welcome-box welcome-line"><p>Your time zone is <b>{{ zone }}</b>. Sanjuro does its nightly work at 2 AM there.</p><a href="{{ url_for('welcome.zone') }}">Change</a></div>{% endif %}
+{%- endmacro %}
