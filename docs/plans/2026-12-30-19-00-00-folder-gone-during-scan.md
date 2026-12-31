@@ -31,6 +31,11 @@ enough, because an empty folder can be left where the drive was.
 | The videos' folder is gone, can't be read, or is another one | The scan stops |
 | The videos' folder is the same one, and a folder inside it can't be read | As today, the same as one that's gone. There are 30 days to put it right before anything is deleted |
 
+**An empty videos' folder counts as not there, when the library has videos.** Remembering the folder only protects the scan that's running: the next
+one would start on the empty folder that was left, and mark everything missing. So no scan starts on one, whether the watcher, the nightly
+scan or a person starts it, and the watcher's look for changes doesn't either. Hidden files don't count. The page says to connect the drive, or,
+for someone who did empty the folder, to add a video and scan again. A new library may start with an empty folder, as before.
+
 **A drive connected inside the videos' folder isn't covered,** such as one at `media/usb`. When only that drive goes away, the videos' folder is
 still the same one, so the drive's videos are marked missing, as today. The next full scan after it's back finds them again, and there
 are 30 days for that.
@@ -63,12 +68,14 @@ What it costs: one look at the videos' folder for each batch of folders, and not
 ## Table scans and approvals
 
 None. Whether the folder is still there is asked of the disk, not the database, and files are marked missing and deleted with today's queries
-and indexes. The watcher's note and the tries are two rows of the settings, each read and written by its key.
+and indexes. When the folder is empty, whether the library has files takes a seek for each status, on `ix_media_files_status_path`.
+The watcher's note and the tries are two rows of the settings, each read and written by its key.
 
 ## Tasks
 
 - [x] Tests that take the folder away halfway through a full scan and a scan of changed folders: removed, replaced by an empty one, and
       unreadable. Each fails today.
+- [x] No scan or look starts on an empty folder when the library has videos.
 - [x] A scan remembers its folder, and looks again as above.
 - [x] A scan of changed folders keeps the marks of the folders it had finished, and makes no more: a test that takes the folder away between two.
 - [x] The watcher tries again, waiting longer each time, when its full scan stopped this way or couldn't start because the folder wasn't

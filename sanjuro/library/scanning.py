@@ -33,7 +33,7 @@ class ScanError(Exception):
 
 
 class NoFolder(ScanError):
-    """The media folder isn't there."""
+    """The media folder isn't there, or is empty though the library has videos."""
 
 
 class NotStarter(Exception):
@@ -167,13 +167,38 @@ def recent_runs(limit=8):
 
 
 def content_root(app):
+    """The media folder, with links followed. Raises NoFolder when it isn't there, or is empty though the library has videos: a drive
+    that's unplugged often leaves the empty folder it was connected at, and a scan of that would take every video for missing."""
     configured = Path(app.config["CONTENT_DIR"])
     root = configured.resolve()
     if not root.is_dir():
         raise NoFolder(
             f"The media folder {configured} doesn't exist. Create it, or make it a symlink to your videos."
         )
+    if _empty(root) and _has_files(app):
+        raise NoFolder(
+            f"The media folder {configured} is empty, though the library has videos. Connect the drive they’re on. "
+            "If you did empty it, add a video and scan again."
+        )
     return root
+
+
+def _empty(root):
+    """Whether there's nothing in it but hidden entries. One that can't be read isn't said to be."""
+    try:
+        with os.scandir(root) as entries:
+            return all(entry.name.startswith(".") for entry in entries)
+    except OSError:
+        return False
+
+
+def _has_files(app):
+    """Whether the library has files that aren't missing: at most a seek for each status, on `ix_media_files_status_path`."""
+    with app.app_context(), Session(engine()) as read:
+        return any(
+            read.scalar(select(MediaFile.id).where(MediaFile.status == status).limit(1)) is not None
+            for status in ("ok", "unplayable")
+        )
 
 
 MISSING = "missing"

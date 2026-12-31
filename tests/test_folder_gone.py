@@ -135,6 +135,40 @@ def test_folders_that_were_finished_keep_their_marks(site, monkeypatch):  # noqa
     assert found["B/two.mp4"] == found["C/three.mp4"] == "ok"
 
 
+@pytest.mark.parametrize("watching", [15, None])
+def test_the_empty_folder_left_behind_is_not_the_videos_folder(site, watching, monkeypatch):  # noqa: F811
+    """No scan or look after the one that stopped takes it for a library whose videos are all gone."""
+    full_scan(site)
+    with site.app_context():
+        with write_transaction() as db:
+            set_setting(db, FULL_SCAN_AT, "2026-01-01T00:00:00")
+            watch.save(db, watching, True)
+        night = datetime.now().astimezone().replace(hour=2, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        with monkeypatch.context() as patch:
+            when_listing(patch, "Movies", lambda: replaced(site.content))
+            assert watch.turn(site, night)[0].startswith("full scan")
+        assert runs(site)[-1].state == "failed"
+        count = len(runs(site))
+        put(site.content, ".DS_Store")  # hidden files don't make it any less empty
+        # The watcher's next turn, a look, a try at each time that's due, and someone who presses Scan.
+        for minutes in (1, 5, 20, 60, 120, 240):
+            watch.turn(site, night + timedelta(minutes=minutes))
+        assert "is empty" in watch.poll(site)
+        with pytest.raises(scanning.NoFolder, match="is empty"):
+            scanning.start(site, None)
+        assert len(runs(site)) == count and visible(site) == ALL
+        bring_back(site.content)
+        again_at(site)
+        assert watch.turn(site, night + timedelta(minutes=300))[0].startswith("full scan")
+    assert runs(site)[-1].state == "finished" and visible(site) == ALL
+
+
+def test_a_new_library_may_have_an_empty_folder(site):  # noqa: F811
+    replaced(site.content)
+    full_scan(site)
+    assert runs(site)[-1].state == "finished"
+
+
 def test_a_folder_inside_that_is_gone_is_still_missing(site):  # noqa: F811
     full_scan(site)
     shutil.rmtree(site.content / "Movies")

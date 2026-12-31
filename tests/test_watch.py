@@ -350,6 +350,7 @@ def test_query_plans(site):
             "a folder's unseen files": (
                 "SELECT id FROM media_files WHERE folder_id = 1 AND status = 'ok' AND last_seen_at < '2026-01-01' LIMIT 200"
             ),
+            "whether there are files": "SELECT id FROM media_files WHERE status = 'ok' LIMIT 1",
             "settings": "SELECT key, value FROM settings WHERE key IN ('scan_watch', 'scan_nightly')",
         }
         for label, sql in statements.items():
