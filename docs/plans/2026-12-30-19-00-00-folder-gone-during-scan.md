@@ -2,7 +2,7 @@
 
 A drive can be unplugged, or a network folder drop out, while a scan is reading it. The scan should stop, and mark nothing missing because of it.
 
-Status: **built**. What's left is to try it with a real USB drive on the Raspberry Pi.
+Status: **built**, and tried with a USB drive on a Raspberry Pi.
 
 ## Before
 
@@ -86,4 +86,4 @@ The watcher's note and the tries are two rows of the settings, each read and wri
       the file itself hasn't changed. Found by trying it with a real disk.
 - [x] Try it with a real disk, a mounted disk image that's taken away during a scan: the scan stops, nothing is marked missing, and the
       next scan finds everything.
-- [ ] Try it with a USB drive on the Raspberry Pi.
+- [x] Try it with a USB drive on a Raspberry Pi: one that went away during a scan stopped it, nothing was marked, and the next scan found the rest.
