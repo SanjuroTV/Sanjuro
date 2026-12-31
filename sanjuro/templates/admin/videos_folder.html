@@ -1,0 +1,54 @@
+{#- Library → Videos folder: the folder that's used, and whether its drive is mounted read-only (`web/videos_folder.py`). Choosing another one opens
+    the setup's pages. One column at every width; on phones the button goes under the heading. -#}
+{% extends "layout.html" %}
+{% from "_macros.html" import csrf, page_head %}
+{% from "welcome/_videos.html" import icon %}
+{% block title %}Videos folder{% endblock %}
+{% set computer = there.computer if there else 'server' %}
+
+{% macro warning() -%}
+  <div class="up-warn" role="status"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg><div>{{ caller() }}</div></div>
+{%- endmacro %}
+
+{% block main %}
+  <main class="library adm pl up vf">
+    {{ page_head("Videos folder", "Where Sanjuro finds your videos.") }}
+    {% if not there %}
+      {% call warning() %}<b>This page has nothing to show right now.</b> The part of this server that mounts drives doesn’t answer. Try again in a minute. If that doesn’t help, restart the server.{% endcall %}
+    {% else %}
+      {% if away %}{% call warning() %}<b>{{ away }}</b> {% if chosen.kind == 'drive' %}Connect it to any of the {{ computer }}’s USB ports, and Sanjuro goes on by itself.{% else %}Once it’s back, Sanjuro goes on by itself.{% endif %} Your library stays as it is.{% endcall %}
+      {% elif drive and drive.unclean %}{% call warning() %}<b>The drive wasn’t unmounted cleanly, so some videos may be missing.</b> Connect it to the computer it came from and eject it there, or turn off <b>Mount it read-only</b> to let the {{ computer }} finish it.{% endcall %}{% endif %}
+      <section class="adm-panel" aria-labelledby="vf-h">
+        <div class="vf-folder">
+          <span class="vf-icon{% if away %} is-away{% endif %}">{{ icon('card' if chosen and chosen.kind == 'card' else ('network' if chosen and chosen.kind == 'elsewhere' else 'drive'), 20) }}</span>
+          <div><h2 id="vf-h">{{ chosen.at if chosen else 'No folder chosen yet' }}</h2>
+            <p class="adm-sub">
+              {%- if not chosen %}Sanjuro has nothing to show until one is.
+              {%- elif chosen.kind == 'card' %}On the {{ computer }}{{ '’s memory card' if there.card.kind == 'card' else '’s own disk' }}, {{ there.card.free | room }} free
+              {%- elif drive %}{% if drive.kind == 'elsewhere' %}On another computer, {{ drive['from'] }}{% else %}On {% if drive.name %}{{ drive.name }}, {% endif %}a {{ 'USB drive' if drive.usb else 'drive' }}{% endif %}{% if drive.size %}, {{ drive.size | room }}, {{ drive.free | room }} free{% endif %}
+              {%- elif chosen.kind == 'elsewhere' %}On another computer, {{ chosen['from'] }}
+              {%- else %}{{ chosen.name or 'The drive' }} isn’t connected{% endif -%}
+            </p></div>
+          <a class="md-btn" href="{{ url_for('welcome.videos') }}">{{ 'Choose another folder…' if chosen else 'Choose a folder…' }}</a>
+        </div>
+      </section>
+      {% if drive and drive.ours %}
+        <section class="adm-panel pb-list" aria-labelledby="vf-ro-h">
+          {% if drive.only_read %}
+            <h2 id="vf-ro-h">This drive can only be read{% if drive.format == 'ntfs' %} for now{% endif %}</h2>
+            <p class="adm-sub">{% if drive.format == 'ntfs' %}It wasn’t ejected properly from a Windows computer. To copy videos onto it from the {{ computer }}, connect it to that computer first, and eject it there.{% else %}It’s formatted for a Mac, and the {{ computer }} can read it but not write to it.{% endif %} Your videos play as usual.</p>
+          {% else %}
+            <form method="post" action="{{ url_for('manage.videos_read_only') }}" class="cap-switch-row" data-submit-on-change>
+              {{ csrf() }}<input type="hidden" name="place" value="{{ drive.id }}">
+              <div><h2 id="vf-ro-h">Mount it read-only</h2>
+                <p class="adm-sub" id="vf-ro-d">{% if drive.read_only %}Nothing on the {{ computer }} can change what’s on the drive, and you can unplug it at any time.{% else %}You can copy videos onto the drive over SSH. Don’t unplug it while something is being copied: that can damage what’s on it.{% endif %} Sanjuro itself never changes your videos.</p>
+                <noscript><button type="submit" class="md-btn">Save</button></noscript></div>
+              <input type="checkbox" class="cap-switch" role="switch" name="read_only" value="1"{% if drive.read_only %} checked{% endif %} aria-labelledby="vf-ro-h" aria-describedby="vf-ro-d">
+            </form>
+            <script src="{{ url_for('static', filename='js/videos-folder.js') }}" defer></script>
+          {% endif %}
+        </section>
+      {% endif %}
+    {% endif %}
+  </main>
+{% endblock %}

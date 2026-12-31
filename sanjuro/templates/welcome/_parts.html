@@ -39,20 +39,29 @@
 
 {# What's wrong with the media folder or its scan: `(title, line, what to check)`. #}
 {% macro trouble_title(state) -%}
-  {{ {'missing': 'Sanjuro can’t find your media folder', 'unreadable': 'Sanjuro can’t open your media folder', 'empty': 'No videos in your media folder'}.get(state, 'Sanjuro didn’t finish looking for your videos') }}
+  {{ {'away': 'Your videos aren’t here right now', 'missing': 'Sanjuro can’t find your media folder', 'unreadable': 'Sanjuro can’t open your media folder', 'empty': 'No videos in your media folder'}.get(state, 'Sanjuro didn’t finish looking for your videos') }}
 {%- endmacro %}
 
 {% macro trouble_line(files) -%}
   {{ {'missing': 'It isn’t there.', 'unreadable': 'The server isn’t allowed to read it.', 'empty': 'Sanjuro looked, and there’s nothing there it can play.'}.get(files.state, files.error or 'The scan stopped before the end.') }}
 {%- endmacro %}
 
-{% macro trouble_check(state) -%}
-  {% if state == 'missing' %}Is the folder with your videos connected to this server? If it’s on another drive or a network share, is that connected?
+{#- `helped`: the folder was chosen on a page (`helper`), and can be again. -#}
+{% macro trouble_check(state, helped=false) -%}
+  {% if state == 'away' %}Connect it again, and Sanjuro goes on by itself.
+  {%- elif helped and state == 'empty' %}Are your videos in another folder? Then choose that one.
+  {%- elif helped and state == 'unreadable' %}Can everyone read the folder and what’s in it? Its owner can allow that, or choose another folder.
+  {%- elif state == 'missing' %}Is the folder with your videos connected to this server? If it’s on another drive or a network share, is that connected?
   {%- elif state == 'unreadable' %}Can the user Sanjuro runs as read the folder and what’s in it? In the container that’s user 1000.
   {%- elif state == 'empty' %}Is the folder with your videos the one connected to this server? If it’s on another drive or a network share, is that connected?{% endif %}
 {%- endmacro %}
 
-{% macro check_box(state) -%}
-  {% set text = trouble_check(state) | trim %}
+{% macro check_box(state, helped=false) -%}
+  {% set text = trouble_check(state, helped) | trim %}
   {% if text %}<div class="welcome-box is-warn"><b>What to check</b><p>{{ text }}</p></div>{% endif %}
+{%- endmacro %}
+
+{#- The server's time zone, on the setup's last page, where the helper can change it. -#}
+{% macro zone_line(zone) -%}
+  {% if zone %}<div class="welcome-box welcome-line"><p>Your time zone is <b>{{ zone }}</b>. Sanjuro does its nightly work at 2 AM there.</p><a href="{{ url_for('welcome.zone') }}">Change</a></div>{% endif %}
 {%- endmacro %}

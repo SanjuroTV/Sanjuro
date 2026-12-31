@@ -17,6 +17,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import helper
 from .db import engine
 from .models import Setting, User
 from .settings import get_setting, set_setting
@@ -67,12 +68,16 @@ def note(db, **more):
 
 
 def may_scan(db):
-    """Whether scans may start by themselves: there's an account, and a new library's plugins are settled, as background work
-    can't load them during a scan. Two seeks."""
+    """Whether scans may start by themselves: there's an account, a new library's plugins are settled, as background work
+    can't load them during a scan, and the folder of videos is chosen, where that's done in the setup (`helper`). Two seeks."""
     if db.scalar(select(func.max(User.id))) is None:
         return False
     found = pending(db)
-    return found is None or found["kind"] != NEW or bool(found.get("settled"))
+    if found is not None and found["kind"] == NEW and not found.get("settled"):
+        return False
+    chosen = helper.folder_chosen()
+    # A helper that doesn't answer holds up only a server that's being set up.
+    return chosen or (chosen is None and found is None)
 
 
 def finish(db):

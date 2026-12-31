@@ -53,6 +53,7 @@ def watch(video_id):
         start = at
     page = render_template(
         "browse/watch.html",
+        away=found["unavailable"],
         video=found["video"],
         context=context,
         theater=request.cookies.get("watch_view") == "theater",

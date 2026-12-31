@@ -96,6 +96,12 @@ def wake(name):
     after_commit(lambda: channel.tell("wake", name=name))
 
 
+def wake_all():
+    """Every service of this process takes its next turn now."""
+    for event in list(_wakes.values()):
+        event.set()
+
+
 @channel.handles("wake")
 def _wake(name):
     event = _wakes.get(name)

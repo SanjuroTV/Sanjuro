@@ -42,6 +42,16 @@
       </section>
     {% endif %}
 
+    {#- What needs doing about where the videos are, on servers that have a helper for it. -#}
+    {% for kind, what in (admin.notices if admin else []) %}
+      {% set computer = admin.there.computer %}
+      <div class="up-warn vf-notice" role="status"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg><div>
+        {% if kind == 'off' %}<b>{{ what }}</b> Videos on it won’t play until it’s back. Your library stays as it is.<br><a class="md-btn" href="{{ url_for('manage.videos_folder') }}">See the folder</a>
+        {% elif kind == 'weak' %}<b>The {{ computer }} doesn’t get enough power.</b> It can slow down, and drives can switch off. Use the power supply made for it, or a drive with a power supply of its own.
+        {% else %}<b>There’s no backup from the last month.</b> Your library’s details, accounts and history are on the {{ computer }}{% if admin.there.card.kind == 'card' %}’s card, and cards wear out{% endif %}.<br><a class="md-btn" href="{{ url_for('admin.backup_page') }}">Make a backup</a>{% endif %}
+      </div></div>
+    {% endfor %}
+
     <section class="adm-status" aria-label="Library status">
       <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(counts.playable) }}</span><span class="adm-k">Playable videos</span>{% if added %}<span class="adm-s is-up">+{{ '{:,}'.format(added) }} from this scan</span>{% endif %}</div>
       <div class="adm-stat"><span class="adm-v">{{ '{:,}'.format(counts.movies) }}</span><span class="adm-k">Movies</span></div>

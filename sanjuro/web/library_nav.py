@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from flask import g, request, url_for
 
-from .. import plugin_host, updating
+from .. import helper, plugin_host, updating
 from ..auth.permissions import can
 from .common import browse_bp
 
@@ -71,14 +71,21 @@ PLUGINS = "Plugins"
 MANAGE = Item("plugins", "Manage", "admin.plugins_page", "admin", ("admin.plugin_change", "admin.plugin_uninstall", "admin.plugins_schedule", "admin.browse_plugins", "admin.update_plugins"), title="Plugins")
 
 
+# Only on servers where the folder is chosen on a page (`helper`).
+VIDEOS_FOLDER = Item("videos-folder", "Videos folder", "manage.videos_folder", "admin")
+
+
 def _groups():
-    """`GROUPS` with the Plugins group before Server: Manage, then each plugin that's on."""
+    """`GROUPS` with the Plugins group before Server: Manage, then each plugin that's on. Server starts with Videos folder, where there's one."""
     items = [MANAGE] + [
         Item(nav.key, nav.label, nav.endpoint, nav.who, tuple(nav.views))
         for plugin in plugin_host.enabled_plugins()
         for nav in plugin.nav
     ]
-    return GROUPS[:-1] + ((PLUGINS, tuple(items)),) + GROUPS[-1:]
+    label, server = GROUPS[-1]
+    if helper.present():
+        server = (VIDEOS_FOLDER, *server)
+    return GROUPS[:-1] + ((PLUGINS, tuple(items)), (label, server))
 
 
 def _item_for(groups, endpoint, args):

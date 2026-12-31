@@ -2535,6 +2535,11 @@ body {
 /* Watch */
 .watch { max-width: none; padding: 20px 4vw 48px; }
 .stage .player { border-radius: 10px; }
+/* The drive with this video isn't connected (servers with a helper). */
+.stage-away { display: grid; place-content: center; justify-items: center; gap: 8px; aspect-ratio: 16 / 9; padding: 16px; border-radius: 10px; background: #0c0c0c; color: #fff; text-align: center; }
+.stage-away svg, .stage-away span { color: #bdbdbd; }
+.stage-away b { font-size: 1.25rem; }
+@media (max-width: 640px) { .stage-away { border-radius: 0; } .stage-away b { font-size: 1.0625rem; } }
 .details { background: none; box-shadow: none; padding: 18px 0 0; }
 .details h1 { font-size: 2.2rem; font-weight: 900; letter-spacing: -0.03em; }
 .meta { color: #4a4a4a; font-weight: 600; }
@@ -2851,6 +2856,23 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .library .up-new h2, .library .up h2, .library.up h2 { margin: 0; font-size: 1.05rem; }
 .up-new .adm-sub, .up .adm-panel > .adm-sub { margin: 2px 0 0; }
 .library .up-new .md-btn { min-height: 44px; justify-content: center; }
+/* Library → Videos folder, and what Overview says about it (`.vf-notice`). */
+.vf-notice { --up-warn: #fbeed6; --up-warn-ink: #5a4526; }
+[data-theme="dark"] .vf-notice { --up-warn: #33291a; --up-warn-ink: #e2d2b4; }
+.library .vf-notice .md-btn { min-height: 44px; margin-top: 10px; }
+.vf-folder { display: flex; align-items: center; gap: 14px; }
+.vf-folder > div { flex: 1; min-width: 0; }
+.vf-folder h2 { overflow-wrap: anywhere; }
+.vf-folder .adm-sub { margin: 2px 0 0; overflow-wrap: anywhere; }
+.vf-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--e-bg); }
+.vf-icon.is-away { background: var(--up-warn); color: var(--up-warn-ink); }
+.library .vf-folder .md-btn { flex: none; min-height: 44px; justify-content: center; }
+.vf [aria-busy] { opacity: 0.6; }
+@media (max-width: 640px) {
+  .vf-folder { flex-wrap: wrap; }
+  .vf-folder > div { flex: 1 0 calc(100% - 50px); }
+  .library .vf-folder .md-btn { flex: 1 0 100%; }
+}
 .up-warn { display: flex; gap: 12px; padding: 13px 16px; border-radius: 10px; background: var(--up-warn); color: var(--up-warn-ink); }
 .up-warn svg { flex: none; margin-top: 1px; }
 .up-warn > div { flex: 1; min-width: 0; }

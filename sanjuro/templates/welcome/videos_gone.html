@@ -1,0 +1,18 @@
+{#- What was being chosen isn't there any more. The page loads itself again until it is. -#}
+{% extends "welcome/_layout.html" %}
+{% from "welcome/_parts.html" import head %}
+{% from "welcome/_videos.html" import waiting %}
+{% block title %}{{ 'The drive was unplugged' if drive else 'It isn’t there any more' }}{% endblock %}
+{% block styles %}{{ super() }}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endblock %}
+
+{% block card %}
+  {% if drive and low %}
+    {% call head('warn', 'The drive doesn’t get enough power') %}It switched off. Use the power supply made for your {{ computer }}, or a drive with a power supply of its own.{% endcall %}
+  {% elif drive %}
+    {% call head('warn', 'The drive was unplugged') %}Connect {% if name %}<b>{{ name }}</b>{% else %}it{% endif %} again, to any of the USB ports.{% endcall %}
+  {% else %}
+    {% call head('warn', 'It isn’t there any more') %}The folder was moved, renamed or deleted, or what it’s on isn’t mounted any more.{% endcall %}
+  {% endif %}
+  {% if drive %}{{ waiting('Waiting for ' ~ (name or 'the drive'), 'This page goes on by itself once it’s connected.', 'gone') }}{% endif %}
+  <a class="{{ 'is-link' if drive else 'button' }}" href="{{ url_for('welcome.videos') }}">Choose another folder</a>
+{% endblock %}

@@ -25,7 +25,7 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import runs, welcome
+from .. import helper, runs, welcome
 from ..db import engine, write_transaction
 from ..library import scanning
 from ..models import BackupRun, User, utcnow
@@ -339,7 +339,9 @@ def _left_out(name):
 
 def _find_files(app):
     """Scan a new server's files after its restore, which made every video's file a missing one. When the scan can't
-    start, the recap says why."""
+    start, the recap says why. Where the folder is chosen on a page and isn't yet, choosing it starts the scan."""
+    if not helper.folder_chosen():
+        return
     try:
         scanning.start(app, None)
     except scanning.ScanError as error:

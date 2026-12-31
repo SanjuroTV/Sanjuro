@@ -12,7 +12,7 @@
   <div class="welcome-options">
     <a class="welcome-option is-first" href="{{ url_for('welcome.account') }}">
       <span class="welcome-icon"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-      <span><b>Set up a new library</b><span>Create the admin account, then Sanjuro finds the videos in your media folder.</span></span>{{ chevron() }}
+      <span><b>Set up a new library</b><span>{% if helped %}Create the admin account, then say where your videos are.{% else %}Create the admin account, then Sanjuro finds the videos in your media folder.{% endif %}</span></span>{{ chevron() }}
     </a>
     <a class="welcome-option" href="{{ url_for('welcome.upload') }}">
       <span class="welcome-icon"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>

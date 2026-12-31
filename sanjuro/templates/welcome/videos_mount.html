@@ -1,0 +1,31 @@
+{#- Mounting a drive: read-only, unless that's unchecked. What's known about the drive is said before it's done. -#}
+{% extends "welcome/_layout.html" %}
+{% from "_macros.html" import csrf %}
+{% from "welcome/_videos.html" import back %}
+{% block title %}Mount {{ name_of(drive) }}{% endblock %}
+
+{% block card %}
+  <div>
+    {{ back(url_for('welcome.videos'), 'Drives and folders') }}
+    <h1>Mount {{ name_of(drive) }}?</h1>
+    <p>Sanjuro can use the drive once it’s mounted. It will be at <b>{{ drive.at }}</b>{% if not drive.theirs %}, and it’s mounted again whenever the {{ computer }} starts{% endif %}.</p>
+  </div>
+  <form method="post" action="{{ url_for('welcome.mount') }}" data-once>
+    {{ csrf() }}<input type="hidden" name="place" value="{{ drive.id }}">
+    {% if drive.theirs %}
+      <div class="welcome-box"><b>This drive has a line in /etc/fstab already</b><p>Someone added it, so the drive is mounted the way that line says.</p></div>
+    {% elif drive.only_read %}
+      <div class="welcome-box is-warn"><b>This drive can only be read{% if drive.format == 'ntfs' %} for now{% endif %}</b>
+        <p>{% if drive.format == 'ntfs' %}It wasn’t ejected properly from a Windows computer. Your videos play as usual. To copy videos onto it from the {{ computer }}, connect it to that computer first, and eject it there.
+        {%- else %}It’s formatted for a Mac, and the {{ computer }} can read it but not write to it. Your videos play as usual.{% endif %}</p></div>
+    {% else %}
+      <label class="welcome-choice welcome-read-only"><input type="checkbox" name="read_only" value="1" checked><span><b>Mount it read-only</b>
+        <span class="is-on">Nothing on the {{ computer }} can change what’s on the drive, and you can unplug it at any time.</span>
+        <span class="is-off">You can copy videos onto the drive over SSH. Don’t unplug it while something is being copied: that can damage what’s on it. Sanjuro itself never changes your videos.</span></span></label>
+      {% if drive.unclean %}<div class="welcome-box is-warn"><b>The drive wasn’t unmounted cleanly</b><p>Read-only, some of its newest videos may be missing. Connect it to the computer it came from and eject it there, or uncheck read-only to let the {{ computer }} finish it.</p></div>{% endif %}
+    {% endif %}
+    <button type="submit" data-busy="Mounting…">Mount</button>
+  </form>
+  <p class="hint">{% if not drive.theirs %}This adds a line to <b>/etc/fstab</b>. {% endif %}Nothing on the drive is erased.</p>
+  <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>
+{% endblock %}

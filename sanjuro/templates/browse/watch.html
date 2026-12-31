@@ -21,7 +21,13 @@
 {% block main %}
   <main class="watch{% if not context %} solo{% endif %}{% if theater %} theater{% endif %}">
     <div class="stage">
-      {% if video.playable %}
+      {% if away %}
+        <div class="stage-away" role="status">
+          <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14l2.6-8.2A1.2 1.2 0 0 1 7.7 5h8.6a1.2 1.2 0 0 1 1.1.8L20 14M4 14h16v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM16 16.5h.5"/></svg>
+          <b>{{ {'drive': 'The drive with this video isn’t connected', 'elsewhere': 'The network folder with this video isn’t available'}.get(away, 'The folder with this video isn’t there') }}</b>
+          <span>It plays again once {{ 'the drive is' if away == 'drive' else 'it’s' }} back.</span>
+        </div>
+      {% elif video.playable %}
         {#- The player: our controls over the video (player.js). A tab opened in the background is pointed at a
             tiny clip in the page, so Firefox can show its play icon, and the movie is not requested. The movie
             replaces the clip when the tab is shown or that icon is clicked. Without JavaScript, the browser's

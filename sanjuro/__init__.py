@@ -130,6 +130,7 @@ NO_PROFILE_NEEDED = {
     "browse.profiles", "browse.pick_profile", "browse.manage_profiles", "browse.add_profile", "browse.edit_profile",
     "browse.delete_profile", "browse.profile_picture",
     "welcome.after", "welcome.joining", "welcome.intro", "welcome.recap", "welcome.look_again", "welcome.done",
+    "welcome.videos", "welcome.mount", "welcome.folders", "welcome.zone",
     "welcome.sign_in", "api.server", "api.sign_in", "api.sign_out", "api.profiles", "api.choose_profile",
     "api.about", "api.own_license", "api.core_licenses", "api.plugin_licenses", "api.license_text",
 }  # fmt: skip
@@ -206,6 +207,7 @@ OPEN_UNTIL_SET_UP = {
     "static", "api.server", "auth.logout", "welcome.progress", "welcome.sign_in", "welcome.after", "welcome.joining",
     "welcome.features", "welcome.approve", "welcome.install_features", "welcome.ask_for_features", "welcome.skip_features",
     "welcome.intro", "welcome.recap", "welcome.look_again", "welcome.done",
+    "welcome.videos", "welcome.mount", "welcome.folders", "welcome.zone",
 }  # fmt: skip
 
 

@@ -30,7 +30,7 @@ Importing this package loads nothing: `register` imports the views, so `sanjuro.
 
 def register(app):
     """Import every view module, so their routes are on the blueprints, and register the blueprints."""
-    from . import admin, api, browse, images, library_nav, manage, welcome  # noqa: F401  (registers their routes)
+    from . import admin, api, browse, images, library_nav, manage, videos_folder, welcome  # noqa: F401  (registers their routes)
     from .. import plugin_host
     from .common import BLUEPRINTS, api_bp
 

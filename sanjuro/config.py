@@ -48,6 +48,8 @@ def from_env():
         # Where the list of plugins that can be installed is read from.
         "PLUGIN_DIRECTORY": os.environ.get("SANJURO_PLUGIN_DIRECTORY") or PLUGIN_DIRECTORY,
         "CONTENT_DIR": media_dir(),
+        # The socket of the program that mounts drives, on servers that have one (`helper`).
+        "HELPER": os.environ.get("SANJURO_HELPER") or None,
         "SESSION_IDLE_DAYS": int(os.environ.get("SANJURO_SESSION_IDLE_DAYS", "30")),
         # How many reverse proxies sit in front of the app; their X-Forwarded-* headers are trusted.
         "PROXY_COUNT": int(os.environ.get("SANJURO_PROXY_COUNT", "0")),
