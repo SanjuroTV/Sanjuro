@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 from flask import flash, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
 
-from ... import activity, licenses, update_checks, updating
+from ... import activity, helper, licenses, update_checks, updating
 from ...db import get_db, write_transaction
 from ..common import admin_bp, superuser_required
 from ..util import saved
@@ -62,9 +62,15 @@ def _going(progress):
 
 
 def _in_the_way(said):
-    """Why the newest release can't be installed now, or None: `{"kind": "image" | "room" | "busy", …}`."""
+    """Why the newest release can't be installed now, or None: `{"kind": "image" | "launcher" | "system" | "room" | "busy", …}`.
+    Without Docker it's the launcher that's too old, or the system, whose Python it is."""
     if not updating.fits(said):
-        return {"kind": "image"}
+        if not updating.launcher_package():
+            return {"kind": "image"}
+        if not updating.python_fits(said):
+            return {"kind": "system"}
+        there = helper.glance() if helper.present() else None
+        return {"kind": "launcher", "computer": there["computer"] if there else "server"}
     needs, free = updating.room()
     if free < needs:
         return {"kind": "room", "needs": needs, "free": free}
@@ -114,6 +120,7 @@ def updates_page():
         left_behind=updating.plugins_left_behind(offered) if offered and not blocked else [],
         watching=activity.watching(),
         image=_image(),
+        launcher=updating.launcher_package(),
         free=updating.room()[1],
         automatic=update_checks.automatic(get_db()),
         asking_to_install=bool(offered and not going and not blocked and request.args.get("install")),

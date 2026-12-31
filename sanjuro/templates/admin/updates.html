@@ -22,6 +22,11 @@
 docker compose up -d</pre>
 {%- endmacro %}
 
+{% macro upgrade() -%}
+  <pre>sudo apt update
+sudo apt full-upgrade</pre>
+{%- endmacro %}
+
 {% macro check_now(label='Check now') -%}
   <form method="post" action="{{ url_for('admin.check_updates') }}" data-checking>{{ csrf() }}<button type="submit" class="md-btn"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.2M20 5v6h-6"/></svg><span>{{ label }}</span></button></form>
 {%- endmacro %}
@@ -99,6 +104,8 @@ docker compose up -d</pre>
           <div class="up-blocked" id="up-blocked">
             {% call warning() %}
               {%- if blocked.kind == 'image' %}<b>This version needs a newer Docker image.</b> On the computer that runs Sanjuro, in the folder with its compose file:{{ pull() }}<p>That doesn’t change Sanjuro’s version. Come back here afterwards.</p>
+              {%- elif blocked.kind == 'launcher' %}<b>This version needs a newer launcher.</b> It’s the part that installs Sanjuro. Connect to the {{ blocked.computer }} over SSH, and run:{{ upgrade() }}<p>That also updates the rest of the system, but not Sanjuro. Come back here afterwards.</p>
+              {%- elif blocked.kind == 'system' %}<b>This version needs a newer system than this server has.</b> <a href="{{ url_for('admin.backup_page') }}">Make a backup</a>, set the server up again with a newer system, and restore the backup there.
               {%- elif blocked.kind == 'room' %}<b>There isn’t enough room.</b> The update needs {{ blocked.needs | filesizeformat }} on the disk where Sanjuro keeps its data, and {{ blocked.free | filesizeformat }} are free.
               {%- else %}<b>{{ blocked.what }}</b> You can update when it’s done.{% endif -%}
             {% endcall %}
@@ -115,6 +122,7 @@ docker compose up -d</pre>
           <div><dt>Sanjuro</dt><dd>{{ version }}{% if own %}, a build of its own{% endif %}</dd></div>
           {% if not own %}
             {% if image %}<div><dt>Docker image</dt><dd>{{ image.version }}{% if image.age %}, {{ image.age }} old{% endif %}</dd></div>{% endif %}
+            {% if launcher %}<div><dt>Launcher</dt><dd>{{ launcher }}</dd></div>{% endif %}
             <div><dt>Free space for its data</dt><dd>{{ free | filesizeformat }}</dd></div>
           {% endif %}
         </dl>

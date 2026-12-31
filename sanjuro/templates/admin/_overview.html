@@ -45,12 +45,12 @@
   </section>
 
   {% if admin.insecure_cookies %}
-    <div class="admin-warn" role="status"><span aria-hidden="true">⚠</span><p><b>This page came over HTTPS, but sign-in cookies aren’t HTTPS-only.</b> Set <code>SANJURO_COOKIE_SECURE=1</code> in <code>.env</code> and restart.</p></div>
+    <div class="admin-warn" role="status"><span aria-hidden="true">⚠</span><p><b>This page came over HTTPS, but sign-in cookies aren’t HTTPS-only.</b> Set <code>SANJURO_COOKIE_SECURE=1</code> in <code>{{ admin.settings_file }}</code> and restart.</p></div>
   {% endif %}
 
   {% set server = admin.server %}
   <section class="adm-panel" aria-labelledby="server">
-    <header><h3 id="server">Settings</h3><span class="adm-sub">Set when the server starts: change them in <code>.env</code>, then restart.</span></header>
+    <header><h3 id="server">Settings</h3><span class="adm-sub">Set when the server starts: change them in <code>{{ admin.settings_file }}</code>, then restart.</span></header>
     <dl class="admin-settings">
       <div><dt>Media folder</dt><dd>{{ server.media }}{% if not admin.there %} · read-only{% endif %} · {{ '{:,}'.format(counts.playable) }} playable video{{ '' if counts.playable == 1 else 's' }}</dd>{% if admin.there %}<a href="{{ url_for('manage.videos_folder') }}">Videos folder</a>{% else %}<code>media</code>{% endif %}</div>
       <div><dt>Data folder</dt><dd>{{ server.data }} · database {{ server.database_size | filesizeformat }}</dd><code>SANJURO_DATA_DIR</code></div>
