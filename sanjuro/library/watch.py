@@ -11,7 +11,8 @@ server is down.
 A file rewritten in place under the same name doesn't change its folder's time, so a full scan runs nightly at
 02:00 server time (`trigger='nightly'`). Watching needs one full scan to have recorded the folders; when none
 has, the watcher starts one. On a new server it waits for the first account, as a scan would hold up restoring a
-backup, and for the plugins chosen in the setup (`welcome.may_scan`).
+backup, and for the plugins chosen in the setup (`welcome.may_scan`). Either is tried again when the media folder wasn't
+there or went away, waiting longer each time (`tries.py`).
 
 Settings, in `settings`: how often to look (`scan_watch`: off, 5, 15 or 60 minutes) and the nightly scan
 (`scan_nightly`). Read in one statement by primary key `IN (...)`. The last look is in `scan_watch_status`.
@@ -29,16 +30,15 @@ from .. import background, welcome
 from ..db import engine, write_transaction
 from ..models import MediaFolder, Setting, utcnow
 from ..settings import set_setting
-from . import scanning
+from . import scanning, tries
 from .scan import FULL_SCAN_AT, walk_folders
 
-NAME = "library-watch"
+NAME = tries.WATCHER
 INTERVAL = "scan_watch"
 NIGHTLY = "scan_nightly"
 STATUS = "scan_watch_status"
-# When the watcher last started a full scan (UTC, ISO): one a night, even if it was stopped or failed.
-FULL_STARTED = "scan_full_started"
-KEYS = (INTERVAL, NIGHTLY, STATUS, FULL_SCAN_AT, FULL_STARTED)
+FULL_STARTED = tries.FULL_STARTED
+KEYS = (INTERVAL, NIGHTLY, STATUS, FULL_SCAN_AT, FULL_STARTED, tries.AGAIN)
 
 # Minutes between looks, as offered; the first is the default.
 INTERVALS = (15, 5, 60)
@@ -66,6 +66,8 @@ class Config:
     full_at: datetime | None = None
     # When the watcher last started a full scan (naive UTC).
     full_started: datetime | None = None
+    # When to try again a full scan that the media folder was missing for (naive UTC), or None.
+    again_at: datetime | None = None
     # The last look: {"at": ISO UTC, "changed": folders, "run": id or None, "note": text or None}.
     status: dict | None = None
 
@@ -81,6 +83,7 @@ def load(db):
     config.nightly = found.get(NIGHTLY, "true") == "true"
     config.full_at = _time(found.get(FULL_SCAN_AT))
     config.full_started = _time(found.get(FULL_STARTED))
+    config.again_at = tries.parse(found.get(tries.AGAIN))[1]
     try:
         status = json.loads(found.get(STATUS) or "null")
         config.status = status if isinstance(status, dict) else None
@@ -118,9 +121,10 @@ def _note(changed=0, run=None, note=None):
 
 def nightly_due(now, config):
     """Whether the nightly full scan is due: it's between 02:00 and 08:00 (server time, `now` aware), no full scan
-    has finished since today's 02:00, and the watcher hasn't started one since (one that was stopped stays so)."""
+    has finished since today's 02:00, and the watcher hasn't started one since (one that was stopped stays so), nor is it
+    waiting to try one again."""
     at = now.replace(hour=NIGHTLY_HOUR, minute=0, second=0, microsecond=0)
-    if not at <= now < at + NIGHTLY_WINDOW:
+    if not at <= now < at + NIGHTLY_WINDOW or _too_soon(now, config):
         return False
     since = at.astimezone(UTC).replace(tzinfo=None)
     return all(moment is None or moment < since for moment in (config.full_at, config.full_started))
@@ -128,9 +132,13 @@ def nightly_due(now, config):
 
 def first_due(now, config):
     """Whether to start the first full scan, which watching needs: none has finished, and the watcher hasn't
-    started one in the last day."""
+    started one in the last day, nor is it waiting to try one again."""
     started = config.full_started
-    return config.full_at is None and (started is None or started < _utc(now) - timedelta(days=1))
+    return config.full_at is None and not _too_soon(now, config) and (started is None or started < _utc(now) - timedelta(days=1))
+
+
+def _too_soon(now, config):
+    return config.again_at is not None and _utc(now) < config.again_at
 
 
 def _utc(now):
@@ -184,17 +192,28 @@ def poll(app):
 
 
 def full_scan(app, now):
-    """Start a full scan (shown as a scheduled scan). Returns what happened, and whether to try again soon."""
+    """Start a full scan (shown as a scheduled scan). Returns what happened, and how many seconds until it's tried again,
+    or None."""
     if scanning.active_run() is not None:
-        return "a scan is running", True
-    try:
-        run_id = scanning.start(app, None, trigger="nightly")
-    except scanning.ScanError as error:
-        _note(note=str(error))
-        return str(error), True
+        return "a scan is running", RETRY_S
+    # Before it starts, as the scan itself takes this back when the media folder goes away (`tries.again`).
     with write_transaction() as db:
         set_setting(db, FULL_STARTED, _utc(now).isoformat())
-    return f"full scan {run_id}", False
+    try:
+        run_id = scanning.start(app, None, trigger="nightly")
+    except scanning.NoFolder as error:
+        with write_transaction() as db:
+            wait = tries.again(db, _utc(now)).total_seconds()
+        _note(note=str(error))
+        return str(error), wait
+    except Exception as error:
+        with write_transaction() as db:
+            tries.not_started(db)
+        if not isinstance(error, scanning.ScanError):
+            raise
+        _note(note=str(error))
+        return str(error), RETRY_S
+    return f"full scan {run_id}", None
 
 
 def _set_up():
@@ -210,7 +229,7 @@ def turn(app, now=None):
     config = read()
     if config.interval is None and not config.nightly:
         return "off", OFF_WAIT_S
-    retry = False
+    retry = None
     if config.interval is not None and first_due(now, config):
         # Nothing to compare with until a full scan has recorded the folders.
         done, retry = full_scan(app, now)
@@ -220,7 +239,9 @@ def turn(app, now=None):
         done = poll(app)
     else:
         done = "waiting for a full scan"
-    waits = [RETRY_S] if retry else []
+    waits = [retry] if retry is not None else []
+    if _too_soon(now, config):
+        waits.append((config.again_at - _utc(now)).total_seconds())
     if config.interval is not None:
         waits.append(config.interval * 60)
     if config.nightly:

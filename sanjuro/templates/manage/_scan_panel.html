@@ -27,7 +27,7 @@
         {% if added %}{% set _ = parts.append('{:,} video{} added'.format(added, '' if added == 1 else 's')) %}{% endif %}
         {% if unplayable %}{% set _ = parts.append('{:,} file{} couldn’t be read'.format(unplayable, '' if unplayable == 1 else 's')) %}{% endif %}
         {% if missing %}{% set _ = parts.append('{:,} file{} now missing'.format(missing, ' is' if missing == 1 else 's are')) %}{% endif %}
-        <p>{{ (parts | join(', ') | capitalize) + '.' if parts else 'Nothing new, and nothing went missing.' }}</p>
+        {% if parts or not run.error %}<p>{{ (parts | join(', ') | capitalize) + '.' if parts else 'Nothing new, and nothing went missing.' }}</p>{% endif %}
       </div>
     {% endif %}
     <div>

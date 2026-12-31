@@ -22,7 +22,7 @@ from ..db import engine, write_transaction
 from ..models import MediaFile, ScanRun, Video
 from ..settings import get_setting
 from .probe import ToolMissing, probe_file, read_chapters, require_tool
-from .scan import FULL_SCAN_AT, scan
+from .scan import FULL_SCAN_AT, FolderGone, scan
 from . import art
 from . import subtitles as subtitle_files
 from .thumbs import make_for
@@ -30,6 +30,10 @@ from .thumbs import make_for
 
 class ScanError(Exception):
     pass
+
+
+class NoFolder(ScanError):
+    """The media folder isn't there."""
 
 
 class NotStarter(Exception):
@@ -166,7 +170,7 @@ def content_root(app):
     configured = Path(app.config["CONTENT_DIR"])
     root = configured.resolve()
     if not root.is_dir():
-        raise ScanError(
+        raise NoFolder(
             f"The media folder {configured} doesn't exist. Create it, or make it a symlink to your videos."
         )
     return root
@@ -244,6 +248,8 @@ def _work(app, run_id, root, folders=None):
             data_dir=app.config["DATA_DIR"], read_chapters=chapters, find_bars=bars, folders=folders,
             settle_s=SETTLE_S if trigger in runs.AUTOMATIC_SCANS else None,
         )
+    except FolderGone as error:
+        current_app.logger.warning("Scan %s: %s", run_id, error)
     except Exception:
         # scan() has already recorded the failure on the run.
         current_app.logger.exception("Scan %s failed", run_id)

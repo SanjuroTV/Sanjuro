@@ -5,7 +5,7 @@
 <p class="adm-sub" data-scan-watch-status aria-live="polite">
   {%- if not w.running %}This server runs no background jobs (<code>SANJURO_NIGHTLY</code> is off, as under <code>bin/dev</code>), so the folder isn’t watched. <code>flask library watch-once</code> looks once.
   {%- elif w.config.interval is none %}{% if w.config.nightly %}New files show up after the nightly scan, or when someone scans.{% else %}New files show up when someone scans.{% endif %}
-  {%- elif w.config.full_at is none %}Watching starts once a full scan has recorded the folders. The server starts one shortly.
+  {%- elif w.config.full_at is none %}Watching starts once a full scan has recorded the folders. {% if w.config.again_at %}The server tries again {{ w.config.again_at | local('when') }}.{% else %}The server starts one shortly.{% endif %}
   {%- elif w.looked_at %}Last looked {{ w.looked_at | local('when') }}:
     {%- if w.note %} {{ w.note }}
     {%- elif w.changed %} {{ '{:,}'.format(w.changed) }} changed folder{{ '' if w.changed == 1 else 's' }}.

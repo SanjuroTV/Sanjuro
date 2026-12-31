@@ -9,6 +9,9 @@ database that the next scan continues from.
 A scan also records the folders it walks (`media_folders`, with their times) and the folder each
 file is in. A full scan walks every folder; a folder scan (`folders=[...]`, from the watcher in `watch.py`) only
 the folders named, each without its subfolders, and marks files missing within them alone.
+
+When the media folder goes away during a scan (an unplugged drive, a network folder that dropped out), the scan stops
+(`FolderGone`) before it takes files for missing. The watcher's full scan is then tried again (`tries.py`).
 """
 
 import os
@@ -21,11 +24,11 @@ from flask import current_app, has_app_context
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .. import plugin_host, runs
+from .. import background, plugin_host, runs
 from ..db import engine, write_transaction
 from ..models import MediaFile, MediaFolder, ScanRun, Video, utcnow
 from ..settings import set_setting
-from . import meta, review
+from . import meta, review, tries
 from .probe import VIDEO_EXTENSIONS, fingerprint, folder_poster, probe_file
 from .subtitles import import_sidecars, is_sidecar, sidecars_of, text_tracks
 from .suggest import guess, suggest
@@ -38,6 +41,39 @@ FIRST_BATCH = 5
 MISSING_DAYS = 30
 # A setting: when the last full scan finished (UTC, ISO). The watcher waits for one, and runs one nightly.
 FULL_SCAN_AT = "scan_full_at"
+
+
+class FolderGone(Exception):
+    """The media folder went away during a scan."""
+
+    def __init__(self):
+        super().__init__(
+            "The videos’ folder went away during the scan, so the scan stopped. Videos it hadn’t checked yet were left as they were."
+        )
+
+
+class _Root:
+    """The media folder as it was when the scan started, by its device and number: when a drive goes away, an empty folder can be
+    left at the same path."""
+
+    def __init__(self, path):
+        self.path = path
+        self.was = self._look()
+        self.check()
+
+    def _look(self):
+        try:
+            stat = self.path.stat()
+            with os.scandir(self.path) as entries:
+                next(entries, None)
+        except OSError:
+            return None
+        return stat.st_dev, stat.st_ino
+
+    def check(self):
+        """Raise FolderGone unless it's still there, can be read, and is the same one."""
+        if self.was is None or self._look() != self.was:
+            raise FolderGone
 
 
 @dataclass
@@ -124,13 +160,14 @@ def _list(root, rel):
     return _Dir(rel, stat.st_mtime, stat.st_ctime, subdirs), files
 
 
-def _tree(root):
+def _tree(root, check=lambda: None):
     """Every folder under `root`, top-down in a stable order, each followed by its files: `("dir", _Dir)` and
-    `("file", (path, absolute, subtitles, folder))`."""
+    `("file", (path, absolute, subtitles, folder))`. `check` is called when a folder can't be opened, before it's skipped."""
     pending = [""]
     while pending:
         listed = _list(root, pending.pop())
         if listed is None:
+            check()
             continue
         found, files = listed
         yield "dir", found
@@ -139,12 +176,13 @@ def _tree(root):
         pending.extend(f"{found.path}/{name}" if found.path else name for name in reversed(found.subdirs))
 
 
-def _some(root, folders):
+def _some(root, folders, check=lambda: None):
     """The named folders alone (not their subfolders), as `_tree` gives them. Folders gone since are skipped:
     their parent's scan finds them gone."""
     for rel in sorted(set(folders)):
         listed = _list(root, rel)
         if listed is None:
+            check()
             continue
         found, files = listed
         yield "dir", found
@@ -221,7 +259,8 @@ class _Run:
         db.execute(update(ScanRun).where(ScanRun.id == self.id).values(**values))
         self.last_beat = time.monotonic()
 
-    def finish(self, result, state, error=None, full=False):
+    def finish(self, result, state, error=None, full=False, gone=False):
+        """`gone`: it ended because the media folder went away."""
         with write_transaction() as db:
             run = db.get(ScanRun, self.id)
             if not runs.end(run, state, error):
@@ -233,6 +272,10 @@ class _Run:
             run.errors = "\n".join(result.errors)
             if full and state == "finished":
                 set_setting(db, FULL_SCAN_AT, run.finished_at.isoformat())
+                tries.done(db)
+            if gone and run.trigger == "nightly":
+                tries.again(db, run.finished_at)
+                background.wake(tries.WATCHER)  # it may be asleep until the next night
 
 
 def scan(
@@ -261,6 +304,7 @@ def scan(
     file not found there is marked missing, and so are the files of a subfolder that's gone. Without it, every
     folder is walked and files not seen anywhere are marked missing at the end; then those missing for
     `MISSING_DAYS` are deleted (`remove_expired`).
+    When `content_dir` goes away meanwhile, it raises FolderGone: what was written stays, and nothing more is marked missing.
     `settle_s` leaves a new or changed file whose time is less than that many seconds ago for a later scan (it may
     still be being copied); its folder is then recorded without a time, so the watcher looks at it again.
     """
@@ -273,8 +317,11 @@ def scan(
             row = read.get(ScanRun, run_id)
             started = row.started_at
         root = Path(content_dir).resolve()
-        walked = _Folders(started, folder_scan=folders is not None, settle_s=settle_s, batch_size=batch_size)
-        items = _tree(root) if folders is None else _some(root, folders)
+        check = _Root(root).check
+        walked = _Folders(
+            started, folder_scan=folders is not None, settle_s=settle_s, batch_size=batch_size, check=check
+        )
+        items = _tree(root, check) if folders is None else _some(root, folders, check)
         stopped = False
         for found_folders, batch in _batches(items, batch_size):
             stopped = _scan_batch(
@@ -288,8 +335,12 @@ def scan(
         if not stopped:
             walked.finish(walked.done_at_end(), result, run, now)
             if folders is None:
+                check()
                 _mark_missing(started, batch_size, result, run)
                 stopped = remove_expired(batch_size, result, run)
+    except FolderGone as error:
+        run.finish(result, "failed", error=str(error), gone=True)
+        raise
     except BaseException as error:
         run.finish(result, "failed", error=f"{type(error).__name__}: {error}")
         raise
@@ -301,11 +352,13 @@ class _Folders:
     """The folders a scan walks: their `media_folders` rows, when each is finished, and which hold a file still
     being copied. A folder is finished when the walk has moved on to the next one (its files come together)."""
 
-    def __init__(self, started, *, folder_scan, settle_s, batch_size):
+    def __init__(self, started, *, folder_scan, settle_s, batch_size, check):
         self.started = started
         self.folder_scan = folder_scan
         self.settle_s = settle_s
         self.batch_size = batch_size
+        # Raises FolderGone when the media folder isn't there any more.
+        self.check = check
         # path -> id, for the folders walked so far and their parents.
         self.ids = {}
         # The last folder walked: its files may go on into the next batch.
@@ -359,6 +412,7 @@ class _Folders:
         folders that weren't seen, and those of the gone subfolders; then record each folder's times."""
         if not done:
             return
+        self.check()
         ids = [self.ids[d.path] for d in done]
         with Session(engine()) as read:
             # Their stored subfolders: `parent_id IN (...)` on ix_media_folders_parent.
@@ -487,6 +541,8 @@ def _scan_batch(
         try:
             found.fingerprint = fingerprint(absolute, stat.st_size)
             found.probe, found.reason = probe(absolute)
+            if found.reason is not None:
+                open(absolute, "rb").close()  # one that went away meanwhile isn't unplayable, and would stay so
         except OSError as error:
             result.errors.append(f"{path}: {error}")
             if existing is not None:
