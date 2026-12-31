@@ -1,6 +1,6 @@
 # When the videos' folder goes away during a scan
 
-A drive can be unplugged, or a network folder drop out, while a scan is reading it. The scan should stop and mark nothing missing.
+A drive can be unplugged, or a network folder drop out, while a scan is reading it. The scan should stop, and mark nothing missing because of it.
 
 Status: **proposed**. Nothing is built.
 
@@ -35,8 +35,12 @@ enough, because an empty folder can be left where the drive was.
 still the same one, so the drive's videos are marked missing, as today. The next full scan after it's back finds them again, and there
 are 30 days for that.
 
-**A scan that stops this way has failed,** and says why: "The videos' folder went away during the scan. Nothing was marked missing." What it
-found until then is kept, and the next scan goes on from there.
+**A scan that stops this way has failed,** and says why: "The videos' folder went away during the scan, so the scan stopped. Videos it
+hadn't checked yet were left as they were." What it found until then is kept, and the next scan goes on from there.
+
+- **A full scan** marks files missing only at its end, so one that stops has marked none.
+- **A scan of only the changed folders** marks them as it finishes each folder. Those it finished while the videos' folder was still the same
+  one keep their marks, which are right: the folder was there, and the files weren't. It marks nothing after that.
 
 **The nightly scan is tried again the same night,** after 5 minutes, then 10, 20 and 40, then every hour, until 08:00. It's for two cases:
 
@@ -66,7 +70,9 @@ and indexes. The watcher's note and the tries are two rows of the settings, each
 - [ ] Tests that take the folder away halfway through a full scan and a scan of changed folders: removed, replaced by an empty one, and
       unreadable. Each fails today.
 - [ ] A scan remembers its folder, and looks again as above.
-- [ ] The watcher tries again, waiting longer each time, when its full scan stopped this way, and only then: tests for a folder that comes back the same night, one that
-      doesn't, a scan that someone stopped, and a new server's first scan.
+- [ ] A scan of changed folders keeps the marks of the folders it had finished, and makes no more: a test that takes the folder away between two.
+- [ ] The watcher tries again, waiting longer each time, when its full scan stopped this way or couldn't start because the folder wasn't
+      there, and in no other case. Tests: the waits in both cases, a folder that comes back the same night, one that doesn't, a scan that
+      someone stopped, and the first full scan.
 - [ ] The words on the scan's page, on phones, tablets and desktops.
 - [ ] Try it with a real drive, unplugged during a scan.
