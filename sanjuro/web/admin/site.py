@@ -70,6 +70,8 @@ def server_overview(db):
         "latest": latest,
         "notices": videos_folder.notices(there, latest[2] if latest else None, _oldest_account(db)),
         "there": there,
+        # Where the settings of the server's environment are kept: in Docker beside the compose file, else where the service reads them.
+        "settings_file": "/etc/default/sanjuro" if updating.launcher_package() else ".env",
         "server": {
             "media": chosen["at"] if chosen else config["CONTENT_DIR"],
             "data": config["DATA_DIR"],

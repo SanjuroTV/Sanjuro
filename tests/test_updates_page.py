@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from sanjuro import activity, outside, update_checks, updating
+from sanjuro import activity, helper, outside, update_checks, updating
 from sanjuro.db import get_db, write_transaction
 from sanjuro.models import BackupRun, utcnow
 from sanjuro.plugin_host import lifecycle, packages
@@ -34,7 +34,7 @@ def site(make_app, monkeypatch):
     app.asked = []
     for name, value in {"SANJURO_INSTALLED": "0.2.0", "SANJURO_LAUNCHER": "1"}.items():
         monkeypatch.setenv(name, value)
-    for name in ("SANJURO_IMAGE", "SANJURO_IMAGE_BUILT"):
+    for name in ("SANJURO_IMAGE", "SANJURO_IMAGE_BUILT", "SANJURO_LAUNCHER_PACKAGE"):
         monkeypatch.delenv(name, raising=False)
     app.newest = RELEASE
     monkeypatch.setattr(updating, "TAKES", 0)
@@ -253,6 +253,35 @@ def test_the_docker_image(site, monkeypatch):
     assert "The Docker image is 7 months old." in page(site)
     monkeypatch.setenv("SANJURO_IMAGE_BUILT", "someday")
     assert "<dd>1.1</dd>" in page(site)
+
+
+def test_a_server_without_docker(site, monkeypatch):
+    assert "<dt>Launcher</dt>" not in page(site) and "<code>.env</code>" in page(site, "/library")
+    monkeypatch.setenv("SANJURO_LAUNCHER_PACKAGE", "1.2")
+    text = page(site)
+    assert "<dt>Launcher</dt><dd>1.2</dd>" in text and "Docker" not in text
+    text = page(site, "/library")
+    assert "<code>/etc/default/sanjuro</code>" in text and "<code>.env</code>" not in text
+
+    site.newest = {**RELEASE, "launcher": 2}
+    text = check(site)
+    assert "needs a newer launcher" in text and "Connect to the server over SSH" in text and "sudo apt full-upgrade" in text and "Docker" not in text
+    assert "then restart it" in text  # the old launcher runs until then
+    site.config["HELPER"] = "/nowhere"
+    monkeypatch.setattr(helper, "glance", lambda: {"computer": "Raspberry Pi"})
+    assert "Connect to the Raspberry Pi over SSH" in page(site)
+    for said in (None, {}):  # it doesn't answer, or it's an older one
+        monkeypatch.setattr(helper, "glance", lambda said=said: said)
+        assert "Connect to the server over SSH" in page(site)
+    # `apt` doesn't bring another Python.
+    site.newest = {**RELEASE, "launcher": 2, "python": ["3.99"]}
+    text = check(site)
+    assert "needs a newer system" in text and "Make a backup" in text and "sudo apt" not in text and "disabled" in text
+
+    assert updating.why("launcher") == "This version needs a newer launcher. Nothing was changed."
+    assert "Docker" not in updating.why("release")
+    monkeypatch.delenv("SANJURO_LAUNCHER_PACKAGE")
+    assert "Docker" in updating.why("launcher") and "Docker" in updating.why("release")
 
 
 def test_a_build_of_ones_own(site, monkeypatch):

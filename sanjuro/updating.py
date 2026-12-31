@@ -57,6 +57,11 @@ NOTHING_CHANGED = {
     "busy": "A backup or a restore is running, or a plugin is being installed. Try again when that’s done.",
     "interrupted": "It was interrupted: the server was stopped.",
 }
+# The same on a server without Docker, whose launcher came as a Debian package (`launcher_package`).
+WITHOUT_DOCKER = {
+    "launcher": "This version needs a newer launcher.",
+    "release": "This version needs a newer system than this server has.",
+}
 WENT_BACK = {
     "copy": "The database couldn’t be copied.",
     "migrate": "The new version couldn’t update the database.",
@@ -201,11 +206,21 @@ def announced():
 
 
 def fits(said):
-    """Whether this server's launcher and its Python can run a release. Both come with the Docker image."""
+    """Whether this server's launcher and its Python can run a release. Both come with the Docker image, or with the system."""
+    return launcher_fits(said) and python_fits(said)
+
+
+def launcher_fits(said):
     try:
-        launcher = int(os.environ.get("SANJURO_LAUNCHER") or 0)
-        return said["launcher"] <= launcher and f"{sys.version_info.major}.{sys.version_info.minor}" in said["python"]
+        return said["launcher"] <= int(os.environ.get("SANJURO_LAUNCHER") or 0)
     except (KeyError, TypeError, ValueError):
+        return False
+
+
+def python_fits(said):
+    try:
+        return f"{sys.version_info.major}.{sys.version_info.minor}" in said["python"]
+    except (KeyError, TypeError):
         return False
 
 
@@ -246,6 +261,11 @@ def image():
         return version, datetime.date.fromisoformat(os.environ.get("SANJURO_IMAGE_BUILT", ""))
     except ValueError:
         return version, None
+
+
+def launcher_package():
+    """The version of the Debian package that the launcher came in, which it says itself, or None in Docker. With one, pages speak of `apt`."""
+    return os.environ.get("SANJURO_LAUNCHER_PACKAGE") or None
 
 
 # --- The launcher ------------------------------------------------------------------------------------------------
@@ -319,7 +339,8 @@ def why(kind):
     """Why an update failed, in words, and what that left."""
     if kind in WENT_BACK:
         return f"{WENT_BACK[kind]} Sanjuro went back to the version it had, with everything as it was."
-    return f"{NOTHING_CHANGED.get(kind, 'The server’s log says why.')} Nothing was changed."
+    known = {**NOTHING_CHANGED, **(WITHOUT_DOCKER if launcher_package() else {})}
+    return f"{known.get(kind, 'The server’s log says why.')} Nothing was changed."
 
 
 def _read(name):
