@@ -104,7 +104,7 @@ sudo apt full-upgrade</pre>
           <div class="up-blocked" id="up-blocked">
             {% call warning() %}
               {%- if blocked.kind == 'image' %}<b>This version needs a newer Docker image.</b> On the computer that runs Sanjuro, in the folder with its compose file:{{ pull() }}<p>That doesn’t change Sanjuro’s version. Come back here afterwards.</p>
-              {%- elif blocked.kind == 'launcher' %}<b>This version needs a newer launcher.</b> It’s the part that installs Sanjuro. Connect to the {{ blocked.computer }} over SSH, and run:{{ upgrade() }}<p>That also updates the rest of the system, but not Sanjuro. Come back here afterwards.</p>
+              {%- elif blocked.kind == 'launcher' %}<b>This version needs a newer launcher.</b> It’s the part that installs Sanjuro. Connect to the {{ blocked.computer }} over SSH, run these, and then restart it.{{ upgrade() }}<p>That also updates the rest of the system, but not Sanjuro. Come back here after the restart.</p>
               {%- elif blocked.kind == 'system' %}<b>This version needs a newer system than this server has.</b> <a href="{{ url_for('admin.backup_page') }}">Make a backup</a>, set the server up again with a newer system, and restore the backup there.
               {%- elif blocked.kind == 'room' %}<b>There isn’t enough room.</b> The update needs {{ blocked.needs | filesizeformat }} on the disk where Sanjuro keeps its data, and {{ blocked.free | filesizeformat }} are free.
               {%- else %}<b>{{ blocked.what }}</b> You can update when it’s done.{% endif -%}

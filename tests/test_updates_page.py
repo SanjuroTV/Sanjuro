@@ -266,6 +266,7 @@ def test_a_server_without_docker(site, monkeypatch):
     site.newest = {**RELEASE, "launcher": 2}
     text = check(site)
     assert "needs a newer launcher" in text and "Connect to the server over SSH" in text and "sudo apt full-upgrade" in text and "Docker" not in text
+    assert "then restart it" in text  # the old launcher runs until then
     site.config["HELPER"] = "/nowhere"
     monkeypatch.setattr(helper, "glance", lambda: {"computer": "Raspberry Pi"})
     assert "Connect to the Raspberry Pi over SSH" in page(site)
