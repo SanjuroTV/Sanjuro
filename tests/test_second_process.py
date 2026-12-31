@@ -250,6 +250,7 @@ def test_each_process_ends_only_the_runs_its_last_one_left(web):
 def test_scans_edits_and_backups_run_in_the_other_process(web, other):
     content = Path(web.config["DATA_DIR"]) / "media"
     content.mkdir()
+    (content / "notes.txt").write_text("not a video")  # an empty folder isn't scanned when there are videos
     web.config.update(CONTENT_DIR=str(content), LIBRARY_PROBE=lambda path: {})
     with web.app_context():
         with write_transaction() as db:

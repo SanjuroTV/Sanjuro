@@ -2,9 +2,9 @@
 
 A drive can be unplugged, or a network folder drop out, while a scan is reading it. The scan should stop, and mark nothing missing because of it.
 
-Status: **proposed**. Nothing is built.
+Status: **built**. What's left is to try it with a real USB drive on the Raspberry Pi.
 
-## Today
+## Before
 
 - A scan doesn't start when the videos' folder isn't there (`scanning.content_root`).
 - Once it has started, a folder that can't be opened is skipped without a word (`scan._list`). At the end of a full scan, every video that
@@ -31,6 +31,11 @@ enough, because an empty folder can be left where the drive was.
 | The videos' folder is gone, can't be read, or is another one | The scan stops |
 | The videos' folder is the same one, and a folder inside it can't be read | As today, the same as one that's gone. There are 30 days to put it right before anything is deleted |
 
+**An empty videos' folder counts as not there, when the library has videos.** Remembering the folder only protects the scan that's running: the next
+one would start on the empty folder that was left, and mark everything missing. So no scan starts on one, whether the watcher, the nightly
+scan or a person starts it, and the watcher's look for changes doesn't either. Hidden files don't count. The page says to connect the drive, or,
+for someone who did empty the folder, to add a video and scan again. A new library may start with an empty folder, as before.
+
 **A drive connected inside the videos' folder isn't covered,** such as one at `media/usb`. When only that drive goes away, the videos' folder is
 still the same one, so the drive's videos are marked missing, as today. The next full scan after it's back finds them again, and there
 are 30 days for that.
@@ -44,8 +49,8 @@ hadn't checked yet were left as they were." What it found until then is kept, an
 
 **The nightly scan is tried again the same night,** after 5 minutes, then 10, 20 and 40, then every hour, until 08:00. It's for two cases:
 
-- **It couldn't start, because the folder wasn't there.** Today that's already tried again, every 5 minutes. Only the longer waits are new.
-- **It stopped, because the folder went away.** Today that isn't tried again: the watcher notes when it starts a full scan
+- **It couldn't start, because the folder wasn't there.** That was already tried again, every 5 minutes. Only the longer waits were new.
+- **It stopped, because the folder went away.** That wasn't tried again: the watcher notes when it starts a full scan
   (`scan_full_started`), and `nightly_due` allows no other that night. So the transaction that ends such a scan takes that note back.
 
 A scan that someone stopped, or that failed for another reason, isn't tried again, as today.
@@ -63,16 +68,22 @@ What it costs: one look at the videos' folder for each batch of folders, and not
 ## Table scans and approvals
 
 None. Whether the folder is still there is asked of the disk, not the database, and files are marked missing and deleted with today's queries
-and indexes. The watcher's note and the tries are two rows of the settings, each read and written by its key.
+and indexes. When the folder is empty, whether the library has files takes a seek for each status, on `ix_media_files_status_path`.
+The watcher's note and the tries are two rows of the settings, each read and written by its key.
 
 ## Tasks
 
-- [ ] Tests that take the folder away halfway through a full scan and a scan of changed folders: removed, replaced by an empty one, and
+- [x] Tests that take the folder away halfway through a full scan and a scan of changed folders: removed, replaced by an empty one, and
       unreadable. Each fails today.
-- [ ] A scan remembers its folder, and looks again as above.
-- [ ] A scan of changed folders keeps the marks of the folders it had finished, and makes no more: a test that takes the folder away between two.
-- [ ] The watcher tries again, waiting longer each time, when its full scan stopped this way or couldn't start because the folder wasn't
+- [x] No scan or look starts on an empty folder when the library has videos.
+- [x] A scan remembers its folder, and looks again as above.
+- [x] A scan of changed folders keeps the marks of the folders it had finished, and makes no more: a test that takes the folder away between two.
+- [x] The watcher tries again, waiting longer each time, when its full scan stopped this way or couldn't start because the folder wasn't
       there, and in no other case. Tests: the waits in both cases, a folder that comes back the same night, one that doesn't, a scan that
       someone stopped, and the first full scan.
-- [ ] The words on the scan's page, on phones, tablets and desktops.
-- [ ] Try it with a real drive, unplugged during a scan.
+- [x] The words on the scan's page, on phones, tablets and desktops.
+- [x] A file that's being read when the folder goes away isn't recorded as unplayable. It would have stayed so once the folder was back, as
+      the file itself hasn't changed. Found by trying it with a real disk.
+- [x] Try it with a real disk, a mounted disk image that's taken away during a scan: the scan stops, nothing is marked missing, and the
+      next scan finds everything.
+- [ ] Try it with a USB drive on the Raspberry Pi.
