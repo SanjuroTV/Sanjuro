@@ -547,3 +547,11 @@ def test_a_page_reads_profiles_a_fixed_number_of_times(site):
         add_profile(site.bob, name)
     after = {url: statements(site.bob, url) for url in ("/", "/profiles", "/account")}
     assert after == before
+
+
+def test_a_tiles_letter_stays_in_the_middle(site):
+    # Chromium gives the space after the hidden pencil a row of its own. Centering the rows together, not only what's
+    # in them, keeps the letter in the middle.
+    css = (Path(site.static_folder) / "css" / "app.css").read_text()
+    tile = re.search(r"^\.pf-av \{(.*)\}$", css, re.MULTILINE).group(1)
+    assert "place-content: center;" in tile and "place-items: center;" in tile

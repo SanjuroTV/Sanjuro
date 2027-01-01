@@ -8,7 +8,7 @@
   {% set percent = {'download': 15, 'install': 50, 'load': 80}[step] %}
   <div>
     <h1>Installing {{ items[0].label if one else items | length ~ ' plugins' }}…</h1>
-    <p>Usually a few seconds. Then Sanjuro starts looking for your videos.</p>
+    <p>This can take a minute. Then Sanjuro starts looking for your videos.</p>
   </div>
   <div class="welcome-bar" role="progressbar" aria-label="Installing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}"><i style="width: {{ percent }}%"></i></div>
   <ol class="welcome-steps">

@@ -4609,7 +4609,8 @@ body.selecting li[data-select] .card-menu, body.selecting li[data-select] [data-
 .pf-grid > li { position: relative; flex: none; margin: 0 16px; }
 .pf-grid form { margin: 0; }
 .pf-tile, .library button.pf-tile { display: grid; justify-items: center; gap: 12px; width: 132px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--e-muted, var(--muted)); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
-.pf-av { position: relative; display: grid; width: 132px; height: 132px; overflow: hidden; place-items: center; border-radius: 24px; background: var(--av, var(--e-soft, var(--soft))); color: #fff; font-size: 3.4rem; font-weight: 800; transition: transform .18s ease, box-shadow .18s ease; }
+/* place-content: Chromium gives the space after the hidden pencil a row of its own, which pushed the letter up. */
+.pf-av { position: relative; display: grid; width: 132px; height: 132px; overflow: hidden; place-content: center; place-items: center; border-radius: 24px; background: var(--av, var(--e-soft, var(--soft))); color: #fff; font-size: 3.4rem; font-weight: 800; transition: transform .18s ease, box-shadow .18s ease; }
 .pf-av.small { flex: none; width: 64px; height: 64px; border-radius: 14px; font-size: 1.6rem; }
 .pf-av.tiny { flex: none; width: 36px; height: 36px; border-radius: 6px; }
 .pf-name { max-width: 100%; overflow: hidden; font-size: 1.02rem; text-overflow: ellipsis; white-space: nowrap; transition: color .18s ease; }

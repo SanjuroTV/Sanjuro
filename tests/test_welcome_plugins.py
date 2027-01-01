@@ -109,7 +109,7 @@ def test_installing_one_then_looking_for_videos(server, web, loaded):  # noqa: F
         assert state.recorded("parcel").version == "1.0.0" and get_db().get(PluginRun, 1).state == "finished"
     # Installed, and not loaded by every process yet: a scan would hold that up.
     page = text(client.get("/welcome/plugins"))
-    assert "Installing Parcel…" in page and 'http-equiv="refresh"' in page and "Parcel downloaded" in page and "Parcel installed" in page and "Loading Parcel…" in page
+    assert "Installing Parcel…" in page and 'http-equiv="refresh"' in page and "Parcel downloaded" in page and "Parcel installed" in page and "Activating Parcel…" in page
     assert goes(client.get("/welcome/ready")) == "/welcome/plugins" and goes(client.get("/welcome/next")) == "/welcome/plugins"
     with app.app_context():
         assert watch.turn(app)[1] == watch.SETUP_WAIT_S
