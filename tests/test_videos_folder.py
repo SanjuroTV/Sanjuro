@@ -328,12 +328,15 @@ def test_overview_and_the_video_say_that_the_drive_is_away(helped):
 def test_open_pages_hear_when_the_drive_is_back(helped):
     app, there = helped(MOVIES, UNREADABLE)
     client = set_up(app)
+    session = client.post("/api/v1/session", json={"identifier": "maya@example.com", "password": PASSWORD}).json["token"]
+    api = lambda: app.test_client().get(f"/api/v1/videos/{film}/away", headers={"Authorization": f"Bearer {session}"}).json  # noqa: E731
     film = re.search(r'/watch/([^"?]+)', text(client.get("/movies"))).group(1)
     page = text(client.get(f"/watch/{film}"))
     assert f'data-away-url="/watch/{film}/away"' in page and "data-vp-away hidden" in page and "js/away.js" not in page
     before = len(there.asked)
     assert client.get(f"/watch/{film}/away").status_code == 204 and len(there.asked) == before
     there.unplug()
+    assert api() == {"away": "drive"}
     answer = client.get(f"/watch/{film}/away")
     assert answer.status_code == 200 and "The drive with this video isn’t connected" in text(answer) and "<html" not in text(answer)
     page = text(client.get(f"/watch/{film}"))
@@ -341,13 +344,14 @@ def test_open_pages_hear_when_the_drive_is_back(helped):
     assert 'data-away="/library/videos-folder/away"' in text(client.get("/library"))
     assert client.get("/library/videos-folder/away").status_code == 200
     there.plug()
+    assert api() == {"away": None}
     assert client.get(f"/watch/{film}/away").status_code == 204 and client.get("/library/videos-folder/away").status_code == 204
     there.unplug()
     there.fails["places"] = "away"  # not knowing isn't the same as back
     assert client.get("/library/videos-folder/away").status_code == 200
     assert "isn’t there right now" in text(client.get(f"/watch/{film}/away"))
     stranger = app.test_client()
-    for path in (f"/watch/{film}/away", "/library/videos-folder/away"):
+    for path in (f"/watch/{film}/away", f"/api/v1/videos/{film}/away", "/library/videos-folder/away"):
         assert stranger.get(path).status_code in (302, 401, 403), path
 
 

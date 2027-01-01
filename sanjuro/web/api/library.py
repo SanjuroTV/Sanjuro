@@ -310,6 +310,13 @@ def video(video_id):
     return jsonify(watch_data.watch(db, visible_video_or_404(db, video_id), request.args.get("in")))
 
 
+@api_bp.get("/videos/<video:video_id>/away")
+@viewer_required
+def video_away(video_id):
+    """`{"away"}`: why a video that's open can't go on, or None while its file is there. To ask again and again while it's away."""
+    return {"away": watch_data.away(visible_video_or_404(get_db(), video_id))}
+
+
 @api_bp.get("/videos/<video:video_id>/up-next")
 @viewer_required
 def video_up_next(video_id):

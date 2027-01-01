@@ -162,6 +162,7 @@ entries.
 | `GET /collections?sort=&after=` | `{"mine": {"cards", "next"} or null, "public"}`: yours (`sort`: `recent` or `title`), then others' public ones. With `after`, the next page of yours. |
 | `GET /collections/<id>?after=` | `{"collection": {"id", "title", "description", "smart", "library", "my_list", "visibility", "image": {"wide"}, "remove_from"}, "next", ...}`, then a smart collection's `cards`, `count`, `unit` and `summary` (its rules in words), or a hand-ordered one's `entries`. Without `after`, `resume` is a visible set's video to resume or play next, as on a series (`{"card", "position_s", "play"}`, `play`: start the next one from the beginning), or `null` (not a set, not started, or nothing after the video finished last is left to see: the next is the first they haven't seen this time round, as Continue watching offers). |
 | `GET /videos/<id>?in=` | The watch page: `{"video", "facts", "context", "up_next", "up_next_more", "previous", "start", "autoplay_next", "preferences", "segments", "previews", "subtitles", "start_subtitle", "default_subtitle", "chapters", "remove_from", "shelves", "plugins", "unavailable"}`. See below. |
+| `GET /videos/<id>/away` | `{"away"}`: why a video that stopped can't go on, or `null` while its file is there. `drive`, `elsewhere`, `card` and `other` as `unavailable` (below), and `file` when the file isn't there and the server doesn't know why, which any server can say. Ask when a video stops by itself, then every few seconds until it's `null`, and go on from the same place. |
 | `GET /videos/<id>/up-next?in=&after=` | `{"cards", "next"}`: Up next's next 25 cards, from `up_next_more` and then each page's `next`, in the same `in`. A `404` when the cursor doesn't fit or the video it continues from has left the context. |
 
 `GET /videos/<id>?in=series:<id>` (or `collection:<id>`, a card's `context`) is a video as it's watched there.
@@ -219,7 +220,8 @@ Without `in`, an episode is watched in its series and a video in a set in that s
 - `unavailable`: why it can't play for now, or `null`: the videos' folder is on a `drive` that isn't connected, or
   `elsewhere`, on another computer that can't be reached. For any other kind (`card`, `other`), say that the folder with this video
   isn't there. It plays again once that's back, so ask again when the viewer tries again. Only servers that mount drives
-  themselves say so; on others it's always `null`, and `/media/<id>` is a `404` when the file is gone.
+  themselves say so; on others it's always `null`, and `/media/<id>` is a `404` when the file is gone. `GET /videos/<id>/away`
+  tells on every server.
 
 The video itself is `/media/<id>`, with Range requests. A range with an end is sent whole; an open one (`bytes=N-`) gets at most 2 MB, and the player asks for the next. A file a plugin corrects is sent with its corrected header in place of its own, so its length can differ from the file's on disk; its ETag changes with the correction.
 

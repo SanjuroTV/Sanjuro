@@ -117,10 +117,12 @@
   // Dragging the bar pauses a playing video until it's let go (`holdPlayback`). The player keeps its playing look
   // meanwhile, and watch.js doesn't save that pause as a place watched to (`data-scrubbing`).
   let heldPlaying = false;
+  // Where it was, while the page says that the video's file is away: `{ at, play, rate }`. `play`: whether it goes on by itself once that's back.
+  let waiting = null;
   function togglePlay() {
     if (waiting) {
-      // The drive is away: whether it plays once that's back.
       waiting.play = !waiting.play;
+      syncPlay();
       return;
     }
     if (heldPlaying) {
@@ -133,7 +135,7 @@
     else video.pause();
   }
   function syncPlay() {
-    const playing = heldPlaying || (!video.paused && !video.ended);
+    const playing = waiting ? waiting.play : heldPlaying || (!video.paused && !video.ended);
     root.classList.toggle("playing", playing);
     const label = playing ? "Pause (Space)" : "Play (Space)";
     playButton.setAttribute("aria-label", label);
@@ -1069,7 +1071,6 @@
   const LOOK_MS = 4000;
   const SILENT_MS = 10000;
   const awayNote = $("[data-vp-away]");
-  let waiting = null; // where it was, while the page says that the file is away: `{ at, play, rate }`
   let placeSeen = -1;
   let movedAt = Date.now();
   let heardAt = 0;
@@ -1098,8 +1099,10 @@
       movedAt = Date.now();
     } else if (Date.now() - movedAt >= STILL_MS) look();
   }, WATCH_MS);
+  // In a background tab, only a video that goes on by itself is asked about: someone may be listening to it.
+  document.addEventListener("visibilitychange", () => waiting && look());
   async function look() {
-    if (Date.now() - lookedAt < LOOK_MS) return;
+    if (Date.now() - lookedAt < LOOK_MS || (document.hidden && waiting && !waiting.play)) return;
     lookedAt = Date.now();
     let status = 0;
     let note = "";
@@ -1138,6 +1141,7 @@
     video.pause(); // watch.js saves the place
     video.removeAttribute("src");
     video.load();
+    syncPlay();
   }
   function goOn() {
     const { at, play, rate } = waiting;
