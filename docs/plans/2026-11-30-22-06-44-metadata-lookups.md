@@ -32,8 +32,8 @@ canvas "Sanjuro metadata lookups".
 5. **Dropped:** values that aren't genres (Season 6, Flashback, Film based on a novel, Magic realist, Prison):
    mapped to "leave out".
 6. **Lookups fill cast** (OMDb's four names, TVmaze's first eight) **and series posters**.
-7. **Background lookups are off until an admin turns them on**, like captions. Turning them on queues the
-   library's videos that have no match yet, once.
+7. **Background lookups are on from the start**, and an admin can turn them off (changed 2026-12-31; they were
+   off until an admin turned them on). The library's videos that have no match yet are queued once.
 8. **Only series, movies and episodes are looked up.** Other videos (`kind = 'video'`: home videos, clips,
    anything else) are looked up only when **Look up other videos** is switched on in Administration → Metadata.
    It's off by default; while it's off they're never queued, and their Look up is unavailable too
