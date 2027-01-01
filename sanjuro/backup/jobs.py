@@ -96,12 +96,13 @@ def _words(kind, name):
 
 
 def _worded(run):
-    """A run's steps with their texts (`label`). The one a run stopped at is worded as still to come."""
+    """A run's steps with their texts (`label`). The one a run stopped at is still to come."""
     found = []
     for step in run.steps or []:
+        state = "todo" if step["state"] == "now" and run.active is None else step["state"]
         words = _words(run.kind, step["name"])
-        at = {"done": 2, "now": 1 if run.active is not None else 0}.get(step["state"], 0)
-        found.append({**step, "label": words[at] if words else step.get("label", step["name"])})
+        label = words[("todo", "now", "done").index(state)] if words else step.get("label", step["name"])
+        found.append({**step, "state": state, "label": label})
     return found
 
 
@@ -188,7 +189,7 @@ def _no_accounts(db):
 def _claim(kind, user_id, names, file=None, check=None):
     """Claim a run, showing its steps (`names`) from the start, the first as under way. `check(db)` can refuse it, in
     the same transaction."""
-    steps = _steps(names)
+    steps = _steps(kind, names)
 
     def values(db):
         if check is not None:
@@ -201,16 +202,17 @@ def _claim(kind, user_id, names, file=None, check=None):
         raise JobError(str(error)) from None
 
 
-def _steps(names):
-    return [{"name": name, "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
+def _steps(kind, names):
+    """Steps as they're stored. Pages word them by their state (`_worded`); the `label` is for 0.2.4 and older, which show it as it is."""
+    return [{"name": name, "label": _words(kind, name)[0], "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
 
 
 class _Progress:
     """Writes a run's steps and heartbeat, at most once a second unless a step changes."""
 
-    def __init__(self, run_id, names):
+    def __init__(self, run_id, kind, names):
         self.run_id = run_id
-        self.steps = _steps(names)
+        self.steps = _steps(kind, names)
         self.last = 0.0
         # This server's database, also while a restore works in its staging library's app.
         self.engine = engine().execution_options(sqlite_immediate=True)
@@ -268,7 +270,7 @@ def _export(app, run_id, source=None, password=None):
     folder = backups_dir(app)
     file_name = f"sanjuro-backup-{utcnow():%Y-%m-%d-%H%M%S}.zip"
     try:
-        progress = _Progress(run_id, _export_steps())
+        progress = _Progress(run_id, "export", _export_steps())
         write_backup(folder / file_name, data_dir=app.config["DATA_DIR"], source=source, progress=progress, password=password)
     except Exception as error:  # noqa: BLE001  (recorded on the run for the page to show)
         current_app.logger.exception("Backup %s failed", run_id)
@@ -386,7 +388,7 @@ def _restore(app, run_id, fresh=False, files=()):
     path = folder / get_run(run_id).file
     backup, loaded, keep = None, [], False
     try:
-        progress = _Progress(run_id, _restore_steps(fresh, files))
+        progress = _Progress(run_id, "restore", _restore_steps(fresh, files))
         if files:
             keep = True
             loaded = restoring.get(files, lambda label: progress(DOWNLOAD, label))
