@@ -114,7 +114,7 @@
   <section class="adm-panel pb-run" aria-labelledby="pb-run-h" aria-live="polite">
     {% if run.steps %}
       <h2 id="pb-run-h">{{ 'Updating' if run.updating else 'Installing' }} {{ run.what }}</h2>
-      <p class="adm-sub">Usually a few seconds. You can leave this page, and whoever is watching isn’t interrupted.</p>
+      <p class="adm-sub">This can take a minute. You can leave this page, and whoever is watching isn’t interrupted.</p>
       <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
       <ol class="up-steps">
         {% for state, text in run.steps %}<li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span></li>{% endfor %}

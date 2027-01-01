@@ -196,7 +196,7 @@ def steps(step, items):
     words = {
         "download": (f"Download {it}", f"Downloading {it}…", f"{its} downloaded"),
         "install": (f"Update {it}", f"Updating {it}…", f"{its} updated") if updating else (f"Install {it}", f"Installing {it}…", f"{its} installed"),
-        "load": (f"Load {it}", f"Loading {it}…", f"{its} loaded"),
+        "load": (f"Activate {it}", f"Activating {it}…", f"{its} activated"),
     }
     at = list(words).index(step)
     return [("done", done) if i < at else ("now", now) if i == at else ("todo", todo) for i, (todo, now, done) in enumerate(words.values())]
