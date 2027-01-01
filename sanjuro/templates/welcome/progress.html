@@ -12,7 +12,7 @@
     </div>
     <div class="welcome-bar" role="progressbar" aria-label="Restoring" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}"><i style="width: {{ percent }}%"></i></div>
     <ol class="welcome-steps">
-      {% for step in run.steps %}<li class="is-{{ step.state }}"><span class="welcome-dot" aria-hidden="true">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}{% if step.state != 'todo' %}<span class="sr-only"> ({{ 'done' if step.state == 'done' else 'now' }})</span>{% endif %}</span><span>{{ step.detail }}</span></li>{% endfor %}
+      {% for step in run.steps %}<li class="is-{{ step.state }}"{% if step.state == 'now' %} aria-current="step"{% endif %}><span class="welcome-dot" aria-hidden="true">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}</span><span>{{ step.detail }}</span></li>{% endfor %}
     </ol>
   {% else %}
     {% call head('warn', 'The restore didn’t finish') %}{{ run.error }}{% endcall %}

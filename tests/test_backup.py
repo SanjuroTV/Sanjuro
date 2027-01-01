@@ -584,6 +584,45 @@ def test_a_backups_password_is_kept_nowhere(source, caplog):
     assert not [p for p in data.rglob("*") if p.is_file() and b"open sesame 42" in p.read_bytes()]
 
 
+@pytest.mark.parametrize("kind", ["export", "restore"])
+def test_the_steps_happen_in_the_order_they_re_listed(source, target, tmp_path, monkeypatch, kind):
+    """One at a time, top to bottom, none of them again."""
+    seen, real = [], jobs._Progress.__call__
+
+    def watched(self, section, detail):
+        real(self, section, detail)
+        seen.append([step["state"] for step in self.steps])
+
+    path, token = make_backup(source, tmp_path), "a" * 32
+    monkeypatch.setattr(jobs._Progress, "__call__", watched)
+    with target.app_context():
+        (jobs.backups_dir(target) / f"upload-{token}.zip").write_bytes(path.read_bytes())
+        run_id = jobs.start_export(target, None) if kind == "export" else start_restore(target, None, token)
+        run = jobs.get_run(run_id)
+    assert run.state == "finished" and {step["state"] for step in run.steps} == {"done"}
+    began = []
+    for states in seen:
+        assert states == sorted(states, key=["done", "now", "todo"].index) and states.count("now") <= 1
+        if "now" in states and states.index("now") not in began:
+            began.append(states.index("now"))
+    assert began == list(range(len(run.steps)))
+
+
+def test_a_step_says_whether_it_s_to_come_happening_or_done(target):
+    def labels(kind, active, *states):
+        names = ["safety", "users", "match", "plugins", "finish"]
+        steps = [{"name": name, "state": state, "detail": ""} for name, state in zip(names, states, strict=True)]
+        run = BackupRun(kind=kind, state="running", active=active, steps=steps, started_at=utcnow())
+        return [step["label"] for step in jobs._status(run).steps]
+
+    assert labels("restore", 1, *["done"] * 5) == ["Server backed up", "Users and profiles loaded", "Media matched", "Plugins’ data loaded", "All done!"]
+    assert labels("restore", 1, *["now"] * 5) == ["Backing up server…", "Loading users and profiles…", "Matching media…", "Loading plugins’ data…", "Finishing up…"]
+    assert labels("restore", 1, *["todo"] * 5) == ["Back up server", "Load users and profiles", "Match media", "Load plugins’ data", "Finish up"]
+    assert labels("export", 1, "todo", "done", "todo", "now", "todo")[1:4:2] == ["Users and profiles saved", "Saving plugins’ data…"]
+    # One that failed isn't still at it.
+    assert labels("restore", None, "done", "now", "todo", "todo", "todo")[1] == "Load users and profiles"
+
+
 def test_restore_waits_for_scans(source, target, tmp_path):
     from werkzeug.datastructures import FileStorage
 

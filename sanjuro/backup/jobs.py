@@ -33,8 +33,8 @@ from ..plugin_host import restoring, state as plugin_state
 from ..plugin_host.lifecycle import PluginError
 from . import LABELS, NAMES
 from .export import export_order, write_backup
-from .replace import replace
-from .restore import Backup, BackupError, PasswordNeeded, describe
+from .replace import FINISH, MATCH, replace
+from .restore import AFTER_FILES, BEFORE_FILES, Backup, BackupError, PasswordNeeded, describe
 
 UPLOAD_TTL = timedelta(days=1)
 # The step that writes or loads the plugins' sections, after the core's.
@@ -50,6 +50,13 @@ EXPORT_NAME = re.compile(r"sanjuro-backup-[0-9-]+\.zip\Z")
 UPLOAD_NAME = re.compile(r"upload-([0-9a-f]{32})\.zip\Z")
 SAFETY_NAME = re.compile(r"before-restore-[0-9-]+\.zip\Z")
 SAFETY = "safety"
+# The steps that aren't a section: to come, happening, done.
+WORDS = {
+    DOWNLOAD: ("Download plugins", "Downloading plugins…", "Plugins downloaded"),
+    SAFETY: ("Back up server", "Backing up server…", "Server backed up"),
+    MATCH: ("Match media", "Matching media…", "Media matched"),
+    FINISH: ("Finish up", "Finishing up…", "All done!"),
+}
 
 
 class JobError(Exception):
@@ -76,6 +83,28 @@ def backups_dir(app=None):
     return folder
 
 
+def _words(kind, name):
+    """A step's text to come, happening and done, or None for one this version doesn't have. A restore's sections are "loaded", not
+    "restored": nothing here is replaced before its last step."""
+    if name in WORDS:
+        return WORDS[name]
+    what = "Plugins’ data" if name == PLUGINS else LABELS.get(name)
+    if what is None:
+        return None
+    it = what[0].lower() + what[1:]
+    return (f"Save {it}", f"Saving {it}…", f"{what} saved") if kind == "export" else (f"Load {it}", f"Loading {it}…", f"{what} loaded")
+
+
+def _worded(run):
+    """A run's steps with their texts (`label`). The one a run stopped at is worded as still to come."""
+    found = []
+    for step in run.steps or []:
+        words = _words(run.kind, step["name"])
+        at = {"done": 2, "now": 1 if run.active is not None else 0}.get(step["state"], 0)
+        found.append({**step, "label": words[at] if words else step.get("label", step["name"])})
+    return found
+
+
 def _status(run):
     return RunStatus(
         id=run.id,
@@ -84,7 +113,7 @@ def _status(run):
         active=run.active is not None,
         started_at=run.started_at,
         finished_at=run.finished_at,
-        steps=list(run.steps or []),
+        steps=_worded(run),
         file=run.file,
         result=run.result,
         error=run.error,
@@ -173,8 +202,7 @@ def _claim(kind, user_id, names, file=None, check=None):
 
 
 def _steps(names):
-    labels = {**LABELS, SAFETY: "Backup of this server first", PLUGINS: "Plugins", DOWNLOAD: "Plugins to download"}
-    return [{"name": name, "label": labels[name], "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
+    return [{"name": name, "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
 
 
 class _Progress:
@@ -223,7 +251,9 @@ def _export_steps():
 
 
 def _restore_steps(fresh=False, files=()):
-    return ([DOWNLOAD] if files else []) + ([] if fresh else [SAFETY]) + list(NAMES) + [PLUGINS]
+    """In the order `replace` does them: subtitles once the files are matched."""
+    first = ([DOWNLOAD] if files else []) + ([] if fresh else [SAFETY])
+    return first + [n for n in BEFORE_FILES if n != "subtitles"] + [MATCH, "subtitles", *AFTER_FILES, PLUGINS, FINISH]
 
 
 def start_export(app, user_id, source=None, password=None):
@@ -364,6 +394,7 @@ def _restore(app, run_id, fresh=False, files=()):
             keep = False
         backup = Backup(path)
         if not fresh:
+            progress(SAFETY, "")
             _back_up_first(app, folder)
             progress(SAFETY, "done")
         # On a new server, that its admin is still to see how this went arrives with the accounts, in one commit: with

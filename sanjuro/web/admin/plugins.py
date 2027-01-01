@@ -172,7 +172,7 @@ LOADING_FOR = timedelta(minutes=2)
 def run_shown(asked=None):
     """The plugins being installed or updated, or the run the page was opened for (`asked`), and how far it is: `at` is
     download, install, load, slow (still loading), restart (by hand), done or failed. `what` names those it says it of (`one`, when it is one);
-    `failed` are those that weren’t installed. Two seeks: the one that's running, and by primary key."""
+    `failed` are those that weren’t installed; `steps`, while it goes, as `fetching.steps` has them. Two seeks: the one that's running, and by primary key."""
     db = get_db()
     run_id = runs.active_id(db, PluginRun) or asked
     run = db.get(PluginRun, run_id) if run_id is not None else None
@@ -193,13 +193,14 @@ def run_shown(asked=None):
             if not items:
                 return None  # uninstalled since, or doing something else: its row says
     one = items[0] if len(items) == 1 else None
+    steps = fetching.steps(at, items) if at in ("download", "install", "load") else None
     if one is None:
         what = f"{len(items)} plugins"
-    elif at in ("download", "install", "load"):
+    elif steps:
         what = f"{one['label']} {'to ' if updating else ''}{one['version']}"
     else:
         what = one["label"]
-    return {"at": at, "updating": updating, "one": one, "what": what, "failed": failed, "error": run.error}
+    return {"at": at, "steps": steps, "updating": updating, "one": one, "what": what, "failed": failed, "error": run.error}
 
 
 def _went_well(item):

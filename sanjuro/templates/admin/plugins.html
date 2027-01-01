@@ -109,21 +109,15 @@
 
 {#- The plugins being installed or updated, or how those this page was opened for went. -#}
 {% macro run_panel(run) -%}
-  {% set steps = [
-    ('download', 'Downloading and verifying…'),
-    ('install', 'Updating…' if run.updating else 'Installing…'),
-    ('load', 'Loading…'),
-  ] %}
   {% set done = 'updated' if run.updating else 'installed' %}
   {% set is = 'is' if run.one else 'are' %}
   <section class="adm-panel pb-run" aria-labelledby="pb-run-h" aria-live="polite">
-    {% if run.at in ('download', 'install', 'load') %}
-      {% set now = {'download': 0, 'install': 1, 'load': 2}[run.at] %}
+    {% if run.steps %}
       <h2 id="pb-run-h">{{ 'Updating' if run.updating else 'Installing' }} {{ run.what }}</h2>
       <p class="adm-sub">Usually a few seconds. You can leave this page, and whoever is watching isn’t interrupted.</p>
       <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
-      <ol class="pb-steps">
-        {% for _key, text in steps %}<li{% if loop.index0 == now %} aria-current="step"{% elif loop.index0 < now %} class="is-done"{% endif %}><i aria-hidden="true">{% if loop.index0 < now %}✓{% endif %}</i>{{ text }}{% if loop.index0 < now %}<span class="sr-only"> (done)</span>{% endif %}</li>{% endfor %}
+      <ol class="up-steps">
+        {% for state, text in run.steps %}<li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span></li>{% endfor %}
       </ol>
     {% elif run.at == 'done' %}
       <h2 id="pb-run-h">{% if run.updating %}{{ run.what }} {{ is }} updated{% if run.one %} to {{ run.one.version }}{% endif %}{% else %}{{ run.what }} {{ is }} installed and on{% endif %}</h2>

@@ -2815,13 +2815,6 @@ a.pb-state:hover { color: var(--adm-ink); text-decoration: underline; }
 .pb-none .adm-sub, .pb-run .adm-sub { margin: 0; }
 .pb-none .md-btn, .pb-run .md-btn { min-height: 44px; }
 .pb-run .adm-progress { width: 100%; }
-.pb-steps { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; color: var(--adm-muted); }
-.pb-steps li { display: flex; align-items: center; gap: 10px; }
-.pb-steps i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; font-style: normal; font-weight: 700; color: var(--k-added); }
-.pb-steps i:empty::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--adm-line); }
-.pb-steps .is-done, .pb-steps [aria-current] { color: var(--adm-ink); }
-.pb-steps [aria-current] { font-weight: 600; }
-.pb-steps [aria-current] i::before { background: var(--adm-ink); }
 .pb-list .cap-switch-row { margin: 0; }
 .pl-dialog h2:focus { outline: none; }
 .pl-notes { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; padding: 12px 14px; border-radius: 10px; background: var(--e-soft, var(--soft)); font-size: 0.9rem; overflow-wrap: anywhere; }

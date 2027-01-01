@@ -41,6 +41,9 @@ from ..plugin_host import backups as plugin_backups, directory as plugin_directo
 from .records import assign, create
 from .restore import AFTER_FILES, BEFORE_FILES, Context, Outcome, adopt_images, remember_file, restore_subtitles
 
+# The steps of its own that `replace` reports, beside the sections: attaching this server's files, and putting the result in place.
+MATCH = "match"
+FINISH = "finish"
 WALK_BATCH = 1000
 SIGNAL_BATCH = 500
 # This server's own: never in a backup, kept through a restore. The search index is kept by its triggers.
@@ -185,7 +188,7 @@ def _attach_files(live, backup, ctx, progress):
                         meta.set_visible(db, video, False)
                 video_ids.append(video.id)
         done += len(files)
-        progress("metadata", f"{done:,} files attached")
+        progress(MATCH, f"{done:,} files attached")
     used = set(given.values())
     return video_ids, after, [record for index, record in enumerate(ctx.records) if index not in used]
 
@@ -217,7 +220,7 @@ def _add_missing(live, backup, ctx, last_file_id, records, progress):
                 if record.reviewed is False:
                     review.flag(db, video, review.RESTORED)
                 video_ids.append(video.id)
-        progress("metadata", f"{start + len(batch):,} records without a file here")
+        progress(MATCH, f"{start + len(batch):,} records without a file here")
     return video_ids
 
 
@@ -340,7 +343,7 @@ def replace(app, backup, progress, also=None):
                     continue  # after the files are attached, so a stream's language can come from its probe
                 progress(name, "")
                 outcomes[name] = restorer(backup, ctx)
-            progress("metadata", "attaching this server’s files")
+            progress(MATCH, "")
             video_ids, last_file_id, rest = _attach_files(live, backup, ctx, progress)
             video_ids += _add_missing(live, backup, ctx, last_file_id, rest, progress)
             outcomes["metadata"].chip("ok", ctx.images, "chosen images")
@@ -357,7 +360,7 @@ def replace(app, backup, progress, also=None):
             if broken is not None:
                 raise RuntimeError(f"The restored data doesn’t fit together ({broken[0]} points at a missing row).")
             engine().dispose()
-        progress("watch_history", "replacing this server’s data")
+        progress(FINISH, "replacing this server’s data")
         _copy_in(live, folder / "staging.db", last_file_id, [t for row in stranded.values() for t in row.tables or ()])
         _move_files(folder / "data", data_dir, folder / "old")
     finally:
