@@ -97,6 +97,14 @@ def _unavailable(video):
     return chosen["kind"] if chosen and not chosen["available"] else None
 
 
+def away(video):
+    """Why a video that's open can't go on: as `_unavailable`, or "file" when its file isn't there and nothing says more, as on a server
+    without a helper. None while the file is there."""
+    if video.file is None or (Path(current_app.config["CONTENT_DIR"]) / video.file.path).is_file():
+        return None
+    return _unavailable(video) or "file"
+
+
 def watch(db, video, param):
     """`{"video": card with "description", "playable" (in a browser) and "media" (what the file is, so a client
     decides whether its own player plays it: see `_media`), "facts", "context", "up_next", "up_next_more",

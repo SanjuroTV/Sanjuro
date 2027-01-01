@@ -118,6 +118,11 @@
   // meanwhile, and watch.js doesn't save that pause as a place watched to (`data-scrubbing`).
   let heldPlaying = false;
   function togglePlay() {
+    if (waiting) {
+      // The drive is away: whether it plays once that's back.
+      waiting.play = !waiting.play;
+      return;
+    }
     if (heldPlaying) {
       // Paused by key during the drag: stay paused after it.
       dropHold();
@@ -1054,6 +1059,101 @@
     event.preventDefault();
     run();
   });
+
+  // The video's file can go away while it plays: its drive is unplugged, or a network folder drops out. Browsers play on with what they have,
+  // then stop, each in its own way: Firefox reports an error while it's still playing, Safari never does. So what's watched is whether the picture
+  // moves. When it stops, the server is asked why (`/watch/<id>/away`). While the file is away the page says so, and once it's back the video goes
+  // on from the same place (docs/plans/2027-01-01-15-30-00-drive-comes-back.md).
+  const WATCH_MS = 1000;
+  const STILL_MS = 2000;
+  const LOOK_MS = 4000;
+  const SILENT_MS = 10000;
+  const awayNote = $("[data-vp-away]");
+  let waiting = null; // where it was, while the page says that the file is away: `{ at, play, rate }`
+  let placeSeen = -1;
+  let movedAt = Date.now();
+  let heardAt = 0;
+  let lookedAt = 0;
+  let loadedAt = 0;
+  let cannotPlay = false;
+  // Chrome pauses a video that fails. That's not someone pressing Pause, so it still goes on afterwards.
+  let wasPlaying = false;
+  let pausedByError = false;
+  video.addEventListener("error", () => {
+    window.setTimeout(() => { pausedByError = wasPlaying && video.paused; }, 100);
+  });
+  video.addEventListener("progress", () => { heardAt = Date.now(); });
+  window.setInterval(() => {
+    if (waiting) {
+      look();
+      return;
+    }
+    if (!video.error) {
+      wasPlaying = !video.paused;
+      pausedByError = false;
+    }
+    const resting = video.ended || (video.paused && !video.error && !video.seeking);
+    if (!isMovie() || cannotPlay || resting || video.currentTime !== placeSeen) {
+      placeSeen = video.currentTime;
+      movedAt = Date.now();
+    } else if (Date.now() - movedAt >= STILL_MS) look();
+  }, WATCH_MS);
+  async function look() {
+    if (Date.now() - lookedAt < LOOK_MS) return;
+    lookedAt = Date.now();
+    let status = 0;
+    let note = "";
+    try {
+      const response = await fetch(root.dataset.awayUrl, { cache: "no-store", credentials: "same-origin" });
+      if (!response.redirected) status = response.status;
+      if (status === 200) note = await response.text();
+    } catch (_error) {
+      // The server is busy or restarting: look again next time.
+    }
+    if (status === 200) {
+      awayNote.innerHTML = note;
+      if (!waiting) waitForIt();
+    } else if (status === 204) {
+      if (waiting) {
+        goOn();
+      } else if (video.error && Date.now() - loadedAt < SILENT_MS) {
+        cannotPlay = true; // the file is there, and loading it again didn't help
+      } else if (video.currentTime === placeSeen && (video.error || Date.now() - Math.max(movedAt, heardAt) > SILENT_MS)) {
+        // A slow connection is left alone for as long as anything comes in.
+        waiting = place();
+        goOn();
+      }
+    }
+  }
+  function place() {
+    const at = video.readyState || video.currentTime ? video.currentTime : parseFloat(video.dataset.start || "0");
+    return { at, play: !video.paused || pausedByError, rate: video.playbackRate };
+  }
+  // Without its address, so no browser keeps asking for the file: Safari asks hundreds of times a second.
+  function waitForIt() {
+    waiting = place();
+    awayNote.hidden = false;
+    setMenu(false);
+    video.autoplay = false;
+    video.pause(); // watch.js saves the place
+    video.removeAttribute("src");
+    video.load();
+  }
+  function goOn() {
+    const { at, play, rate } = waiting;
+    waiting = null;
+    awayNote.hidden = true;
+    loadedAt = movedAt = Date.now();
+    video.autoplay = false;
+    video.addEventListener("loadedmetadata", () => {
+      if (at > 0) video.currentTime = at;
+      video.playbackRate = rate;
+    }, { once: true });
+    video.src = video.dataset.src;
+    video.load();
+    if (play) video.play().catch(syncPlay);
+    syncPlay();
+  }
 
   // Media keys, headphones and lock screens.
   if ("mediaSession" in navigator) {
