@@ -3,7 +3,7 @@
 {% macro steps(run) -%}
   <ol class="bk-steps">
     {% for step in run.steps %}
-      <li class="is-{{ step.state }}"><span class="bk-dot">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}</span><span>{{ step.detail }}</span></li>
+      <li class="is-{{ step.state }}"{% if run.active and step.state == 'now' %} aria-current="step"{% endif %}><span class="bk-dot">{% if step.state == 'done' %}✓{% endif %}</span><span>{{ step.label }}</span><span>{{ step.detail }}</span></li>
     {% endfor %}
   </ol>
 {%- endmacro %}

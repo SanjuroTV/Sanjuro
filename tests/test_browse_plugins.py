@@ -259,7 +259,7 @@ def test_the_page_follows_the_server_loading_it(web):
     with web.app.app_context(), write_transaction() as db:
         db.get(PluginRun, 3).step = "load"
     loading = page(web, "/admin/plugins?run=3")
-    assert 'aria-current="step"><i aria-hidden="true"></i>Loading…' in loading and "Downloading and verifying…" in loading and "Installing…" in loading and 'http-equiv="refresh"' in loading
+    assert 'aria-current="step"><i aria-hidden="true"></i><span>Loading Parcel…' in loading and "Parcel downloaded" in loading and "Parcel installed" in loading and 'http-equiv="refresh"' in loading
     with web.app.app_context(), write_transaction() as db:
         db.get(PluginRun, 3).finished_at = utcnow().replace(year=2020)
     slow = page(web, "/admin/plugins?run=3")

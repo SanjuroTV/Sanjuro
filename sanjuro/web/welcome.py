@@ -371,11 +371,11 @@ def _installing(run_id):
     done = [item for item in run.items if run.state == "finished" and not item["error"]]
     failed = [item for item in run.items if item not in done]
     if run.active:
-        return render_template("welcome/features_progress.html", items=run.items, step=run.step)
+        return render_template("welcome/features_progress.html", items=run.items, step=run.step, steps=fetching.steps(run.step, run.items))
     if done and run.step == "restart":
         return render_template("welcome/features_failed.html", done=done, failed=failed, error=run.error, restart=True)
     if done and not reload.everywhere({item["name"]: item["version"] for item in done}) and utcnow() - run.finished_at < LOADING_FOR:
-        return render_template("welcome/features_progress.html", items=done, step="load")
+        return render_template("welcome/features_progress.html", items=done, step="load", steps=fetching.steps("load", done))
     if failed:
         return render_template("welcome/features_failed.html", done=done, failed=failed, error=run.error, restart=False)
     return _settled()

@@ -569,12 +569,13 @@ def test_the_progress_answers_while_everything_waits(server):
     client = app.test_client()
     client.get("/welcome")
     with app.app_context():
-        steps = [{"name": "settings", "label": "Settings", "state": "done", "detail": ""}, {"name": "users", "label": "Accounts", "state": "now", "detail": "3"}]
+        steps = [{"name": "settings", "state": "done", "detail": ""}, {"name": "users", "state": "now", "detail": "3"}]
         run_id = runs.claim("restore", "busy", {"kind": "restore", "steps": steps})
     with client.session_transaction() as kept:
         kept["welcome_run"] = run_id
     where = f"/welcome/restoring/{run_id}"
     page = text(client.get(where))
+    assert "Site settings and roles loaded" in page and "Loading users and profiles…" in page
     assert "Restoring…" in page and 'aria-valuenow="50"' in page and 'http-equiv="refresh"' in page
     assert goes(client.get("/")) == where and goes(client.get("/welcome")) == where
     assert app.test_client().get("/welcome").status_code == 503

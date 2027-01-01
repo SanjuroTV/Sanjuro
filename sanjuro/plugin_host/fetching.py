@@ -188,6 +188,20 @@ def _download(url, path, sha256, size, label):
             fail("the file isn’t the one the list names")
 
 
+def steps(step, items):
+    """A run's steps, as its pages list them: `[(state, text)]`, each to come (`todo`), happening (`now`) or `done`, and worded so.
+    `step`: the one it's at. `items`: the plugins it says it of."""
+    one, updating = len(items) == 1, all(item["before"] for item in items)
+    it, its = (items[0]["label"],) * 2 if one else ("the plugins", "Plugins")
+    words = {
+        "download": (f"Download {it}", f"Downloading {it}…", f"{its} downloaded"),
+        "install": (f"Update {it}", f"Updating {it}…", f"{its} updated") if updating else (f"Install {it}", f"Installing {it}…", f"{its} installed"),
+        "load": (f"Load {it}", f"Loading {it}…", f"{its} loaded"),
+    }
+    at = list(words).index(step)
+    return [("done", done) if i < at else ("now", now) if i == at else ("todo", todo) for i, (todo, now, done) in enumerate(words.values())]
+
+
 def _step(run_id, step):
     with write_transaction() as db:
         db.get(PluginRun, run_id).step = step

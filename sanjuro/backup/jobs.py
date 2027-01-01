@@ -33,8 +33,8 @@ from ..plugin_host import restoring, state as plugin_state
 from ..plugin_host.lifecycle import PluginError
 from . import LABELS, NAMES
 from .export import export_order, write_backup
-from .replace import replace
-from .restore import Backup, BackupError, PasswordNeeded, describe
+from .replace import FINISH, MATCH, replace
+from .restore import AFTER_FILES, BEFORE_FILES, Backup, BackupError, PasswordNeeded, describe
 
 UPLOAD_TTL = timedelta(days=1)
 # The step that writes or loads the plugins' sections, after the core's.
@@ -50,6 +50,13 @@ EXPORT_NAME = re.compile(r"sanjuro-backup-[0-9-]+\.zip\Z")
 UPLOAD_NAME = re.compile(r"upload-([0-9a-f]{32})\.zip\Z")
 SAFETY_NAME = re.compile(r"before-restore-[0-9-]+\.zip\Z")
 SAFETY = "safety"
+# The steps that aren't a section: to come, happening, done.
+WORDS = {
+    DOWNLOAD: ("Download plugins", "Downloading plugins…", "Plugins downloaded"),
+    SAFETY: ("Back up server", "Backing up server…", "Server backed up"),
+    MATCH: ("Match media", "Matching media…", "Media matched"),
+    FINISH: ("Finish up", "Finishing up…", "All done!"),
+}
 
 
 class JobError(Exception):
@@ -76,6 +83,29 @@ def backups_dir(app=None):
     return folder
 
 
+def _words(kind, name):
+    """A step's text to come, happening and done, or None for one this version doesn't have. A restore's sections are "loaded", not
+    "restored": nothing here is replaced before its last step."""
+    if name in WORDS:
+        return WORDS[name]
+    what = "Plugins’ data" if name == PLUGINS else LABELS.get(name)
+    if what is None:
+        return None
+    it = what[0].lower() + what[1:]
+    return (f"Save {it}", f"Saving {it}…", f"{what} saved") if kind == "export" else (f"Load {it}", f"Loading {it}…", f"{what} loaded")
+
+
+def _worded(run):
+    """A run's steps with their texts (`label`). The one a run stopped at is still to come."""
+    found = []
+    for step in run.steps or []:
+        state = "todo" if step["state"] == "now" and run.active is None else step["state"]
+        words = _words(run.kind, step["name"])
+        label = words[("todo", "now", "done").index(state)] if words else step.get("label", step["name"])
+        found.append({**step, "state": state, "label": label})
+    return found
+
+
 def _status(run):
     return RunStatus(
         id=run.id,
@@ -84,7 +114,7 @@ def _status(run):
         active=run.active is not None,
         started_at=run.started_at,
         finished_at=run.finished_at,
-        steps=list(run.steps or []),
+        steps=_worded(run),
         file=run.file,
         result=run.result,
         error=run.error,
@@ -159,7 +189,7 @@ def _no_accounts(db):
 def _claim(kind, user_id, names, file=None, check=None):
     """Claim a run, showing its steps (`names`) from the start, the first as under way. `check(db)` can refuse it, in
     the same transaction."""
-    steps = _steps(names)
+    steps = _steps(kind, names)
 
     def values(db):
         if check is not None:
@@ -172,17 +202,17 @@ def _claim(kind, user_id, names, file=None, check=None):
         raise JobError(str(error)) from None
 
 
-def _steps(names):
-    labels = {**LABELS, SAFETY: "Backup of this server first", PLUGINS: "Plugins", DOWNLOAD: "Plugins to download"}
-    return [{"name": name, "label": labels[name], "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
+def _steps(kind, names):
+    """Steps as they're stored. Pages word them by their state (`_worded`); the `label` is for 0.2.4 and older, which show it as it is."""
+    return [{"name": name, "label": _words(kind, name)[0], "state": "todo" if n else "now", "detail": ""} for n, name in enumerate(names)]
 
 
 class _Progress:
     """Writes a run's steps and heartbeat, at most once a second unless a step changes."""
 
-    def __init__(self, run_id, names):
+    def __init__(self, run_id, kind, names):
         self.run_id = run_id
-        self.steps = _steps(names)
+        self.steps = _steps(kind, names)
         self.last = 0.0
         # This server's database, also while a restore works in its staging library's app.
         self.engine = engine().execution_options(sqlite_immediate=True)
@@ -223,7 +253,9 @@ def _export_steps():
 
 
 def _restore_steps(fresh=False, files=()):
-    return ([DOWNLOAD] if files else []) + ([] if fresh else [SAFETY]) + list(NAMES) + [PLUGINS]
+    """In the order `replace` does them: subtitles once the files are matched."""
+    first = ([DOWNLOAD] if files else []) + ([] if fresh else [SAFETY])
+    return first + [n for n in BEFORE_FILES if n != "subtitles"] + [MATCH, "subtitles", *AFTER_FILES, PLUGINS, FINISH]
 
 
 def start_export(app, user_id, source=None, password=None):
@@ -238,7 +270,7 @@ def _export(app, run_id, source=None, password=None):
     folder = backups_dir(app)
     file_name = f"sanjuro-backup-{utcnow():%Y-%m-%d-%H%M%S}.zip"
     try:
-        progress = _Progress(run_id, _export_steps())
+        progress = _Progress(run_id, "export", _export_steps())
         write_backup(folder / file_name, data_dir=app.config["DATA_DIR"], source=source, progress=progress, password=password)
     except Exception as error:  # noqa: BLE001  (recorded on the run for the page to show)
         current_app.logger.exception("Backup %s failed", run_id)
@@ -356,7 +388,7 @@ def _restore(app, run_id, fresh=False, files=()):
     path = folder / get_run(run_id).file
     backup, loaded, keep = None, [], False
     try:
-        progress = _Progress(run_id, _restore_steps(fresh, files))
+        progress = _Progress(run_id, "restore", _restore_steps(fresh, files))
         if files:
             keep = True
             loaded = restoring.get(files, lambda label: progress(DOWNLOAD, label))
@@ -364,6 +396,7 @@ def _restore(app, run_id, fresh=False, files=()):
             keep = False
         backup = Backup(path)
         if not fresh:
+            progress(SAFETY, "")
             _back_up_first(app, folder)
             progress(SAFETY, "done")
         # On a new server, that its admin is still to see how this went arrives with the accounts, in one commit: with
