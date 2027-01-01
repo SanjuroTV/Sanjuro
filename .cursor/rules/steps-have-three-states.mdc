@@ -1,0 +1,27 @@
+---
+description: Every step in a list of steps has three texts, for to do, happening and done, and the page shows the one that's true now
+alwaysApply: true
+---
+
+# Steps have three states
+
+When a page shows work as a list of steps (an update, an install, a backup, a restore, a setup), each step has a text
+for each of its states, and shows the one that's true now:
+
+| To do | Happening | Done |
+|---|---|---|
+| Download Sanjuro | Downloading Sanjuro… | Sanjuro downloaded |
+| Match media | Matching media… | Media matched |
+
+- **To do** says what will be done ("Load playlists"). **Happening** ends in "ing…". **Done** says what's now true
+  ("Playlists loaded"). One text for all three ("Plugins", "Downloading…" beside a checkmark) isn't enough.
+- **Write all three when adding a step**, side by side in the code, as `STEPS` in `web/admin/updates.py`, `steps` in
+  `plugin_host/fetching.py` and `_words` in `backup/jobs.py` do.
+- **Done has to be true.** A restore's sections are "loaded", not "restored", because nothing is replaced before its last
+  step.
+- **Steps are listed in the order they happen**, one at a time, and none goes back. Work that comes later is a step of
+  its own, not more of an earlier one.
+- **When the work fails**, the step it stopped at isn't shown as still happening.
+- The state is in the words, not only in the dot or its color. The step that's happening has `aria-current="step"`.
+- In Library use the `.up-steps` list, in Welcome `.welcome-steps`.
+- Work with a single step, and a command that prints each step as it starts, only need the "ing…" text.
