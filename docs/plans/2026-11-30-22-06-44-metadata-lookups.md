@@ -5,7 +5,7 @@ list and their mappings are the core's.
 
 Fill in what a video is (year, description, genres, director, cast, a series' poster) from online metadata
 providers, OMDb first, through one framework that any provider plugs into. Lookups run by hand from a video's
-metadata page and, if turned on, in a background queue that works through videos missing metadata, pacing
+metadata page and, unless turned off, in a background queue that works through videos missing metadata, pacing
 itself to each provider's limits and backing off when a provider says it's had enough. Genres become a closed
 list that admins keep, with mappings admins edit, so providers' and people's spellings all land on the same
 names.
@@ -32,8 +32,9 @@ canvas "Sanjuro metadata lookups".
 5. **Dropped:** values that aren't genres (Season 6, Flashback, Film based on a novel, Magic realist, Prison):
    mapped to "leave out".
 6. **Lookups fill cast** (OMDb's four names, TVmaze's first eight) **and series posters**.
-7. **Background lookups are off until an admin turns them on**, like captions. Turning them on queues the
-   library's videos that have no match yet, once.
+7. **Background lookups are on from the start**, and an admin can turn them off (changed 2026-12-31; they were
+   off until an admin turned them on). The library's videos that have no match yet are queued once,
+   and again when lookups are turned back on or an admin asks for it.
 8. **Only series, movies and episodes are looked up.** Other videos (`kind = 'video'`: home videos, clips,
    anything else) are looked up only when **Look up other videos** is switched on in Administration → Metadata.
    It's off by default; while it's off they're never queued, and their Look up is unavailable too
@@ -350,7 +351,7 @@ None.
 Approved by the maintainer (2026-11-30):
 
 - **The backfill walk over `works`** (primary key, batches of 500, a few per turn of the worker, off the
-  request path), once when lookups are turned on and when an admin asks for it.
+  request path), once from the start, and again when lookups are turned back on or an admin asks for it.
 - **Migration 0027's genre rewrite**: reads the genre field's values (the unique `(field_id, value)` range;
   45 rows in the dev library) and, per value merged or moved to Unmapped, its `work_values` and `video_values`
   by `value_id`. Bounded by the values' use, not a scan of either table.
