@@ -37,6 +37,8 @@ BATCH_SIZE = 200
 # The first batch, each one after it twice the last up to `BATCH_SIZE`: a new library, or one just restored, shows its
 # first videos in seconds rather than after 200 files are probed.
 FIRST_BATCH = 5
+# How many scans try to make a still that's missing. More than once, as a busy server can be why it failed.
+STILL_TRIES = 3
 # How long a file can be missing before a full scan deletes it for good, with its video and metadata.
 MISSING_DAYS = 30
 # A setting: when the last full scan finished (UTC, ISO). The watcher waits for one, and runs one nightly.
@@ -301,7 +303,8 @@ def scan(
     as `probe["bars"]` (None when there are none) on each new file, and once on an unchanged file whose probe has
     no such key; when bars are found there, that file's video gets its still made again, cropped. None skips this.
     `has_still(video_id)` says whether an unchanged file's video has its still. One that doesn't, as the server went away before it was
-    made, gets it now. None skips this.
+    made, gets it now. Some files never give one, so how often it failed is kept as `probe["still_tries"]` and it's tried `STILL_TRIES` times,
+    until the file changes. None skips this.
     `folders` (relative paths, "" for the media folder) scans just those folders, each without its subfolders; a
     file not found there is marked missing, and so are the files of a subfolder that's gone. Without it, every
     folder is walked and files not seen anywhere are marked missing at the end; then those missing for
@@ -534,7 +537,7 @@ def _scan_batch(
                 if box:
                     recrop.append((existing.id, absolute, _stored_duration(probed), box))
                     continue
-            if existing.status == "ok":
+            if existing.status == "ok" and (probed or {}).get("still_tries", 0) < STILL_TRIES:
                 unchanged.append((existing.id, path, absolute, probed or {}))
             continue
         if walked.settling(stat.st_mtime):
@@ -609,6 +612,11 @@ def _scan_batch(
                     return True
                 run.beat(path)
                 thumbnail(video_of[file_id], absolute, _stored_duration(probed), probed.get("bars"))
+                if has_still(video_of[file_id]) or not absolute.is_file():
+                    continue  # made, or the folder just went away
+                with write_transaction() as db:
+                    tried = {**probed, "still_tries": probed.get("still_tries", 0) + 1}
+                    db.execute(update(MediaFile).where(MediaFile.id == file_id).values(probe=tried))
     if subtitles is not None:
         for fingerprint_, absolute, probed in with_text:
             if run.stop_requested():

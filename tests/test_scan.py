@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from sanjuro import whole_files
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.library import meta
-from sanjuro.library.scan import FULL_SCAN_AT, _batches, purge, scan
+from sanjuro.library.scan import FULL_SCAN_AT, STILL_TRIES, _batches, purge, scan
 from sanjuro.models import FieldValue, ImportRule, MediaFile, ScanRun, Series, Video, utcnow
 from sanjuro.settings import get_setting
 
@@ -579,6 +579,20 @@ def test_a_still_that_was_never_made_is_made_by_the_next_scan(app, content, tmp_
         made.clear()
         run_scan(content, probe=Probe(), thumbnail=thumbnail, has_still=has_still)
         assert made == []
+
+
+def test_a_still_that_cannot_be_made_is_given_up_until_the_file_changes(app, content):
+    put(content, "Sound only.mp4")
+    made = []
+    given = {"probe": Probe(), "thumbnail": lambda *args: made.append(args[0]), "has_still": lambda video_id: False}
+    with app.app_context():
+        for _ in range(STILL_TRIES + 3):
+            run_scan(content, **given)
+        assert len(made) == 1 + STILL_TRIES  # when it was added, and by the next scans
+        put(content, "Sound only.mp4", b"another file")
+        for _ in range(STILL_TRIES + 3):
+            run_scan(content, **given)
+        assert len(made) == 1 + 2 * STILL_TRIES
 
 
 def test_a_file_is_on_the_storage_before_it_gets_its_name(tmp_path, monkeypatch):
