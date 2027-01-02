@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from sanjuro.auth import sessions
 from sanjuro.db import engine
 from sanjuro.library import scan, scanning, thumbs
-from sanjuro.models import ScanRun, utcnow
+from sanjuro.models import MediaFile, ScanRun, utcnow
 
 from .test_scan import put
 from .test_watch import full_scan, site  # noqa: F401
@@ -37,6 +37,22 @@ def test_pages_open_and_a_wide_still_falls_back(full, tmp_path):
     for address in ("/", "/library", "/admin/backup"):
         assert full.alice.get(address).status_code == 200, address
     assert thumbs.make_wide(tmp_path, 1, tmp_path / "film.mp4", 60) is False
+
+
+def test_a_still_without_room_is_not_a_failed_try(site, monkeypatch):  # noqa: F811
+    """FFmpeg only says that it failed. Counted as tries, three scans on a full disk would give up the picture for good."""
+    site.config["LIBRARY_THUMBNAILER"] = None  # the real one
+    put(site.content, "New.mp4")
+    room = shutil.disk_usage(site.config["DATA_DIR"])
+    monkeypatch.setattr(thumbs.probe, "make_thumbnail", lambda *_args, **_kwargs: False)
+    with monkeypatch.context() as patch:
+        patch.setattr(shutil, "disk_usage", lambda _folder: room._replace(free=0))
+        for _ in range(scan.STILL_TRIES + 1):
+            full_scan(site)
+    with site.app_context(), Session(engine()) as db:
+        run = db.scalars(select(ScanRun).order_by(ScanRun.id.desc())).first()
+        assert run.state == "failed" and "no free space left" in run.error
+        assert not any("still_tries" in (probed or {}) for probed in db.scalars(select(MediaFile.probe)))
 
 
 def test_everyone_stays_signed_in(site, monkeypatch):  # noqa: F811
