@@ -56,6 +56,8 @@ def test_the_build_keeps_titles_that_make_a_header_one_per_director(ctx):
         twin = film(db, data_dir, "Same director", director="Director 0").id
         bare = film(db, data_dir, "No description", described=False).id
         dark = film(db, data_dir, "No still", still=False).id
+        hollow = film(db, data_dir, "An empty file for a still").id  # a power cut could leave one
+        thumb_path(data_dir, hollow).write_bytes(b"")
         unsure = film(db, data_dir, "Needs review", review=True).id
         add_video(db, "pilot.mp4", "Pilot", kind="episode", series="Show", season=1, episode=1)
         db.get(Series, db.scalar(select(Series.id))).description = "A show."
@@ -64,11 +66,11 @@ def test_the_build_keeps_titles_that_make_a_header_one_per_director(ctx):
     movies = pool(db, "movies")
     # One of Director 0's two, and only titles with a description and a still that aren't waiting for review.
     assert set(movies) - {twin} == set(good) - {good[0]} and len({good[0], twin} & set(movies)) == 1
-    assert bare not in movies and dark not in movies and unsure not in movies
+    assert bare not in movies and dark not in movies and hollow not in movies and unsure not in movies
     assert len(pool(db, "series")) == 1
     run = db.get(FeaturedRun, run_id)
     assert run.state == "finished" and run.active is None
-    assert run.counts == {"movies": 8, "series": 1, "movie_picks": 4, "series_picks": 1}
+    assert run.counts == {"movies": 9, "series": 1, "movie_picks": 4, "series_picks": 1}
 
 
 def test_the_build_walks_in_batches_and_rests_recent_picks(ctx, monkeypatch):

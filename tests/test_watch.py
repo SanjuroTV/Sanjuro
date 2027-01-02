@@ -283,6 +283,22 @@ def test_a_full_scan_that_was_cut_off_starts_again(site, off):
         assert watch.read().cut_off is False
 
 
+@pytest.mark.parametrize("page", ["/library", "/library/scan/panel"])
+def test_a_page_can_be_the_first_to_notice(site, page):
+    """After a power cut the web server answers before background work starts, and the scan has been silent for long."""
+    full_scan(site)
+    long_ago = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=20)
+    with site.app_context(), write_transaction() as db:
+        db.add(ScanRun(state="running", active=1, trigger="manual", counts={}, started_at=long_ago, heartbeat_at=long_ago))
+    assert site.bob.get(page).status_code == 200
+    assert runs(site)[-1].state == "interrupted"
+    with site.app_context():
+        all_runs.end_left_over()
+        assert watch.read().cut_off
+    assert "starts again by itself" in runs(site)[-1].error
+    assert turn(site)[0].startswith("full scan") and [r.state for r in runs(site)] == ["finished", "interrupted", "finished"]
+
+
 def test_scans_cut_off_after_hours_wait_longer_each_time_too(site):
     full_scan(site)
     waits = []

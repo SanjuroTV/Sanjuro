@@ -83,8 +83,8 @@ INTERRUPTED = {
 
 
 def cut_off(model):
-    """The decorated function is called with the write session and a run of `model` that was just marked interrupted, as its process is known
-    to have ended, so it isn't still going on. It can return what the run's page then says."""
+    """The decorated function is called with the write session and a run of `model` that was just marked interrupted, by whoever
+    noticed first: after a power cut a page can, before background work has started. It can return what the run's page then says."""
 
     def register(function):
         _CUT_OFF[model] = function
@@ -121,7 +121,7 @@ def reap_stale(model, now=utcnow, whatever_its_age=False, only=lambda run: True)
         run.state, run.active, run.finished_at, run.error = "interrupted", None, now(), error
         if more is not None:
             more(db, run)
-        if whatever_its_age and model in _CUT_OFF:
+        if model in _CUT_OFF:
             run.error = _CUT_OFF[model](db, run) or run.error
         _restore_changed(run)
 

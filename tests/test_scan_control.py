@@ -215,7 +215,7 @@ def test_stale_scans_are_interrupted(setup):
         with write_transaction() as db:
             db.get(ScanRun, run_id).heartbeat_at = utcnow() - timedelta(minutes=6)
     page = setup.bob.get("/library").data.decode()
-    assert "Interrupted " in page and "server may have restarted" in page
+    assert "Interrupted " in page and "starts again by itself" in page
     setup.bob.post("/library/scan")
     states = [r.state for r in runs(setup)]
     assert states == ["interrupted", "finished"]
