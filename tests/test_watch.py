@@ -283,6 +283,19 @@ def test_a_full_scan_that_was_cut_off_starts_again(site, off):
         assert watch.read().cut_off is False
 
 
+def test_scans_cut_off_after_hours_wait_longer_each_time_too(site):
+    full_scan(site)
+    waits = []
+    for _ in range(7):
+        cut_off(site)
+        with site.app_context(), write_transaction() as db:
+            tried, at = tries.parse(tries.get_setting(db, tries.AGAIN))
+            waits.append(round((at - datetime.now(UTC).replace(tzinfo=None)).total_seconds() / 60))
+            # It started when it was due, and ran for three hours.
+            set_setting(db, tries.AGAIN, f'{{"tries": {tried}, "at": "{(at - timedelta(hours=3, minutes=waits[-1])).isoformat()}"}}')
+    assert waits == [0, 5, 10, 20, 40, 60, 60]
+
+
 def test_what_else_was_cut_off_is_left_to_the_watcher(site):
     """A scan someone was stopping stays stopped, and changed folders are found again by the next look."""
     full_scan(site)

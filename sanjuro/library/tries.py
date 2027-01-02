@@ -37,13 +37,14 @@ def parse(raw):
 
 def again(db, now):
     """Have the watcher try again later. Returns how long that is. In the caller's write transaction; `now` is naive UTC."""
-    tries = _tries(db, now)
+    tries = _tries(db, now, WAITS[-1])  # older ones are left from another night
     return _wait(db, now, tries, WAITS[min(tries, len(WAITS) - 1)])
 
 
 def cut_off(db, now):
     """A full scan was cut off, as the server went away: have the watcher start it again. In the caller's write transaction."""
-    tries = _tries(db, now)
+    # A scan can take hours before it's cut off again, and one that finishes forgets the count.
+    tries = _tries(db, now, timedelta(days=1))
     set_setting(db, CUT_OFF, "true")
     _wait(db, now, tries, WAITS[min(tries, len(WAITS)) - 1] if tries else timedelta(0))
 
@@ -53,10 +54,10 @@ def goes_on(db):
     _drop(db, CUT_OFF)
 
 
-def _tries(db, now):
-    """How often it's been tried already, lately."""
+def _tries(db, now, lately):
+    """How often it's been tried already. 0 when the last try was due longer than `lately` ago."""
     tries, at = parse(get_setting(db, AGAIN))
-    return 0 if at is None or now - at > WAITS[-1] else tries
+    return 0 if at is None or now - at > lately else tries
 
 
 def _wait(db, now, tries, wait):
