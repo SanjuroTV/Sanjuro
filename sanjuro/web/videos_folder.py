@@ -254,6 +254,15 @@ WHY_NOT = {
 }
 
 
+@manage_bp.get("/library/videos-folder/away")
+@helped
+def videos_folder_away():
+    """204 once the chosen folder is there again: Overview's notice then goes (away.js)."""
+    there = helper.glance()
+    chosen = there["chosen"] if there else None
+    return ("", 204) if chosen and chosen["available"] else ("", 200)
+
+
 @manage_bp.post("/library/videos-folder/read-only")
 @helped
 def videos_read_only():

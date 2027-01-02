@@ -85,6 +85,17 @@ def watch(video_id):
     return response
 
 
+@browse_bp.get("/watch/<video:video_id>/away")
+@viewer_required
+def watch_away(video_id):
+    """What the page says while the video's file isn't there, or 204 when it is. An open page asks when the video stops for no other reason,
+    and then again until it's back (away.js, player.js). Reads the video by key, and looks for its file."""
+    away = watch_data.away(visible_video_or_404(get_db(), video_id))
+    response = make_response(render_template("browse/_away.html", away=away) if away else ("", 204))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @browse_bp.get("/watch/<video:video_id>/up-next")
 @viewer_required
 def watch_up_next(video_id):

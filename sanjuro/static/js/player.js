@@ -117,7 +117,17 @@
   // Dragging the bar pauses a playing video until it's let go (`holdPlayback`). The player keeps its playing look
   // meanwhile, and watch.js doesn't save that pause as a place watched to (`data-scrubbing`).
   let heldPlaying = false;
+  // Where it was, while the page says that the video's file is away: `{ at, play, rate }`. `play`: whether it goes on by itself once that's back.
+  let waiting = null;
+  function playLater(play) {
+    waiting.play = play;
+    syncPlay();
+  }
   function togglePlay() {
+    if (waiting) {
+      playLater(!waiting.play);
+      return;
+    }
     if (heldPlaying) {
       // Paused by key during the drag: stay paused after it.
       dropHold();
@@ -128,7 +138,7 @@
     else video.pause();
   }
   function syncPlay() {
-    const playing = heldPlaying || (!video.paused && !video.ended);
+    const playing = waiting ? waiting.play : heldPlaying || (!video.paused && !video.ended);
     root.classList.toggle("playing", playing);
     const label = playing ? "Pause (Space)" : "Play (Space)";
     playButton.setAttribute("aria-label", label);
@@ -877,7 +887,7 @@
   // A touch screen keeps :hover on the last thing tapped, so only a real pointer's hover holds the bar.
   const hovers = window.matchMedia("(hover: hover)");
   function busy() {
-    return scrubbing || !menu.hidden || !keysPanel.hidden || (hovers.matches && root.querySelector(".vp-controls:hover"));
+    return waiting || scrubbing || !menu.hidden || !keysPanel.hidden || (hovers.matches && root.querySelector(".vp-controls:hover"));
   }
   function reveal() {
     root.classList.remove("idle");
@@ -1055,6 +1065,106 @@
     run();
   });
 
+  // The video's file can go away while it plays: its drive is unplugged, or a network folder drops out. Browsers play on with what they have,
+  // then stop, each in its own way: Firefox reports an error while it's still playing, Safari never does. So what's watched is whether the picture
+  // moves. When it stops, the server is asked why (`/watch/<id>/away`). While the file is away the page says so, and once it's back the video goes
+  // on from the same place (docs/plans/2027-01-01-15-30-00-drive-comes-back.md).
+  const WATCH_MS = 1000;
+  const STILL_MS = 2000;
+  const LOOK_MS = 4000;
+  const SILENT_MS = 10000;
+  const awayNote = $("[data-vp-away]");
+  let placeSeen = -1;
+  let movedAt = Date.now();
+  let heardAt = 0;
+  let lookedAt = 0;
+  let loadedAt = 0;
+  let cannotPlay = false;
+  // Chrome pauses a video that fails. That's not someone pressing Pause, so it still goes on afterwards.
+  let wasPlaying = false;
+  let pausedByError = false;
+  video.addEventListener("error", () => {
+    window.setTimeout(() => { pausedByError = wasPlaying && video.paused; }, 100);
+  });
+  video.addEventListener("progress", () => { heardAt = Date.now(); });
+  window.setInterval(() => {
+    if (waiting) {
+      look();
+      return;
+    }
+    if (!video.error) {
+      wasPlaying = !video.paused;
+      pausedByError = false;
+    }
+    const resting = video.ended || (video.paused && !video.error && !video.seeking);
+    if (!isMovie() || cannotPlay || resting || video.currentTime !== placeSeen) {
+      placeSeen = video.currentTime;
+      movedAt = Date.now();
+    } else if (Date.now() - movedAt >= STILL_MS) look();
+  }, WATCH_MS);
+  // In a background tab, only a video that goes on by itself is asked about: someone may be listening to it.
+  document.addEventListener("visibilitychange", () => waiting && look());
+  async function look() {
+    if (Date.now() - lookedAt < LOOK_MS || (document.hidden && waiting && !waiting.play)) return;
+    lookedAt = Date.now();
+    let status = 0;
+    let note = "";
+    try {
+      const response = await fetch(root.dataset.awayUrl, { cache: "no-store", credentials: "same-origin" });
+      if (!response.redirected) status = response.status;
+      if (status === 200) note = await response.text();
+    } catch (_error) {
+      // The server is busy or restarting: look again next time.
+    }
+    if (status === 200) {
+      awayNote.innerHTML = note;
+      if (!waiting) waitForIt();
+    } else if (status === 204) {
+      if (waiting) {
+        goOn();
+      } else if (video.error && Date.now() - loadedAt < SILENT_MS) {
+        cannotPlay = true; // the file is there, and loading it again didn't help
+      } else if (video.currentTime === placeSeen && (video.error || Date.now() - Math.max(movedAt, heardAt) > SILENT_MS)) {
+        // A slow connection is left alone for as long as anything comes in.
+        waiting = place();
+        goOn();
+      }
+    }
+  }
+  function place() {
+    const at = video.readyState || video.currentTime ? video.currentTime : parseFloat(video.dataset.start || "0");
+    return { at, play: !video.paused || pausedByError, rate: video.playbackRate };
+  }
+  // Without its address, so no browser keeps asking for the file: Safari asks hundreds of times a second.
+  function waitForIt() {
+    waiting = place();
+    root.classList.add("away"); // first, so that nothing puts the address back (watch.html)
+    awayNote.hidden = false;
+    setMenu(false);
+    video.autoplay = false;
+    video.pause(); // watch.js saves the place
+    video.removeAttribute("src");
+    video.load();
+    syncPlay();
+    reveal();
+  }
+  function goOn() {
+    const { at, play, rate } = waiting;
+    waiting = null;
+    awayNote.hidden = true;
+    root.classList.remove("away");
+    loadedAt = movedAt = Date.now();
+    video.autoplay = false;
+    video.addEventListener("loadedmetadata", () => {
+      if (at > 0) video.currentTime = at;
+      video.playbackRate = rate;
+    }, { once: true });
+    video.src = video.dataset.src;
+    video.load();
+    if (play) video.play().catch(syncPlay);
+    syncPlay();
+  }
+
   // Media keys, headphones and lock screens.
   if ("mediaSession" in navigator) {
     try {
@@ -1064,8 +1174,8 @@
         artwork: video.poster ? [{ src: video.poster, sizes: "480x270", type: "image/jpeg" }] : [],
       });
       const handlers = {
-        play: () => video.play(),
-        pause: () => video.pause(),
+        play: () => (waiting ? playLater(true) : video.play()),
+        pause: () => (waiting ? playLater(false) : video.pause()),
         previoustrack: previous,
         nexttrack: nextLink ? next : null,
         seekbackward: (details) => seekBy(-(details.seekOffset || 10)),

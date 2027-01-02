@@ -45,7 +45,7 @@
     {#- What needs doing about where the videos are, on servers that have a helper for it. -#}
     {% for kind, what in (admin.notices if admin else []) %}
       {% set computer = admin.there.computer %}
-      <div class="up-warn vf-notice" role="status"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg><div>
+      <div class="up-warn vf-notice" role="status"{% if kind == 'off' %} data-away="{{ url_for('manage.videos_folder_away') }}"{% endif %}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg><div>
         {% if kind == 'off' %}<b>{{ what }}</b> Videos on it won’t play until it’s back. Your library stays as it is.<br><a class="md-btn" href="{{ url_for('manage.videos_folder') }}">See the folder</a>
         {% elif kind == 'weak' %}<b>The {{ computer }} doesn’t get enough power.</b> It can slow down, and drives can switch off. Use the power supply made for it, or a drive with a power supply of its own.
         {% else %}<b>There’s no backup from the last month.</b> Your library’s details, accounts and history are on the {{ computer }}{% if admin.there.card.kind == 'card' %}’s card, and cards wear out{% endif %}.<br><a class="md-btn" href="{{ url_for('admin.backup_page') }}">Make a backup</a>{% endif %}
@@ -125,5 +125,6 @@
     {% if admin %}{% include "admin/_overview.html" %}{% endif %}
   </main>
   <script src="{{ url_for('static', filename='js/scan.js') }}" defer></script>
+  {% if admin and admin.notices | selectattr(0, 'equalto', 'off') | list %}<script src="{{ url_for('static', filename='js/away.js') }}" defer></script>{% endif %}
   {% if plugin_parts %}<script src="{{ url_for('static', filename='js/queue.js') }}" defer></script>{% endif %}
 {% endblock %}
