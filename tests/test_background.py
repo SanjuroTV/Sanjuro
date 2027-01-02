@@ -305,7 +305,8 @@ def test_only_getting_further_counts_as_still_working(app, monkeypatch):
 
 
 def test_still_working_is_about_the_services_own_turn(make_app):
-    app = make_app(NIGHTLY=True)
+    app = make_app()
+    app.config["NIGHTLY"] = True  # now, so that the real services don't start too and take turns during later tests
     background.still_working("nowhere")  # outside a turn: nothing happens
     seen, done = [], threading.Event()
 
