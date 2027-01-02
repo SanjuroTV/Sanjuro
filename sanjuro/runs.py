@@ -113,7 +113,8 @@ def reap_stale(model, now=utcnow, whatever_its_age=False, only=lambda run: True)
     if run_id is None or alive(heartbeat):
         return
     error, more = INTERRUPTED[model]
-    with write_transaction() as db:
+    # On a full disk it stays as it is, and the pages that look for one can still be read.
+    with full_disk.without_it(), write_transaction() as db:
         run = db.get(model, run_id)
         if run.active is None or alive(run.heartbeat_at) or not only(run):
             return

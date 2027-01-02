@@ -2,6 +2,8 @@
 
 import errno
 import shutil
+from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -9,9 +11,10 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from sanjuro.auth import sessions
 from sanjuro.db import engine
 from sanjuro.library import scan, scanning, thumbs
-from sanjuro.models import ScanRun
+from sanjuro.models import ScanRun, utcnow
 
 from .test_scan import put
 from .test_watch import full_scan, site  # noqa: F401
@@ -34,6 +37,26 @@ def test_pages_open_and_a_wide_still_falls_back(full, tmp_path):
     for address in ("/", "/library", "/admin/backup"):
         assert full.alice.get(address).status_code == 200, address
     assert thumbs.make_wide(tmp_path, 1, tmp_path / "film.mp4", 60) is False
+
+
+def test_everyone_stays_signed_in(site, monkeypatch):  # noqa: F811
+    """A page notes now and then when the session was last used. Without room for that it's shown all the same."""
+    later = utcnow() + sessions.TOUCH_INTERVAL + timedelta(minutes=1)
+    monkeypatch.setattr(sessions, "utcnow", lambda: later)
+
+    def renewed(answer):
+        return any(cookie.startswith(site.config["AUTH_COOKIE_NAME"] + "=") for cookie in answer.headers.getlist("Set-Cookie"))
+
+    @contextmanager
+    def no_room():
+        raise OperationalError("UPDATE", {}, Exception("database or disk is full"))
+        yield
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sessions, "write_transaction", no_room)
+        answer = site.alice.get("/library")
+        assert answer.status_code == 200 and not renewed(answer)
+    assert renewed(site.alice.get("/library"))
 
 
 def test_what_cannot_be_saved_says_why(site, monkeypatch):  # noqa: F811

@@ -5,6 +5,7 @@ from datetime import timedelta
 from flask import current_app, request
 from sqlalchemy import bindparam, delete, select, text, update
 
+from .. import full_disk
 from ..db import write_transaction
 from ..models import AuthSession, utcnow
 from .profiles import only_profile_id
@@ -66,17 +67,18 @@ def load_session(db, token):
         return None, False
     now = utcnow()
     if session.expires_at <= now:
-        with write_transaction() as writing:
+        with full_disk.without_it(), write_transaction() as writing:
             writing.execute(delete(AuthSession).where(AuthSession.token_hash == token_hash))
         return None, False
     if now - session.last_seen_at < TOUCH_INTERVAL:
         return session, False
     expires = now + _idle()
-    with write_transaction() as writing:
+    with full_disk.without_it(), write_transaction() as writing:
         writing.execute(
             update(AuthSession).where(AuthSession.token_hash == token_hash).values(last_seen_at=now, expires_at=expires)
         )
-    return session, True
+        return session, True
+    return session, False  # until it runs out, it's as good as it was
 
 
 def bearer_token():
