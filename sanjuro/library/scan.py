@@ -533,7 +533,7 @@ def _scan_batch(
                     fills[existing.id] = probed = {**probed, "chapters": found_chapters}
             if find_bars is not None and probed is not None and "bars" not in probed and existing.status == "ok":
                 box = _bars(find_bars, path, absolute, probed, result)
-                fills[existing.id] = {**probed, "bars": box}
+                fills[existing.id] = probed = {**probed, "bars": box}
                 if box:
                     recrop.append((existing.id, absolute, _stored_duration(probed), box))
                     continue

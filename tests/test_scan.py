@@ -595,6 +595,19 @@ def test_a_still_that_cannot_be_made_is_given_up_until_the_file_changes(app, con
         assert len(made) == 1 + 2 * STILL_TRIES
 
 
+def test_a_still_that_cannot_be_made_keeps_what_was_found_in_the_same_scan(app, content):
+    put(content, "Old.mp4")
+    looks = []
+    given = {"probe": Probe(), "thumbnail": lambda *args: None, "has_still": lambda video_id: False}
+    with app.app_context():
+        run_scan(content, **given)
+        for _ in range(2):
+            run_scan(content, **given, read_chapters=lambda *_: [], find_bars=lambda path, _probe: looks.append(path.name))
+        get_db().rollback()
+        probe = get_db().scalar(select(MediaFile)).probe
+        assert looks == ["Old.mp4"] and probe["bars"] is None and probe["chapters"] == [] and probe["still_tries"] == 2
+
+
 def test_a_file_is_on_the_storage_before_it_gets_its_name(tmp_path, monkeypatch):
     done = []
     real = os.fsync, os.replace
