@@ -83,6 +83,12 @@ def backups_dir(app=None):
     return folder
 
 
+def _files(app):
+    """What's in that folder. It isn't made for this, so pages that look can be read when the disk is full."""
+    folder = Path((app or current_app).config["DATA_DIR"]) / "backups"
+    return list(folder.iterdir()) if folder.is_dir() else []
+
+
 def _words(kind, name):
     """A step's text to come, happening and done, or None for one this version doesn't have. A restore's sections are "loaded", not
     "restored": nothing here is replaced before its last step."""
@@ -157,7 +163,7 @@ def last_restore():
 
 
 def _newest(app, pattern):
-    files = [p for p in backups_dir(app).iterdir() if pattern.match(p.name)]
+    files = [p for p in _files(app) if pattern.match(p.name)]
     if not files:
         return None
     newest = max(files, key=lambda p: p.stat().st_mtime)
@@ -321,7 +327,7 @@ def upload_path(app, token):
 def waiting_uploads(app):
     """Uploads not restored or discarded yet, newest first: `[(token, size, modified)]`. A directory listing."""
     found = []
-    for path in backups_dir(app).iterdir():
+    for path in _files(app):
         match = UPLOAD_NAME.match(path.name)
         if match:
             stat = path.stat()
@@ -331,7 +337,7 @@ def waiting_uploads(app):
 
 def clean_uploads(app):
     cutoff = time.time() - UPLOAD_TTL.total_seconds()
-    for path in backups_dir(app).iterdir():
+    for path in _files(app):
         if UPLOAD_NAME.match(path.name) and path.stat().st_mtime < cutoff:
             path.unlink(missing_ok=True)
 

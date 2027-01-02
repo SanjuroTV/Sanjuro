@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "_macros.html" import page_head %}
+{% from "_macros.html" import busy_bar, page_head %}
 {% from "admin/_backup.html" import chips, steps %}
 
 {% block title %}Restore{% endblock %}
@@ -17,7 +17,7 @@
       <section class="adm-panel adm-now" data-state="running" aria-live="polite">
         <div class="adm-running">
           <div class="adm-run-top"><p class="adm-big">Restoring…</p></div>
-          <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+          {{ busy_bar() }}
           {{ steps(run) }}
           <p class="adm-sub">Other pages are unavailable until it’s done. When it is, everyone is signed out: sign in with an account from the backup.</p>
         </div>

@@ -16,6 +16,7 @@ from pathlib import Path
 from flask import Flask, current_app
 from markupsafe import Markup
 
+from .. import full_disk
 from . import problems, registry, state
 from .context import context
 from .events import emit
@@ -423,6 +424,8 @@ def _guarded(name, fn, error_wait_s, setup=None):
                 was_on[0] = True
                 return fn(app)
         except Exception as error:  # noqa: BLE001  (logged and shown; the service waits and tries again)
+            if full_disk.caused(error):
+                raise  # not the plugin's fault: `background` says it once, and waits as long
             current_app.logger.exception("%s's background work failed", name)
             problems.report(name, "failed in the background", error)
             return error_wait_s

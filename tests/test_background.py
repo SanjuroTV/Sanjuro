@@ -1,5 +1,7 @@
 """The background framework: threads, services and children (`sanjuro/background.py`)."""
 
+import errno
+import logging
 import re
 import sys
 import threading
@@ -7,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from sanjuro import background, channel, update_checks, updating
 from sanjuro.db import after_commit, engine, get_db, write_transaction
@@ -115,6 +118,56 @@ def _turns_of(app, monkeypatch, step, setup=None):
 
     turn(first=True)
     return turn
+
+
+def test_a_full_disk_is_logged_once_and_the_work_goes_on_after_it(app, monkeypatch, caplog):
+    """A server that starts on a full disk can't do a service's `setup`. It's tried until there's space, and done again
+    when the disk was full during a turn, which may have left a queue's job as running."""
+    full = OperationalError("UPDATE", {}, Exception("database or disk is full"))
+    setups = [full, full]
+    steps = [None, OSError(errno.ENOSPC, "No space left on device"), full, None, ValueError("boom"), full]
+    done = []
+    finished = threading.Event()
+
+    def setup(_app):
+        done.append("setup")
+        if setups:
+            raise setups.pop(0)
+
+    def step(_app):
+        if not steps:
+            finished.set()
+            return 3600
+        done.append("step")
+        if (error := steps.pop(0)) is not None:
+            raise error
+        return 0
+
+    service = background.Service("test-full", step, start_delay_s=0, error_wait_s=0, setup=setup)
+    monkeypatch.setattr(background, "_wakes", {})
+    background.start_thread(app, service.name, background._loop(app, service))
+    assert finished.wait(5)
+    assert " ".join(done) == "setup setup setup step step setup step setup step step step setup"
+    # Once each time it got full, in a line of its own. Any other error is logged whole.
+    said = [r for r in caplog.records if r.getMessage().startswith("test-full has to wait")]
+    assert len(said) == 3 and not any(r.exc_info for r in said)
+    assert [r.exc_info[1].args for r in caplog.records if r.getMessage() == "test-full failed"] == [("boom",)]
+
+
+def test_the_log_file_says_nothing_of_a_full_disk(tmp_path, monkeypatch, capsys):
+    handler = background.LogFile(tmp_path / "background.log", maxBytes=1000)
+    record = logging.LogRecord("x", logging.INFO, "x", 1, "a line", None, None)
+
+    def fail(code):
+        def roll(_record):
+            raise OSError(code, "it failed")
+
+        monkeypatch.setattr(handler, "shouldRollover", roll)
+        handler.emit(record)
+        return capsys.readouterr().err
+
+    assert fail(errno.ENOSPC) == "" and "it failed" in fail(errno.EIO)
+    handler.close()
 
 
 def _all_copied_back(app):
@@ -252,7 +305,8 @@ def test_only_getting_further_counts_as_still_working(app, monkeypatch):
 
 
 def test_still_working_is_about_the_services_own_turn(make_app):
-    app = make_app(NIGHTLY=True)
+    app = make_app()
+    app.config["NIGHTLY"] = True  # now, so that the real services don't start too and take turns during later tests
     background.still_working("nowhere")  # outside a turn: nothing happens
     seen, done = [], threading.Event()
 

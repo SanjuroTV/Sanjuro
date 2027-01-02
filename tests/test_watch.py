@@ -9,8 +9,9 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from sanjuro import runs as all_runs
 from sanjuro.db import engine, get_db, write_transaction
-from sanjuro.library import scanning, watch
+from sanjuro.library import scanning, tries, watch
 from sanjuro.library.scan import FULL_SCAN_AT
 from sanjuro.models import MediaFile, MediaFolder, ScanRun, Video
 from sanjuro.settings import set_setting
@@ -233,6 +234,107 @@ def test_turns(site, monkeypatch):
         with write_transaction() as db:
             watch.save(db, None, False)
         assert watch.turn(site, night) == ("off", watch.OFF_WAIT_S)
+
+
+def cut_off(app, **values):
+    """A scan was running as the server went away, and it's back."""
+    with app.app_context():
+        with write_transaction() as db:
+            now = datetime.now(UTC).replace(tzinfo=None)
+            db.add(ScanRun(**{"state": "running", "active": 1, "trigger": "manual", "counts": {}, "started_at": now - timedelta(minutes=2), "heartbeat_at": now, **values}))
+        all_runs.end_left_over()
+
+
+def turn(app):
+    with app.app_context():
+        return watch.turn(app)
+
+
+@pytest.mark.parametrize("off", [False, True])
+def test_a_full_scan_that_was_cut_off_starts_again(site, off):
+    """Whoever started it, and with watching and the nightly scan off too. The first time at once, then it waits longer each time."""
+    full_scan(site)
+    if off:
+        with site.app_context(), write_transaction() as db:
+            set_setting(db, watch.INTERVAL, "off")
+            set_setting(db, watch.NIGHTLY, "false")
+    cut_off(site)
+    cut = runs(site)[-1]
+    assert cut.state == "interrupted" and "starts again by itself" in cut.error
+    assert "starts again by itself" in site.bob.get("/library").data.decode()
+    assert turn(site)[0].startswith("full scan") and [r.state for r in runs(site)] == ["finished", "interrupted", "finished"]
+    # Done: nothing waits any more.
+    done, wait = turn(site)
+    assert not done.startswith("full scan") and wait >= 60 and len(runs(site)) == 3
+    with site.app_context():
+        assert watch.read().cut_off is False and watch.read().again_at is None
+
+    # Cut off time after time.
+    cut_off(site)
+    cut_off(site)
+    done, wait = turn(site)
+    assert not done.startswith("full scan") and 200 < wait <= 300
+    cut_off(site)
+    assert 200 < turn(site)[1] <= (600 if off else 900)
+    # Someone doesn't wait for it.
+    site.bob.post("/library/scan")
+    assert runs(site)[-1].state == "finished"
+    with site.app_context():
+        assert watch.read().cut_off is False
+
+
+@pytest.mark.parametrize("page", ["/library", "/library/scan/panel"])
+def test_a_page_can_be_the_first_to_notice(site, page):
+    """After a power cut the web server answers before background work starts, and the scan has been silent for long."""
+    full_scan(site)
+    long_ago = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=20)
+    with site.app_context(), write_transaction() as db:
+        db.add(ScanRun(state="running", active=1, trigger="manual", counts={}, started_at=long_ago, heartbeat_at=long_ago))
+    assert site.bob.get(page).status_code == 200
+    assert runs(site)[-1].state == "interrupted"
+    with site.app_context():
+        all_runs.end_left_over()
+        assert watch.read().cut_off
+    assert "starts again by itself" in runs(site)[-1].error
+    assert turn(site)[0].startswith("full scan") and [r.state for r in runs(site)] == ["finished", "interrupted", "finished"]
+
+
+def test_scans_cut_off_after_hours_wait_longer_each_time_too(site):
+    full_scan(site)
+    waits = []
+    for _ in range(7):
+        cut_off(site)
+        with site.app_context(), write_transaction() as db:
+            tried, at = tries.parse(tries.get_setting(db, tries.AGAIN))
+            waits.append(round((at - datetime.now(UTC).replace(tzinfo=None)).total_seconds() / 60))
+            # It started when it was due, and ran for three hours.
+            set_setting(db, tries.AGAIN, f'{{"tries": {tried}, "at": "{(at - timedelta(hours=3, minutes=waits[-1])).isoformat()}"}}')
+    assert waits == [0, 5, 10, 20, 40, 60, 60]
+
+
+def test_what_else_was_cut_off_is_left_to_the_watcher(site):
+    """A scan someone was stopping stays stopped, and changed folders are found again by the next look."""
+    full_scan(site)
+    cut_off(site, state="stopping", stop_requested=True)
+    cut_off(site, trigger="watch", folders=1)
+    assert [r.state for r in runs(site)] == ["finished", "interrupted", "interrupted"]
+    assert not any("starts again" in r.error for r in runs(site)[1:])
+    assert turn(site)[0] == "nothing changed"
+
+
+def test_a_cut_off_scan_waits_for_the_folder(site):
+    """The drive isn't back yet: the scan is tried again until it is."""
+    full_scan(site)
+    cut_off(site)
+    away = site.content.with_name("away")
+    site.content.rename(away)
+    done, wait = turn(site)
+    assert not done.startswith("full scan") and wait > 200
+    away.rename(site.content)
+    with site.app_context(), write_transaction() as db:
+        tried, _at = tries.parse(tries.get_setting(db, tries.AGAIN))
+        set_setting(db, tries.AGAIN, f'{{"tries": {tried}, "at": "2020-01-01T00:00:00"}}')
+    assert turn(site)[0].startswith("full scan")
 
 
 def test_nightly_window():

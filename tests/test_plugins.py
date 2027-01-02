@@ -2,6 +2,7 @@
 enforces, installing, turning off and uninstalling, Library → Plugins, the events, page parts and backups they
 take part in. The example plugin (`tests/plugins/example`) uses every part of the API."""
 
+import errno
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -380,6 +381,20 @@ def test_a_service_sets_up_again_when_its_plugin_is_turned_back_on(monkeypatch):
     on[0] = True
     run(None)
     assert calls == ["setup", "step", "step", "setup", "step"]
+
+
+def test_a_full_disk_is_not_a_plugins_problem(site, monkeypatch):
+    import sanjuro.plugin_host as host
+
+    def step(_app):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(host.state, "enabled", lambda name: True)
+    problems.clear("example")
+    with site.app_context():
+        with pytest.raises(OSError, match="No space left"):
+            host._guarded("example", step, 1)(site)
+    assert problems.last("example") is None
 
 
 def test_a_plugins_pages_cannot_take_a_core_address(site):

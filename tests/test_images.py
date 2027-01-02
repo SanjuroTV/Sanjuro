@@ -92,6 +92,18 @@ def test_without_a_choice_every_image_is_the_automatic_one(library):
 # Movies and episodes
 
 
+def test_an_empty_still_counts_as_none(library):
+    """A power cut could leave one in an older version."""
+    _stills(library)
+    ikiru = ids(library)["Ikiru"]
+    assert library.bob.get(f"/thumb/{ikiru}").data == b"scan still of Ikiru"
+    with library.app_context():
+        video_id = get_db().scalar(select(Video.id).where(Video.title == "Ikiru"))
+        thumb_path(Path(library.config["DATA_DIR"]), video_id).write_bytes(b"")
+    shown = library.bob.get(f"/thumb/{ikiru}")
+    assert shown.status_code == 200 and shown.data and shown.data != b"scan still of Ikiru"  # its poster
+
+
 def test_a_chosen_still_replaces_the_scan_still_until_its_reset(library, grabs):
     _stills(library)
     v = ids(library)

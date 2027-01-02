@@ -7,7 +7,7 @@
     chevron; the description and the actions move into its details, as buttons with words. The dialogs are sheets
     from the bottom on phones (`.form-dialog`). -#}
 {% extends "layout.html" %}
-{% from "_macros.html" import csrf, page_head %}
+{% from "_macros.html" import busy_bar, csrf, page_head %}
 {% from "_plugins.html" import automatic_panel, install_dialog, kind_icon, plugin_tabs, uninstall_dialog, update_all_dialog, update_badge, update_dialog, updates_head %}
 
 {% block title %}Plugins{% endblock %}
@@ -115,7 +115,7 @@
     {% if run.steps %}
       <h2 id="pb-run-h">{{ 'Updating' if run.updating else 'Installing' }} {{ run.what }}</h2>
       <p class="adm-sub">This can take a minute. You can leave this page, and whoever is watching isn’t interrupted.</p>
-      <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+      {{ busy_bar() }}
       <ol class="up-steps">
         {% for state, text in run.steps %}<li class="is-{{ state }}"{% if state == 'now' %} aria-current="step"{% endif %}><i aria-hidden="true">{% if state == 'done' %}✓{% endif %}</i><span>{{ text }}</span></li>{% endfor %}
       </ol>

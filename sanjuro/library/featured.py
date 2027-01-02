@@ -31,7 +31,7 @@ from flask import current_app
 from sqlalchemy import bindparam, delete, func, select, text
 from sqlalchemy.orm import Session
 
-from .. import background, plugin_host, runs
+from .. import background, plugin_host, runs, whole_files
 from ..db import engine, write_transaction
 from ..models import FeaturedPick, FeaturedRun, ReviewItem, Series, Video
 from . import lists, meta
@@ -171,7 +171,7 @@ _NEEDS_REVIEW = select(ReviewItem.group_id).where(ReviewItem.video_id == Video.i
 
 
 def _has_still(data_dir, video):
-    return bool(video.art_still) or thumb_path(data_dir, video.id).is_file()
+    return bool(video.art_still) or whole_files.there(thumb_path(data_dir, video.id))
 
 
 def _movie_can_feature(data_dir, row):

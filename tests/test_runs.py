@@ -66,7 +66,7 @@ def test_a_dead_run_is_reaped_before_a_claim_waits_on_it(app):
             db.get(ScanRun, scan_id).heartbeat_at = utcnow() - runs.STALE_AFTER - timedelta(seconds=1)
         assert runs.claim("restore", "busy", {"kind": "restore", "steps": []})
         reaped = get(ScanRun, scan_id)
-        assert (reaped.state, reaped.active) == ("interrupted", None) and "restarted" in reaped.error
+        assert (reaped.state, reaped.active) == ("interrupted", None) and "starts again by itself" in reaped.error
         assert reaped.video_id_after == 0
 
 

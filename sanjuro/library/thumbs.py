@@ -2,6 +2,7 @@ import os
 import threading
 from pathlib import Path
 
+from .. import full_disk, whole_files
 from . import probe
 
 CARD_WIDTH = 480
@@ -19,12 +20,15 @@ def wide_path(data_dir, video_id):
 
 
 def _write(destination, source, duration_s, width, box=None, dar=None):
-    """Make a still into a file of its own, then rename it into place, so no one reads half an image."""
+    """Make a still into a file of its own, then rename it into place, so no one reads half an image. A full disk
+    raises: it says nothing about whether the video gives a picture."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_name(f"{destination.stem}.{os.getpid()}.{threading.get_ident()}.part.jpg")
     try:
-        if probe.make_thumbnail(source, partial, duration_s, width=width, box=box, dar=dar):
-            os.replace(partial, destination)
+        made = probe.make_thumbnail(source, partial, duration_s, width=width, box=box, dar=dar)
+        full_disk.look(destination.parent)
+        if made:
+            whole_files.put(partial, destination)
             return True
         return False
     finally:
@@ -35,16 +39,19 @@ def make_wide(data_dir, video_id, source, duration_s, box=None, dar=None):
     """Write the wide still from the same frame as the card still, black bars cropped off by `box` as the card
     still's are, at the shape `dar` when a plugin corrects it (`library.display`). Returns whether it exists now."""
     destination = wide_path(data_dir, video_id)
-    if destination.is_file():
+    if whole_files.there(destination):
         return True
-    _write(destination, source, duration_s, WIDE_WIDTH, box, dar)
-    return destination.is_file()
+    with full_disk.without_it():
+        _write(destination, source, duration_s, WIDE_WIDTH, box, dar)
+    return whole_files.there(destination)
 
 
 def make_card(data_dir, video_id, source, duration_s, box=None, dar=None):
     """Write the card still again (a change of shape asked for it: `library.display.remake_marker`). Returns
-    whether it was made."""
-    return _write(thumb_path(data_dir, video_id), source, duration_s, CARD_WIDTH, box, dar)
+    whether it was made: not on a full disk, where the old one stays."""
+    with full_disk.without_it():
+        return _write(thumb_path(data_dir, video_id), source, duration_s, CARD_WIDTH, box, dar)
+    return False
 
 
 def make_for(app):

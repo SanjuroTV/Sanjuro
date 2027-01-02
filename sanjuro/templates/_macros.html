@@ -100,6 +100,13 @@
   </header>
 {%- endmacro %}
 
+{#- A bar that moves without saying how far the work is. Its script keeps it going evenly while the page, or the part with the
+    bar, is replaced; it's there again each time, as it has to run before the bar is drawn. -#}
+{% macro busy_bar(name="adm-progress") -%}
+  <div class="{{ name }} is-busy" aria-hidden="true"><i></i></div>
+  <script src="{{ url_for('static', filename='js/busy.js') }}"></script>
+{%- endmacro %}
+
 {#- A progress bar filled to `pct` percent (0–100); `held` greys it while the work waits. Plugins' templates draw
     theirs with this, having no styles of their own. -#}
 {% macro progress(pct, held=false) -%}

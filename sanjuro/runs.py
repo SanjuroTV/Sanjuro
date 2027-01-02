@@ -23,7 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import background, channel, outage, updating
+from . import background, channel, full_disk, outage, updating
 from .db import after_commit, engine, write_transaction
 from .models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun, Video, utcnow
 
@@ -56,6 +56,8 @@ NOT_RUNNING = "Background work isn’t running. Try again in a minute."
 NOT_STARTED = "Background work couldn’t start it. The server’s log says why."
 # What does each kind's work (`work`).
 _WORK = {}
+# What to do about a run that was cut off with its process (`cut_off`).
+_CUT_OFF = {}
 
 
 class Busy(Exception):
@@ -80,6 +82,17 @@ INTERRUPTED = {
 }
 
 
+def cut_off(model):
+    """The decorated function is called with the write session and a run of `model` that was just marked interrupted, by whoever
+    noticed first: after a power cut a page can, before background work has started. It can return what the run's page then says."""
+
+    def register(function):
+        _CUT_OFF[model] = function
+        return function
+
+    return register
+
+
 def active_id(read, model):
     """The running run's id: a seek on the unique `active` index."""
     return read.scalar(select(model.id).where(model.active == 1))
@@ -100,13 +113,16 @@ def reap_stale(model, now=utcnow, whatever_its_age=False, only=lambda run: True)
     if run_id is None or alive(heartbeat):
         return
     error, more = INTERRUPTED[model]
-    with write_transaction() as db:
+    # On a full disk it stays as it is, and the pages that look for one can still be read.
+    with full_disk.without_it(), write_transaction() as db:
         run = db.get(model, run_id)
         if run.active is None or alive(run.heartbeat_at) or not only(run):
             return
         run.state, run.active, run.finished_at, run.error = "interrupted", None, now(), error
         if more is not None:
             more(db, run)
+        if model in _CUT_OFF:
+            run.error = _CUT_OFF[model](db, run) or run.error
         _restore_changed(run)
 
 
@@ -333,5 +349,5 @@ def _done(app, kind, run_id, given):
         with write_transaction() as db:
             run = db.get(MODELS[kind], run_id)
             if run is not None:
-                end(run, "failed", f"{type(error).__name__}: {error}")
+                end(run, "failed", full_disk.words(error))
         raise
