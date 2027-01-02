@@ -16,6 +16,7 @@ from ...auth.permissions import deny
 from ...db import get_db
 from ... import activity
 from ... import plugin_host
+from ... import whole_files
 from ...library import art, display, lists, subtitles as subtitle_files
 from ...library.thumbs import make_card, make_wide, thumb_path, wide_path
 from ...models import CollectionItem, Series, Video
@@ -257,7 +258,7 @@ def _video_image(db, video, wide):
     poster = video.poster_path or (video.series.poster_path if video.series else None)
     if wide:
         wide_file = wide_path(data_dir, video_id)
-        if not wide_file.is_file():
+        if not whole_files.there(wide_file):
             source = (_content_dir() / video.file.path).resolve()
             duration = video.duration_s
             box = art.stored_bars(video.file.probe)
@@ -265,7 +266,7 @@ def _video_image(db, video, wide):
             db.rollback()  # don't hold a read transaction while ffmpeg runs
             if _content_dir() in source.parents and source.is_file():
                 make_wide(data_dir, video_id, source, duration, box, dar)
-        if wide_file.is_file():
+        if whole_files.there(wide_file):
             return send_file(wide_file, max_age=3600)
     made = thumb_path(data_dir, video_id)
     marker = display.remake_marker(data_dir, video_id)
@@ -280,7 +281,7 @@ def _video_image(db, video, wide):
             # Not when the shape changed again meanwhile: that change's still is still to be made.
             if _stamp(marker) == asked:
                 marker.unlink(missing_ok=True)
-    if made.is_file():
+    if whole_files.there(made):
         return send_file(made, max_age=3600)
     return _image(poster)
 

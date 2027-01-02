@@ -1,4 +1,5 @@
 {# Shared pieces of choosing the videos' folder (`web/videos_folder.py`). #}
+{% from "_macros.html" import busy_bar %}
 
 {% macro icon(name, size=24) -%}
   <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{ {
@@ -23,7 +24,7 @@
 {% macro waiting(title, note, live) -%}
   <div class="welcome-box" role="status" data-welcome-live="{{ live }}">
     <p><b>{{ title }}</b></p>
-    <div class="welcome-bar is-busy" aria-hidden="true"><i></i></div>
+    {{ busy_bar("welcome-bar") }}
     <p class="hint">{{ note }}</p>
   </div>
   <script src="{{ url_for('static', filename='js/welcome.js') }}" defer></script>

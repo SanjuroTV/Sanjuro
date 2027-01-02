@@ -3,6 +3,7 @@
   and `/library/scan/panel` serves it alone, so the page can refresh it while a scan runs (scan.js).
   Takes run, active, can_stop, now and, on the Overview, just_done.
 #}
+{% from "_macros.html" import busy_bar %}
 {% from "manage/_scan.html" import counts_mini, changed_of, how_started %}
 {% set just_done = just_done | default(false) %}
 <div class="adm-scan-live" data-scan-live data-state="{{ 'running' if active else 'idle' }}"
@@ -14,7 +15,7 @@
       <p class="adm-sub">{{ how_started(run) }} · {{ run.started_at | local('when') }}.
         {%- if run.state == 'running' and not can_stop and not run.automatic %} Only {{ run.starter_name ~ ' or an admin' if run.starter_name else 'an admin' }} can stop this scan.{% endif %}</p>
     </div>
-    <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+    {{ busy_bar() }}
     {% if run.current_path %}<p class="adm-path">Now at {{ run.current_path }}</p>{% endif %}
     {{ counts_mini(run.counts) }}
     <p class="adm-sub">You can leave this page; the scan keeps going. Now missing is counted at the end.</p>

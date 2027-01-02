@@ -9,6 +9,7 @@ changed folders (`watch`), or the nightly full scan (`nightly`); see `watch.py`.
 """
 
 import os
+from functools import partial
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -17,15 +18,15 @@ from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import helper, runs
+from .. import helper, runs, whole_files
 from ..db import engine, write_transaction
 from ..models import MediaFile, ScanRun, Video
 from ..settings import get_setting
 from .probe import ToolMissing, probe_file, read_chapters, require_tool
 from .scan import FULL_SCAN_AT, FolderGone, scan
-from . import art
+from . import art, tries
 from . import subtitles as subtitle_files
-from .thumbs import make_for
+from .thumbs import make_for, thumb_path
 
 
 class ScanError(Exception):
@@ -238,19 +239,20 @@ def start(app, user_id, *, trigger="manual", folders=None):
         except ToolMissing as error:
             raise ScanError(str(error)) from None
 
+    def values(db):
+        if folders is None:
+            tries.goes_on(db)  # whoever starts it, it's the one that was cut off
+        return {
+            "started_by": user_id,
+            "trigger": trigger,
+            "folders": len(folders) if folders is not None else None,
+            "counts": {},
+            "errors": "",
+            "video_id_before": newest_video_id(db),
+        }
+
     try:
-        run_id = runs.claim(
-            "scan",
-            "A scan is already running.",
-            lambda db: {
-                "started_by": user_id,
-                "trigger": trigger,
-                "folders": len(folders) if folders is not None else None,
-                "counts": {},
-                "errors": "",
-                "video_id_before": newest_video_id(db),
-            },
-        )
+        run_id = runs.claim("scan", "A scan is already running.", values)
     except runs.Busy as error:
         raise ScanError(str(error)) from None
 
@@ -259,12 +261,24 @@ def start(app, user_id, *, trigger="manual", folders=None):
     return run_id
 
 
+@runs.cut_off(ScanRun)
+def _starts_again(db, run):
+    """A full scan that no one was stopping is started again by the watcher. One of changed folders needs nothing: they still look
+    changed, so the watcher's next look finds them."""
+    if run.folders is not None or run.stop_requested:
+        return None
+    tries.cut_off(db, run.finished_at)
+    return "The server went away during the scan. The scan starts again by itself."
+
+
 @runs.work("scan")
 def _work(app, run_id, root, folders=None):
     with Session(engine()) as read:
         trigger = read.get(ScanRun, run_id).trigger
     probe = app.config.get("LIBRARY_PROBE") or probe_file
     thumbnail = app.config.get("LIBRARY_THUMBNAILER") or make_for(app)
+    # A stand-in (the tests) may write none, so only real stills are looked for.
+    has_still = None if app.config.get("LIBRARY_THUMBNAILER") else partial(_has_still, app.config["DATA_DIR"])
     subtitles = app.config.get("LIBRARY_SUBTITLER") or subtitles_for(app)
     # A stand-in probe (the tests) doesn't ask ffprobe for chapters unless one is configured. A real scan does,
     # once, for files probed before chapters were stored.
@@ -276,7 +290,8 @@ def _work(app, run_id, root, folders=None):
     try:
         scan(
             root, run_id=run_id, probe=probe, thumbnail=thumbnail, subtitles=subtitles,
-            data_dir=app.config["DATA_DIR"], read_chapters=chapters, find_bars=bars, folders=folders,
+            data_dir=app.config["DATA_DIR"], read_chapters=chapters, find_bars=bars, has_still=has_still,
+            folders=folders,
             settle_s=SETTLE_S if trigger in runs.AUTOMATIC_SCANS else None,
         )
     except FolderGone as error:
@@ -284,6 +299,10 @@ def _work(app, run_id, root, folders=None):
     except Exception:
         # scan() has already recorded the failure on the run.
         current_app.logger.exception("Scan %s failed", run_id)
+
+
+def _has_still(data_dir, video_id):
+    return whole_files.there(thumb_path(data_dir, video_id))
 
 
 def subtitles_for(app):

@@ -12,7 +12,8 @@ A file rewritten in place under the same name doesn't change its folder's time, 
 02:00 server time (`trigger='nightly'`). Watching needs one full scan to have recorded the folders; when none
 has, the watcher starts one. On a new server it waits for the first account, as a scan would hold up restoring a
 backup, and for the plugins chosen in the setup (`welcome.may_scan`). Either is tried again when the media folder wasn't
-there or went away, waiting longer each time (`tries.py`).
+there or went away, waiting longer each time. A full scan that was cut off, by a power cut or a restart, is started again
+too, whoever had started it and even when watching is off (`tries.py`).
 
 Settings, in `settings`: how often to look (`scan_watch`: off, 5, 15 or 60 minutes) and the nightly scan
 (`scan_nightly`). Read in one statement by primary key `IN (...)`. The last look is in `scan_watch_status`.
@@ -38,7 +39,7 @@ INTERVAL = "scan_watch"
 NIGHTLY = "scan_nightly"
 STATUS = "scan_watch_status"
 FULL_STARTED = tries.FULL_STARTED
-KEYS = (INTERVAL, NIGHTLY, STATUS, FULL_SCAN_AT, FULL_STARTED, tries.AGAIN)
+KEYS = (INTERVAL, NIGHTLY, STATUS, FULL_SCAN_AT, FULL_STARTED, tries.AGAIN, tries.CUT_OFF)
 
 # Minutes between looks, as offered; the first is the default.
 INTERVALS = (15, 5, 60)
@@ -66,8 +67,10 @@ class Config:
     full_at: datetime | None = None
     # When the watcher last started a full scan (naive UTC).
     full_started: datetime | None = None
-    # When to try again a full scan that the media folder was missing for (naive UTC), or None.
+    # When to try again a full scan that the media folder was missing for, or that was cut off (naive UTC), or None.
     again_at: datetime | None = None
+    # Whether a full scan was cut off, as the server went away.
+    cut_off: bool = False
     # The last look: {"at": ISO UTC, "changed": folders, "run": id or None, "note": text or None}.
     status: dict | None = None
 
@@ -84,6 +87,7 @@ def load(db):
     config.full_at = _time(found.get(FULL_SCAN_AT))
     config.full_started = _time(found.get(FULL_STARTED))
     config.again_at = tries.parse(found.get(tries.AGAIN))[1]
+    config.cut_off = tries.CUT_OFF in found
     try:
         status = json.loads(found.get(STATUS) or "null")
         config.status = status if isinstance(status, dict) else None
@@ -227,10 +231,12 @@ def turn(app, now=None):
     if not _set_up():
         return "waiting for the setup", SETUP_WAIT_S
     config = read()
-    if config.interval is None and not config.nightly:
+    if config.interval is None and not config.nightly and not config.cut_off:
         return "off", OFF_WAIT_S
     retry = None
-    if config.interval is not None and first_due(now, config):
+    if config.cut_off and not _too_soon(now, config):
+        done, retry = full_scan(app, now)
+    elif config.interval is not None and first_due(now, config):
         # Nothing to compare with until a full scan has recorded the folders.
         done, retry = full_scan(app, now)
     elif config.nightly and nightly_due(now, config):
@@ -246,7 +252,7 @@ def turn(app, now=None):
         waits.append(config.interval * 60)
     if config.nightly:
         waits.append((background.next_at(NIGHTLY_HOUR, now) - now).total_seconds())
-    return done, max(1.0, min(waits))
+    return done, max(1.0, min(waits, default=OFF_WAIT_S))
 
 
 def step(app):

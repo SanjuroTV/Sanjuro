@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from datetime import timedelta
 
@@ -5,6 +6,7 @@ import pytest
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
+from sanjuro import whole_files
 from sanjuro.db import engine, get_db, write_transaction
 from sanjuro.library import meta
 from sanjuro.library.scan import FULL_SCAN_AT, _batches, purge, scan
@@ -549,6 +551,44 @@ def test_black_bars_are_found_on_new_files_and_once_on_known_ones(app, content):
         looks.clear()
         run_scan(content, probe=Probe(), thumbnail=thumbnail, find_bars=find)
         assert looks == []
+
+
+def test_a_still_that_was_never_made_is_made_by_the_next_scan(app, content, tmp_path):
+    """The server went away between adding a video and making its still, or left an empty one."""
+    for name in ("Gone.mp4", "Empty.mp4", "Whole.mp4"):
+        put(content, name)
+    made = []
+
+    def has_still(video_id):
+        return whole_files.there(tmp_path / f"{video_id}.jpg")
+
+    def thumbnail(video_id, absolute, duration, box=None):
+        made.append((absolute.name, duration, box))
+        (tmp_path / f"{video_id}.jpg").write_bytes(b"still")
+
+    with app.app_context():
+        run_scan(content, probe=Probe(), thumbnail=thumbnail, has_still=has_still)
+        video = {f.path: v for v, f in get_db().execute(select(Video.id, MediaFile).join(MediaFile, Video.file_id == MediaFile.id))}
+        get_db().rollback()
+        duration = made[0][1]
+        made.clear()
+        (tmp_path / f"{video['Gone.mp4']}.jpg").unlink()
+        (tmp_path / f"{video['Empty.mp4']}.jpg").write_bytes(b"")
+        run_scan(content, probe=Probe(), thumbnail=thumbnail, has_still=has_still)
+        assert sorted(made) == [("Empty.mp4", duration, None), ("Gone.mp4", duration, None)]
+        made.clear()
+        run_scan(content, probe=Probe(), thumbnail=thumbnail, has_still=has_still)
+        assert made == []
+
+
+def test_a_file_is_on_the_storage_before_it_gets_its_name(tmp_path, monkeypatch):
+    done = []
+    real = os.fsync, os.replace
+    monkeypatch.setattr(os, "fsync", lambda fd: (done.append("written"), real[0](fd)))
+    monkeypatch.setattr(os, "replace", lambda a, b: (done.append("named"), real[1](a, b)))
+    (tmp_path / "part").write_bytes(b"still")
+    whole_files.put(tmp_path / "part", tmp_path / "still.jpg")
+    assert done == ["written", "named"] and (tmp_path / "still.jpg").read_bytes() == b"still"
 
 
 def test_thumbnail_crop_filter():

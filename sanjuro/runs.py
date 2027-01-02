@@ -56,6 +56,8 @@ NOT_RUNNING = "Background work isn’t running. Try again in a minute."
 NOT_STARTED = "Background work couldn’t start it. The server’s log says why."
 # What does each kind's work (`work`).
 _WORK = {}
+# What to do about a run that was cut off with its process (`cut_off`).
+_CUT_OFF = {}
 
 
 class Busy(Exception):
@@ -78,6 +80,17 @@ INTERRUPTED = {
     PluginRun: ("It stopped reporting progress; the server may have restarted. Install it again.", None),
     FeaturedRun: ("It stopped reporting progress; the server may have restarted. The next one builds them.", None),
 }
+
+
+def cut_off(model):
+    """The decorated function is called with the write session and a run of `model` that was just marked interrupted, as its process is known
+    to have ended, so it isn't still going on. It can return what the run's page then says."""
+
+    def register(function):
+        _CUT_OFF[model] = function
+        return function
+
+    return register
 
 
 def active_id(read, model):
@@ -107,6 +120,8 @@ def reap_stale(model, now=utcnow, whatever_its_age=False, only=lambda run: True)
         run.state, run.active, run.finished_at, run.error = "interrupted", None, now(), error
         if more is not None:
             more(db, run)
+        if whatever_its_age and model in _CUT_OFF:
+            run.error = _CUT_OFF[model](db, run) or run.error
         _restore_changed(run)
 
 

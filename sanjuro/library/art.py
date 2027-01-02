@@ -16,6 +16,7 @@ import threading
 from fractions import Fraction
 from pathlib import Path
 
+from .. import whole_files
 from . import probe
 
 OWNERS = ("video", "series", "collection")
@@ -181,7 +182,7 @@ def grab(data_dir, source, owner, owner_id, shape, time_s, box, dar=None):
         if result.returncode != 0 or not all(path.is_file() and path.stat().st_size for path in partials):
             raise ArtError("FFmpeg couldn't grab that frame.")
         for partial, target in zip(partials, targets):
-            os.replace(partial, target)
+            whole_files.put(partial, target)
     finally:
         for partial in partials:
             partial.unlink(missing_ok=True)

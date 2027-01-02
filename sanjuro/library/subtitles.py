@@ -16,6 +16,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from .. import whole_files
 from .probe import run_tool
 
 # Codecs ffmpeg can turn into WebVTT.
@@ -242,7 +243,7 @@ def _write_vtt(path, text):
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(text)
-        os.replace(name, path)
+        whole_files.put(name, path)
     except BaseException:
         try:
             os.unlink(name)

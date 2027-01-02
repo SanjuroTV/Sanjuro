@@ -2,6 +2,7 @@ import os
 import threading
 from pathlib import Path
 
+from .. import whole_files
 from . import probe
 
 CARD_WIDTH = 480
@@ -24,7 +25,7 @@ def _write(destination, source, duration_s, width, box=None, dar=None):
     partial = destination.with_name(f"{destination.stem}.{os.getpid()}.{threading.get_ident()}.part.jpg")
     try:
         if probe.make_thumbnail(source, partial, duration_s, width=width, box=box, dar=dar):
-            os.replace(partial, destination)
+            whole_files.put(partial, destination)
             return True
         return False
     finally:
@@ -35,10 +36,10 @@ def make_wide(data_dir, video_id, source, duration_s, box=None, dar=None):
     """Write the wide still from the same frame as the card still, black bars cropped off by `box` as the card
     still's are, at the shape `dar` when a plugin corrects it (`library.display`). Returns whether it exists now."""
     destination = wide_path(data_dir, video_id)
-    if destination.is_file():
+    if whole_files.there(destination):
         return True
     _write(destination, source, duration_s, WIDE_WIDTH, box, dar)
-    return destination.is_file()
+    return whole_files.there(destination)
 
 
 def make_card(data_dir, video_id, source, duration_s, box=None, dar=None):

@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "_macros.html" import csrf, page_head %}
+{% from "_macros.html" import busy_bar, csrf, page_head %}
 {% from "admin/_backup.html" import steps %}
 {% from "browse/_macros.html" import menu_chevron %}
 
@@ -20,7 +20,7 @@
         <section class="adm-panel adm-now" data-state="running" aria-live="polite">
           <div class="adm-running">
             <div class="adm-run-top"><p class="adm-big">Making a backup… <span class="adm-pct">started {{ active.started_at | local('seconds') }}</span></p></div>
-            <div class="adm-progress is-busy" aria-hidden="true"><i></i></div>
+            {{ busy_bar() }}
             {{ steps(active) }}
             <p class="adm-sub">You can leave this page; the backup keeps going.</p>
           </div>

@@ -280,7 +280,7 @@ class _Run:
 
 def scan(
     content_dir, *, run_id, batch_size=BATCH_SIZE, probe=probe_file, thumbnail=None, subtitles=None, data_dir=None,
-    read_chapters=None, find_bars=None, now=utcnow, folders=None, settle_s=None,
+    read_chapters=None, find_bars=None, has_still=None, now=utcnow, folders=None, settle_s=None,
 ):
     """Scan the whole content folder, or with `folders` only those folders, reporting to a `scan_runs` row.
 
@@ -300,6 +300,8 @@ def scan(
     `find_bars(absolute_path, probe)` gives the picture inside any black bars (`art.bars`), or None. It's stored
     as `probe["bars"]` (None when there are none) on each new file, and once on an unchanged file whose probe has
     no such key; when bars are found there, that file's video gets its still made again, cropped. None skips this.
+    `has_still(video_id)` says whether an unchanged file's video has its still. One that doesn't, as the server went away before it was
+    made, gets it now. None skips this.
     `folders` (relative paths, "" for the media folder) scans just those folders, each without its subfolders; a
     file not found there is marked missing, and so are the files of a subfolder that's gone. Without it, every
     folder is walked and files not seen anywhere are marked missing at the end; then those missing for
@@ -326,7 +328,7 @@ def scan(
         for found_folders, batch in _batches(items, batch_size):
             stopped = _scan_batch(
                 root, batch, result, probe, now, thumbnail, run, subtitles, data_dir, read_chapters, find_bars,
-                walked=walked, found_folders=found_folders,
+                has_still=has_still, walked=walked, found_folders=found_folders,
             )
             if stopped:
                 break
@@ -468,7 +470,7 @@ def _bars(find_bars, path, absolute, probe_doc, result):
 
 def _scan_batch(
     root, batch, result, probe, now, thumbnail, run, subtitles=None, data_dir=None, read_chapters=None, find_bars=None,
-    *, walked, found_folders=(),
+    *, has_still=None, walked, found_folders=(),
 ):
     """Scan one batch. Returns True if a stop was requested part way through."""
     known = {}
@@ -489,6 +491,8 @@ def _scan_batch(
     fills = {}
     # Unchanged files whose bars were just found: `(file id, absolute, duration, box)`, their stills made again.
     recrop = []
+    # Every other unchanged file that plays, whose still may be missing: `(file id, path, absolute, probe)`.
+    unchanged = []
     stopped = False
     last_path = None
     for path, absolute, beside, folder in batch:
@@ -529,6 +533,9 @@ def _scan_batch(
                 fills[existing.id] = {**probed, "bars": box}
                 if box:
                     recrop.append((existing.id, absolute, _stored_duration(probed), box))
+                    continue
+            if existing.status == "ok":
+                unchanged.append((existing.id, path, absolute, probed or {}))
             continue
         if walked.settling(stat.st_mtime):
             # Still changing, perhaps still being copied: left for a later scan, which its folder will get.
@@ -591,6 +598,17 @@ def _scan_batch(
         for file_id, absolute, duration, box in recrop:
             if file_id in video_of:
                 thumbnail(video_of[file_id], absolute, duration, box)
+    if thumbnail is not None and has_still is not None and unchanged:
+        # Their videos, in one read by the unique file id.
+        with Session(engine()) as read:
+            file_ids = [file_id for file_id, *_rest in unchanged]
+            video_of = dict(read.execute(select(Video.file_id, Video.id).where(Video.file_id.in_(file_ids))).all())
+        for file_id, path, absolute, probed in unchanged:
+            if file_id in video_of and not has_still(video_of[file_id]):
+                if run.stop_requested():
+                    return True
+                run.beat(path)
+                thumbnail(video_of[file_id], absolute, _stored_duration(probed), probed.get("bars"))
     if subtitles is not None:
         for fingerprint_, absolute, probed in with_text:
             if run.stop_requested():

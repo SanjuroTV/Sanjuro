@@ -1,5 +1,5 @@
 {# Shared pieces of the welcome pages. #}
-{% from "_macros.html" import csrf %}
+{% from "_macros.html" import busy_bar, csrf %}
 
 {% macro head(kind, title) -%}
   <div class="welcome-head"><span class="welcome-dot is-{{ kind }}" aria-hidden="true">{{ '✓' if kind == 'ok' else '!' }}</span><div><h1>{{ title }}</h1>{% if caller %}<p>{{ caller() }}</p>{% endif %}</div></div>
@@ -32,7 +32,7 @@
 {% macro scanning(files, title, note) -%}
   <div class="welcome-box" role="status" data-welcome-live="{{ files.state }}">
     <p class="welcome-scan"><b>{{ title }}</b><span>{% if files.seen %}{{ '{:,}'.format(files.seen) }} file{{ '' if files.seen == 1 else 's' }} so far{% endif %}</span></p>
-    <div class="welcome-bar is-busy" aria-hidden="true"><i></i></div>
+    {{ busy_bar("welcome-bar") }}
     <p class="hint">{{ note }}</p>
   </div>
 {%- endmacro %}
