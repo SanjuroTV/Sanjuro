@@ -71,9 +71,10 @@
               video.setAttribute("src", url);
               if (video.autoplay) video.play().catch(function () {});
             }
-            // Clicking the tab icon plays without showing the tab, so the clip would be what starts.
+            // Clicking the tab icon plays without showing the tab, so the clip would be what starts. While the movie's file is
+            // away (player.js), it has no address on purpose.
             video.addEventListener("play", function () {
-              if (!movie()) useMovie();
+              if (!movie() && !video.closest(".vp.away")) useMovie();
             });
             // player.js takes over by the time the page has loaded. If it didn't (it failed to load), the
             // browser's own controls are better than none.

@@ -119,10 +119,13 @@
   let heldPlaying = false;
   // Where it was, while the page says that the video's file is away: `{ at, play, rate }`. `play`: whether it goes on by itself once that's back.
   let waiting = null;
+  function playLater(play) {
+    waiting.play = play;
+    syncPlay();
+  }
   function togglePlay() {
     if (waiting) {
-      waiting.play = !waiting.play;
-      syncPlay();
+      playLater(!waiting.play);
       return;
     }
     if (heldPlaying) {
@@ -884,7 +887,7 @@
   // A touch screen keeps :hover on the last thing tapped, so only a real pointer's hover holds the bar.
   const hovers = window.matchMedia("(hover: hover)");
   function busy() {
-    return scrubbing || !menu.hidden || !keysPanel.hidden || (hovers.matches && root.querySelector(".vp-controls:hover"));
+    return waiting || scrubbing || !menu.hidden || !keysPanel.hidden || (hovers.matches && root.querySelector(".vp-controls:hover"));
   }
   function reveal() {
     root.classList.remove("idle");
@@ -1135,6 +1138,7 @@
   // Without its address, so no browser keeps asking for the file: Safari asks hundreds of times a second.
   function waitForIt() {
     waiting = place();
+    root.classList.add("away"); // first, so that nothing puts the address back (watch.html)
     awayNote.hidden = false;
     setMenu(false);
     video.autoplay = false;
@@ -1142,11 +1146,13 @@
     video.removeAttribute("src");
     video.load();
     syncPlay();
+    reveal();
   }
   function goOn() {
     const { at, play, rate } = waiting;
     waiting = null;
     awayNote.hidden = true;
+    root.classList.remove("away");
     loadedAt = movedAt = Date.now();
     video.autoplay = false;
     video.addEventListener("loadedmetadata", () => {
@@ -1168,8 +1174,8 @@
         artwork: video.poster ? [{ src: video.poster, sizes: "480x270", type: "image/jpeg" }] : [],
       });
       const handlers = {
-        play: () => video.play(),
-        pause: () => video.pause(),
+        play: () => (waiting ? playLater(true) : video.play()),
+        pause: () => (waiting ? playLater(false) : video.pause()),
         previoustrack: previous,
         nexttrack: nextLink ? next : null,
         seekbackward: (details) => seekBy(-(details.seekOffset || 10)),

@@ -2539,7 +2539,9 @@ body {
 .stage-away { display: grid; place-content: center; justify-items: center; gap: 8px; aspect-ratio: 16 / 9; padding: 16px; border-radius: 10px; background: #0c0c0c; color: #fff; text-align: center; }
 .stage-away svg, .stage-away span { color: #bdbdbd; }
 .stage-away b { font-size: 1.25rem; }
-.vp > .stage-away { position: absolute; inset: 0; z-index: 3; aspect-ratio: auto; border-radius: 0; }
+/* Over the video, and under the bar: Play, Pause and full screen still work. What needs the video is hidden. */
+.vp > .stage-away { position: absolute; inset: 0; z-index: 1; aspect-ratio: auto; border-radius: 0; }
+.vp.away :is(.vp-big, .vp-scrub, .vp-time, .vp-subs, .vp-skip, .vp-skipped, .vp-upnext, [data-vp="menu"], [data-vp="pip"], [data-vp="airplay"]) { visibility: hidden; }
 @media (max-width: 640px) { .stage-away { border-radius: 0; } .stage-away b { font-size: 1.0625rem; } }
 .details { background: none; box-shadow: none; padding: 18px 0 0; }
 .details h1 { font-size: 2.2rem; font-weight: 900; letter-spacing: -0.03em; }
