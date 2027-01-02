@@ -9,9 +9,10 @@ thread for them starts here:
   doesn't, and other `flask` commands never start them). With `SANJURO_BACKGROUND=web` there's no such process, and
   they start in the web server's, with its first request. A service's `step(app)` does one turn and returns how many
   seconds to wait before the next, a wait `wake(name)` cuts short; an error is logged and the loop waits
-  `error_wait_s`. The featured picks' nightly build and every background queue's runner (`sanjuro.queues`) are
-  services. `next_at` finds the next time a daily one is due. A long turn says it's getting on with `still_working`;
-  one that gets no further for half an hour is logged and shown on Plugins › Manage (`stuck`).
+  `error_wait_s` (a full disk is logged once, until there's space again). The featured picks' nightly build and every
+  background queue's runner (`sanjuro.queues`) are services. `next_at` finds the next time a daily one is due. A long
+  turn says it's getting on with `still_working`; one that gets no further for half an hour is logged and shown on
+  Plugins › Manage (`stuck`).
 - **Children**: `run_child` runs a program and hands its lines to the caller's thread, keeping both pipes
   drained. A plugin runs its programs this way.
 
@@ -24,6 +25,7 @@ import fcntl
 import logging
 import signal
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -35,7 +37,7 @@ from typing import Callable
 
 from flask import current_app
 
-from . import channel, outage
+from . import channel, full_disk, outage
 from .db import after_commit
 from .models import utcnow
 
@@ -70,8 +72,9 @@ class Service:
     start_delay_s: float = 60
     # How long to wait after a step raised.
     error_wait_s: float = 30
-    # Run once before the first step (say, to put back work a restart interrupted). A plugin's service runs it
-    # again when the plugin is turned back on (`plugin_host.services`).
+    # Run once before the first step (say, to put back work a restart interrupted). If it raises, it's tried again after
+    # `error_wait_s`. It also runs after a turn that a full disk ended. A plugin's service runs it again when the plugin
+    # is turned back on (`plugin_host.services`).
     setup: Callable | None = None
     # What Plugins › Manage calls it, for the core's, and the plugin whose it is.
     label: str = ""
@@ -130,6 +133,14 @@ def _start(app, services):
     return [start_thread(app, s.name, _loop(app, s)) for s in services]
 
 
+class LogFile(RotatingFileHandler):
+    """A log file that says nothing of its own when the disk is full: each line is in the process's output too."""
+
+    def handleError(self, record):
+        if not full_disk.caused(sys.exc_info()[1]):
+            super().handleError(record)
+
+
 def keep_log(app):
     """Have the background process keep its log in the data folder too, `logs/background.log`, where a new container
     doesn't lose it: what ran and for how long, when queues waited, and what went wrong. A few megabytes at most.
@@ -138,7 +149,7 @@ def keep_log(app):
     folder = Path(app.config["DATA_DIR"]) / "logs"
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        handler = RotatingFileHandler(folder / "background.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        handler = LogFile(folder / "background.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
     except OSError as error:
         app.logger.warning("Background work's log can't be kept in %s: %s", folder, error)
         return None
@@ -206,22 +217,33 @@ def _loop(app, service):
 
     def loop():
         time.sleep(service.start_delay_s)
-        if service.setup is not None:
-            with app.app_context():
-                service.setup(app)
+        ready = service.setup is None
+        no_room = False
         while True:
             try:
                 if outage.current().on:
                     time.sleep(OUTAGE_WAIT_S)
                     continue
                 _turns[service.name] = _thread.turn = Turn(service, utcnow())
+                if not ready:
+                    with app.app_context():
+                        service.setup(app)
+                    ready = True
                 began = time.monotonic()
                 with app.app_context():
                     wait = service.step(app)
                 if (took := time.monotonic() - began) >= LOGGED_TURN_S:
                     app.logger.info("%s: a turn took %.1f s", service.name, took)
-            except Exception:  # noqa: BLE001  (logged; the loop goes on)
-                current_app.logger.exception("%s failed", service.name)
+                no_room = False
+            except Exception as error:  # noqa: BLE001  (logged; the loop goes on)
+                if not full_disk.caused(error):
+                    current_app.logger.exception("%s failed", service.name)
+                elif not no_room:
+                    # Every turn fails until there's space again, so it's said once.
+                    current_app.logger.error("%s has to wait: %s", service.name, full_disk.WHY)
+                if no_room := full_disk.caused(error):
+                    # What the turn was halfway through (a queue's job) couldn't be put back either.
+                    ready = service.setup is None
                 wait = service.error_wait_s
             finally:
                 _thread.turn = None
