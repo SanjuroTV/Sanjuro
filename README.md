@@ -5,7 +5,7 @@ series and other videos that plays in the browser, on phones, tablets and deskto
 
 ![Home: Continue watching, My List and For you](docs/screenshots/home.png)
 
-More in [Screenshots](docs/screenshots.md).
+More in [Screenshots](docs/screenshots.md), and on [Sanjuro's website](https://sanjurotv.github.io/).
 
 ## What it does
 
