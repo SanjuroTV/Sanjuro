@@ -20,6 +20,7 @@ MESSAGES = {
     404: "There's nothing here.",
     405: "That method isn't allowed here.",
     429: "Too many attempts. Wait a minute and try again.",
+    507: "There’s no free space left where Sanjuro keeps its data, so nothing can be saved.",
 }
 
 

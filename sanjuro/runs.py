@@ -23,7 +23,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import background, channel, outage, updating
+from . import background, channel, full_disk, outage, updating
 from .db import after_commit, engine, write_transaction
 from .models import BackupRun, EditRun, FeaturedRun, PluginRun, ScanRun, Video, utcnow
 
@@ -348,5 +348,5 @@ def _done(app, kind, run_id, given):
         with write_transaction() as db:
             run = db.get(MODELS[kind], run_id)
             if run is not None:
-                end(run, "failed", f"{type(error).__name__}: {error}")
+                end(run, "failed", full_disk.words(error))
         raise

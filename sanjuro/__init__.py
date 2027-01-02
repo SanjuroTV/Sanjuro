@@ -2,10 +2,11 @@ from pathlib import Path
 
 from flask import Flask, current_app, g, redirect, render_template, request, session, url_for
 from flask_wtf.csrf import CSRFError
+from sqlalchemy.exc import OperationalError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import config as app_config
-from . import db, migrate, public_ids
+from . import db, full_disk, migrate, public_ids
 from .auth import sessions
 from .auth.permissions import Principal, can, load_principal, sync_permissions
 from .extensions import csrf, limiter
@@ -15,6 +16,7 @@ ERRORS = {
     403: ("Not allowed", "Your account doesn’t have access to this page."),
     404: ("Not found", "There’s nothing here."),
     429: ("Slow down", "Too many attempts. Wait a minute and try again."),
+    507: ("The disk is full", f"{full_disk.WHY} Videos can still be watched, but nothing can be saved until there’s space again."),
 }
 
 
@@ -318,6 +320,14 @@ def _register_errors(app):
         title, message = ERRORS[code]
         return render_template("error.html", title=title, message=message), code
 
-    for code in ERRORS:
+    def no_room(problem):
+        if not full_disk.caused(problem):
+            raise problem
+        app.logger.error("%s %s: %s", request.method, request.path, full_disk.WHY)
+        return render(507)
+
+    app.register_error_handler(OSError, no_room)
+    app.register_error_handler(OperationalError, no_room)
+    for code in set(ERRORS) - {507}:  # which Werkzeug has no exception for
         app.register_error_handler(code, lambda _error, code=code: render(code))
     app.register_error_handler(CSRFError, lambda _error: render(400))

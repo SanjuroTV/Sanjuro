@@ -2,7 +2,7 @@ import os
 import threading
 from pathlib import Path
 
-from .. import whole_files
+from .. import full_disk, whole_files
 from . import probe
 
 CARD_WIDTH = 480
@@ -38,7 +38,11 @@ def make_wide(data_dir, video_id, source, duration_s, box=None, dar=None):
     destination = wide_path(data_dir, video_id)
     if whole_files.there(destination):
         return True
-    _write(destination, source, duration_s, WIDE_WIDTH, box, dar)
+    try:
+        _write(destination, source, duration_s, WIDE_WIDTH, box, dar)
+    except OSError as error:
+        if not full_disk.caused(error):
+            raise
     return whole_files.there(destination)
 
 

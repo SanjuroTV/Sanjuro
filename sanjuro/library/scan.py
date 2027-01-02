@@ -24,7 +24,7 @@ from flask import current_app, has_app_context
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from .. import background, plugin_host, runs
+from .. import background, full_disk, plugin_host, runs
 from ..db import engine, write_transaction
 from ..models import MediaFile, MediaFolder, ScanRun, Video, utcnow
 from ..settings import set_setting
@@ -347,7 +347,7 @@ def scan(
         run.finish(result, "failed", error=str(error), gone=True)
         raise
     except BaseException as error:
-        run.finish(result, "failed", error=f"{type(error).__name__}: {error}")
+        run.finish(result, "failed", error=full_disk.words(error))
         raise
     run.finish(result, "stopped" if stopped else "finished", full=folders is None)
     return result
